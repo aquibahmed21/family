@@ -1,0 +1,7056 @@
+var _a;
+(function polyfill() {
+  const relList = document.createElement("link").relList;
+  if (relList && relList.supports && relList.supports("modulepreload")) {
+    return;
+  }
+  for (const link of document.querySelectorAll('link[rel="modulepreload"]')) {
+    processPreload(link);
+  }
+  new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      if (mutation.type !== "childList") {
+        continue;
+      }
+      for (const node of mutation.addedNodes) {
+        if (node.tagName === "LINK" && node.rel === "modulepreload")
+          processPreload(node);
+      }
+    }
+  }).observe(document, { childList: true, subtree: true });
+  function getFetchOpts(link) {
+    const fetchOpts = {};
+    if (link.integrity) fetchOpts.integrity = link.integrity;
+    if (link.referrerPolicy) fetchOpts.referrerPolicy = link.referrerPolicy;
+    if (link.crossOrigin === "use-credentials")
+      fetchOpts.credentials = "include";
+    else if (link.crossOrigin === "anonymous") fetchOpts.credentials = "omit";
+    else fetchOpts.credentials = "same-origin";
+    return fetchOpts;
+  }
+  function processPreload(link) {
+    if (link.ep)
+      return;
+    link.ep = true;
+    const fetchOpts = getFetchOpts(link);
+    fetch(link.href, fetchOpts);
+  }
+})();
+const PACKET_TYPES = /* @__PURE__ */ Object.create(null);
+PACKET_TYPES["open"] = "0";
+PACKET_TYPES["close"] = "1";
+PACKET_TYPES["ping"] = "2";
+PACKET_TYPES["pong"] = "3";
+PACKET_TYPES["message"] = "4";
+PACKET_TYPES["upgrade"] = "5";
+PACKET_TYPES["noop"] = "6";
+const PACKET_TYPES_REVERSE = /* @__PURE__ */ Object.create(null);
+Object.keys(PACKET_TYPES).forEach((key) => {
+  PACKET_TYPES_REVERSE[PACKET_TYPES[key]] = key;
+});
+const ERROR_PACKET = { type: "error", data: "parser error" };
+const withNativeBlob$1 = typeof Blob === "function" || typeof Blob !== "undefined" && Object.prototype.toString.call(Blob) === "[object BlobConstructor]";
+const withNativeArrayBuffer$2 = typeof ArrayBuffer === "function";
+const isView$1 = (obj) => {
+  return typeof ArrayBuffer.isView === "function" ? ArrayBuffer.isView(obj) : obj && obj.buffer instanceof ArrayBuffer;
+};
+const encodePacket = ({ type, data: data2 }, supportsBinary, callback) => {
+  if (withNativeBlob$1 && data2 instanceof Blob) {
+    if (supportsBinary) {
+      return callback(data2);
+    } else {
+      return encodeBlobAsBase64(data2, callback);
+    }
+  } else if (withNativeArrayBuffer$2 && (data2 instanceof ArrayBuffer || isView$1(data2))) {
+    if (supportsBinary) {
+      return callback(data2);
+    } else {
+      return encodeBlobAsBase64(new Blob([data2]), callback);
+    }
+  }
+  return callback(PACKET_TYPES[type] + (data2 || ""));
+};
+const encodeBlobAsBase64 = (data2, callback) => {
+  const fileReader = new FileReader();
+  fileReader.onload = function() {
+    const content = fileReader.result.split(",")[1];
+    callback("b" + (content || ""));
+  };
+  return fileReader.readAsDataURL(data2);
+};
+function toArray(data2) {
+  if (data2 instanceof Uint8Array) {
+    return data2;
+  } else if (data2 instanceof ArrayBuffer) {
+    return new Uint8Array(data2);
+  } else {
+    return new Uint8Array(data2.buffer, data2.byteOffset, data2.byteLength);
+  }
+}
+let TEXT_ENCODER;
+function encodePacketToBinary(packet, callback) {
+  if (withNativeBlob$1 && packet.data instanceof Blob) {
+    return packet.data.arrayBuffer().then(toArray).then(callback);
+  } else if (withNativeArrayBuffer$2 && (packet.data instanceof ArrayBuffer || isView$1(packet.data))) {
+    return callback(toArray(packet.data));
+  }
+  encodePacket(packet, false, (encoded) => {
+    if (!TEXT_ENCODER) {
+      TEXT_ENCODER = new TextEncoder();
+    }
+    callback(TEXT_ENCODER.encode(encoded));
+  });
+}
+const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const lookup$1 = typeof Uint8Array === "undefined" ? [] : new Uint8Array(256);
+for (let i = 0; i < chars.length; i++) {
+  lookup$1[chars.charCodeAt(i)] = i;
+}
+const decode$1 = (base64) => {
+  let bufferLength = base64.length * 0.75, len = base64.length, i, p = 0, encoded1, encoded2, encoded3, encoded4;
+  if (base64[base64.length - 1] === "=") {
+    bufferLength--;
+    if (base64[base64.length - 2] === "=") {
+      bufferLength--;
+    }
+  }
+  const arraybuffer = new ArrayBuffer(bufferLength), bytes = new Uint8Array(arraybuffer);
+  for (i = 0; i < len; i += 4) {
+    encoded1 = lookup$1[base64.charCodeAt(i)];
+    encoded2 = lookup$1[base64.charCodeAt(i + 1)];
+    encoded3 = lookup$1[base64.charCodeAt(i + 2)];
+    encoded4 = lookup$1[base64.charCodeAt(i + 3)];
+    bytes[p++] = encoded1 << 2 | encoded2 >> 4;
+    bytes[p++] = (encoded2 & 15) << 4 | encoded3 >> 2;
+    bytes[p++] = (encoded3 & 3) << 6 | encoded4 & 63;
+  }
+  return arraybuffer;
+};
+const withNativeArrayBuffer$1 = typeof ArrayBuffer === "function";
+const decodePacket = (encodedPacket, binaryType) => {
+  if (typeof encodedPacket !== "string") {
+    return {
+      type: "message",
+      data: mapBinary(encodedPacket, binaryType)
+    };
+  }
+  const type = encodedPacket.charAt(0);
+  if (type === "b") {
+    return {
+      type: "message",
+      data: decodeBase64Packet(encodedPacket.substring(1), binaryType)
+    };
+  }
+  const packetType = PACKET_TYPES_REVERSE[type];
+  if (!packetType) {
+    return ERROR_PACKET;
+  }
+  return encodedPacket.length > 1 ? {
+    type: PACKET_TYPES_REVERSE[type],
+    data: encodedPacket.substring(1)
+  } : {
+    type: PACKET_TYPES_REVERSE[type]
+  };
+};
+const decodeBase64Packet = (data2, binaryType) => {
+  if (withNativeArrayBuffer$1) {
+    const decoded = decode$1(data2);
+    return mapBinary(decoded, binaryType);
+  } else {
+    return { base64: true, data: data2 };
+  }
+};
+const mapBinary = (data2, binaryType) => {
+  switch (binaryType) {
+    case "blob":
+      if (data2 instanceof Blob) {
+        return data2;
+      } else {
+        return new Blob([data2]);
+      }
+    case "arraybuffer":
+    default:
+      if (data2 instanceof ArrayBuffer) {
+        return data2;
+      } else {
+        return data2.buffer;
+      }
+  }
+};
+const SEPARATOR = String.fromCharCode(30);
+const encodePayload = (packets, callback) => {
+  const length = packets.length;
+  const encodedPackets = new Array(length);
+  let count = 0;
+  packets.forEach((packet, i) => {
+    encodePacket(packet, false, (encodedPacket) => {
+      encodedPackets[i] = encodedPacket;
+      if (++count === length) {
+        callback(encodedPackets.join(SEPARATOR));
+      }
+    });
+  });
+};
+const decodePayload = (encodedPayload, binaryType) => {
+  const encodedPackets = encodedPayload.split(SEPARATOR);
+  const packets = [];
+  for (let i = 0; i < encodedPackets.length; i++) {
+    const decodedPacket = decodePacket(encodedPackets[i], binaryType);
+    packets.push(decodedPacket);
+    if (decodedPacket.type === "error") {
+      break;
+    }
+  }
+  return packets;
+};
+function createPacketEncoderStream() {
+  return new TransformStream({
+    transform(packet, controller) {
+      encodePacketToBinary(packet, (encodedPacket) => {
+        const payloadLength = encodedPacket.length;
+        let header;
+        if (payloadLength < 126) {
+          header = new Uint8Array(1);
+          new DataView(header.buffer).setUint8(0, payloadLength);
+        } else if (payloadLength < 65536) {
+          header = new Uint8Array(3);
+          const view = new DataView(header.buffer);
+          view.setUint8(0, 126);
+          view.setUint16(1, payloadLength);
+        } else {
+          header = new Uint8Array(9);
+          const view = new DataView(header.buffer);
+          view.setUint8(0, 127);
+          view.setBigUint64(1, BigInt(payloadLength));
+        }
+        if (packet.data && typeof packet.data !== "string") {
+          header[0] |= 128;
+        }
+        controller.enqueue(header);
+        controller.enqueue(encodedPacket);
+      });
+    }
+  });
+}
+let TEXT_DECODER;
+function totalLength(chunks) {
+  return chunks.reduce((acc, chunk) => acc + chunk.length, 0);
+}
+function concatChunks(chunks, size) {
+  if (chunks[0].length === size) {
+    return chunks.shift();
+  }
+  const buffer = new Uint8Array(size);
+  let j = 0;
+  for (let i = 0; i < size; i++) {
+    buffer[i] = chunks[0][j++];
+    if (j === chunks[0].length) {
+      chunks.shift();
+      j = 0;
+    }
+  }
+  if (chunks.length && j < chunks[0].length) {
+    chunks[0] = chunks[0].slice(j);
+  }
+  return buffer;
+}
+function createPacketDecoderStream(maxPayload, binaryType) {
+  if (!TEXT_DECODER) {
+    TEXT_DECODER = new TextDecoder();
+  }
+  const chunks = [];
+  let state = 0;
+  let expectedLength = -1;
+  let isBinary2 = false;
+  return new TransformStream({
+    transform(chunk, controller) {
+      chunks.push(chunk);
+      while (true) {
+        if (state === 0) {
+          if (totalLength(chunks) < 1) {
+            break;
+          }
+          const header = concatChunks(chunks, 1);
+          isBinary2 = (header[0] & 128) === 128;
+          expectedLength = header[0] & 127;
+          if (expectedLength < 126) {
+            state = 3;
+          } else if (expectedLength === 126) {
+            state = 1;
+          } else {
+            state = 2;
+          }
+        } else if (state === 1) {
+          if (totalLength(chunks) < 2) {
+            break;
+          }
+          const headerArray = concatChunks(chunks, 2);
+          expectedLength = new DataView(headerArray.buffer, headerArray.byteOffset, headerArray.length).getUint16(0);
+          state = 3;
+        } else if (state === 2) {
+          if (totalLength(chunks) < 8) {
+            break;
+          }
+          const headerArray = concatChunks(chunks, 8);
+          const view = new DataView(headerArray.buffer, headerArray.byteOffset, headerArray.length);
+          const n = view.getUint32(0);
+          if (n > Math.pow(2, 53 - 32) - 1) {
+            controller.enqueue(ERROR_PACKET);
+            break;
+          }
+          expectedLength = n * Math.pow(2, 32) + view.getUint32(4);
+          state = 3;
+        } else {
+          if (totalLength(chunks) < expectedLength) {
+            break;
+          }
+          const data2 = concatChunks(chunks, expectedLength);
+          controller.enqueue(decodePacket(isBinary2 ? data2 : TEXT_DECODER.decode(data2), binaryType));
+          state = 0;
+        }
+        if (expectedLength === 0 || expectedLength > maxPayload) {
+          controller.enqueue(ERROR_PACKET);
+          break;
+        }
+      }
+    }
+  });
+}
+const protocol = 4;
+function Emitter(obj) {
+  if (obj) return mixin(obj);
+}
+function mixin(obj) {
+  for (var key in Emitter.prototype) {
+    obj[key] = Emitter.prototype[key];
+  }
+  return obj;
+}
+Emitter.prototype.on = Emitter.prototype.addEventListener = function(event, fn) {
+  this._callbacks = this._callbacks || {};
+  (this._callbacks["$" + event] = this._callbacks["$" + event] || []).push(fn);
+  return this;
+};
+Emitter.prototype.once = function(event, fn) {
+  function on2() {
+    this.off(event, on2);
+    fn.apply(this, arguments);
+  }
+  on2.fn = fn;
+  this.on(event, on2);
+  return this;
+};
+Emitter.prototype.off = Emitter.prototype.removeListener = Emitter.prototype.removeAllListeners = Emitter.prototype.removeEventListener = function(event, fn) {
+  this._callbacks = this._callbacks || {};
+  if (0 == arguments.length) {
+    this._callbacks = {};
+    return this;
+  }
+  var callbacks = this._callbacks["$" + event];
+  if (!callbacks) return this;
+  if (1 == arguments.length) {
+    delete this._callbacks["$" + event];
+    return this;
+  }
+  var cb;
+  for (var i = 0; i < callbacks.length; i++) {
+    cb = callbacks[i];
+    if (cb === fn || cb.fn === fn) {
+      callbacks.splice(i, 1);
+      break;
+    }
+  }
+  if (callbacks.length === 0) {
+    delete this._callbacks["$" + event];
+  }
+  return this;
+};
+Emitter.prototype.emit = function(event) {
+  this._callbacks = this._callbacks || {};
+  var args = new Array(arguments.length - 1), callbacks = this._callbacks["$" + event];
+  for (var i = 1; i < arguments.length; i++) {
+    args[i - 1] = arguments[i];
+  }
+  if (callbacks) {
+    callbacks = callbacks.slice(0);
+    for (var i = 0, len = callbacks.length; i < len; ++i) {
+      callbacks[i].apply(this, args);
+    }
+  }
+  return this;
+};
+Emitter.prototype.emitReserved = Emitter.prototype.emit;
+Emitter.prototype.listeners = function(event) {
+  this._callbacks = this._callbacks || {};
+  return this._callbacks["$" + event] || [];
+};
+Emitter.prototype.hasListeners = function(event) {
+  return !!this.listeners(event).length;
+};
+const nextTick = (() => {
+  const isPromiseAvailable = typeof Promise === "function" && typeof Promise.resolve === "function";
+  if (isPromiseAvailable) {
+    return (cb) => Promise.resolve().then(cb);
+  } else {
+    return (cb, setTimeoutFn) => setTimeoutFn(cb, 0);
+  }
+})();
+const globalThisShim = (() => {
+  if (typeof self !== "undefined") {
+    return self;
+  } else if (typeof window !== "undefined") {
+    return window;
+  } else {
+    return Function("return this")();
+  }
+})();
+const defaultBinaryType = "arraybuffer";
+function createCookieJar() {
+}
+function pick(obj, ...attr) {
+  return attr.reduce((acc, k) => {
+    if (obj.hasOwnProperty(k)) {
+      acc[k] = obj[k];
+    }
+    return acc;
+  }, {});
+}
+const NATIVE_SET_TIMEOUT = globalThisShim.setTimeout;
+const NATIVE_CLEAR_TIMEOUT = globalThisShim.clearTimeout;
+function installTimerFunctions(obj, opts) {
+  if (opts.useNativeTimers) {
+    obj.setTimeoutFn = NATIVE_SET_TIMEOUT.bind(globalThisShim);
+    obj.clearTimeoutFn = NATIVE_CLEAR_TIMEOUT.bind(globalThisShim);
+  } else {
+    obj.setTimeoutFn = globalThisShim.setTimeout.bind(globalThisShim);
+    obj.clearTimeoutFn = globalThisShim.clearTimeout.bind(globalThisShim);
+  }
+}
+function byteLength(obj) {
+  var _a2;
+  if (typeof obj === "string") {
+    return utf8Length(obj);
+  }
+  return Math.ceil(((_a2 = obj.byteLength) !== null && _a2 !== void 0 ? _a2 : obj.size) / 3) * 4;
+}
+function utf8Length(str) {
+  let c = 0, length = 0;
+  for (let i = 0, l = str.length; i < l; i++) {
+    c = str.charCodeAt(i);
+    if (c < 128) {
+      length += 1;
+    } else if (c < 2048) {
+      length += 2;
+    } else if (c < 55296 || c >= 57344) {
+      length += 3;
+    } else {
+      i++;
+      length += 4;
+    }
+  }
+  return length;
+}
+function randomString() {
+  return Date.now().toString(36).substring(3) + Math.random().toString(36).substring(2, 5);
+}
+function encode(obj) {
+  let str = "";
+  for (let i in obj) {
+    if (obj.hasOwnProperty(i)) {
+      if (str.length)
+        str += "&";
+      str += encodeURIComponent(i) + "=" + encodeURIComponent(obj[i]);
+    }
+  }
+  return str;
+}
+function decode(qs) {
+  let qry = {};
+  let pairs = qs.split("&");
+  for (let i = 0, l = pairs.length; i < l; i++) {
+    let pair = pairs[i].split("=");
+    qry[decodeURIComponent(pair[0])] = decodeURIComponent(pair.slice(1).join("="));
+  }
+  return qry;
+}
+class TransportError extends Error {
+  constructor(reason, description, context) {
+    super(reason);
+    this.description = description;
+    this.context = context;
+    this.type = "TransportError";
+  }
+}
+class Transport extends Emitter {
+  /**
+   * Transport abstract constructor.
+   *
+   * @param {Object} opts - options
+   * @protected
+   */
+  constructor(opts) {
+    super();
+    this.writable = false;
+    installTimerFunctions(this, opts);
+    this.opts = opts;
+    this.query = opts.query;
+    this.socket = opts.socket;
+    this.supportsBinary = !opts.forceBase64;
+  }
+  /**
+   * Emits an error.
+   *
+   * @param {String} reason
+   * @param description
+   * @param context - the error context
+   * @return {Transport} for chaining
+   * @protected
+   */
+  onError(reason, description, context) {
+    super.emitReserved("error", new TransportError(reason, description, context));
+    return this;
+  }
+  /**
+   * Opens the transport.
+   */
+  open() {
+    this.readyState = "opening";
+    this.doOpen();
+    return this;
+  }
+  /**
+   * Closes the transport.
+   */
+  close() {
+    if (this.readyState === "opening" || this.readyState === "open") {
+      this.doClose();
+      this.onClose();
+    }
+    return this;
+  }
+  /**
+   * Sends multiple packets.
+   *
+   * @param {Array} packets
+   */
+  send(packets) {
+    if (this.readyState === "open") {
+      this.write(packets);
+    }
+  }
+  /**
+   * Called upon open
+   *
+   * @protected
+   */
+  onOpen() {
+    this.readyState = "open";
+    this.writable = true;
+    super.emitReserved("open");
+  }
+  /**
+   * Called with data.
+   *
+   * @param {String} data
+   * @protected
+   */
+  onData(data2) {
+    const packet = decodePacket(data2, this.socket.binaryType);
+    this.onPacket(packet);
+  }
+  /**
+   * Called with a decoded packet.
+   *
+   * @protected
+   */
+  onPacket(packet) {
+    super.emitReserved("packet", packet);
+  }
+  /**
+   * Called upon close.
+   *
+   * @protected
+   */
+  onClose(details) {
+    this.readyState = "closed";
+    super.emitReserved("close", details);
+  }
+  /**
+   * Pauses the transport, in order not to lose packets during an upgrade.
+   *
+   * @param onPause
+   */
+  pause(onPause) {
+  }
+  createUri(schema, query = {}) {
+    return schema + "://" + this._hostname() + this._port() + this.opts.path + this._query(query);
+  }
+  _hostname() {
+    const hostname = this.opts.hostname;
+    return hostname.indexOf(":") === -1 ? hostname : "[" + hostname + "]";
+  }
+  _port() {
+    if (this.opts.port && (this.opts.secure && Number(this.opts.port) !== 443 || !this.opts.secure && Number(this.opts.port) !== 80)) {
+      return ":" + this.opts.port;
+    } else {
+      return "";
+    }
+  }
+  _query(query) {
+    const encodedQuery = encode(query);
+    return encodedQuery.length ? "?" + encodedQuery : "";
+  }
+}
+class Polling extends Transport {
+  constructor() {
+    super(...arguments);
+    this._polling = false;
+  }
+  get name() {
+    return "polling";
+  }
+  /**
+   * Opens the socket (triggers polling). We write a PING message to determine
+   * when the transport is open.
+   *
+   * @protected
+   */
+  doOpen() {
+    this._poll();
+  }
+  /**
+   * Pauses polling.
+   *
+   * @param {Function} onPause - callback upon buffers are flushed and transport is paused
+   * @package
+   */
+  pause(onPause) {
+    this.readyState = "pausing";
+    const pause = () => {
+      this.readyState = "paused";
+      onPause();
+    };
+    if (this._polling || !this.writable) {
+      let total = 0;
+      if (this._polling) {
+        total++;
+        this.once("pollComplete", function() {
+          --total || pause();
+        });
+      }
+      if (!this.writable) {
+        total++;
+        this.once("drain", function() {
+          --total || pause();
+        });
+      }
+    } else {
+      pause();
+    }
+  }
+  /**
+   * Starts polling cycle.
+   *
+   * @private
+   */
+  _poll() {
+    this._polling = true;
+    this.doPoll();
+    this.emitReserved("poll");
+  }
+  /**
+   * Overloads onData to detect payloads.
+   *
+   * @protected
+   */
+  onData(data2) {
+    const callback = (packet) => {
+      if ("opening" === this.readyState && packet.type === "open") {
+        this.onOpen();
+      }
+      if ("close" === packet.type) {
+        this.onClose({ description: "transport closed by the server" });
+        return false;
+      }
+      this.onPacket(packet);
+    };
+    decodePayload(data2, this.socket.binaryType).forEach(callback);
+    if ("closed" !== this.readyState) {
+      this._polling = false;
+      this.emitReserved("pollComplete");
+      if ("open" === this.readyState) {
+        this._poll();
+      }
+    }
+  }
+  /**
+   * For polling, send a close packet.
+   *
+   * @protected
+   */
+  doClose() {
+    if (this.readyState === "open") {
+      this.write([{ type: "close" }]);
+    }
+  }
+  /**
+   * Writes a packets payload.
+   *
+   * @param {Array} packets - data packets
+   * @protected
+   */
+  write(packets) {
+    this.writable = false;
+    encodePayload(packets, (data2) => {
+      this.doWrite(data2, () => {
+        this.writable = true;
+        this.emitReserved("drain");
+      });
+    });
+  }
+  /**
+   * Generates uri for connection.
+   *
+   * @private
+   */
+  uri() {
+    const schema = this.opts.secure ? "https" : "http";
+    const query = this.query || {};
+    if (false !== this.opts.timestampRequests) {
+      query[this.opts.timestampParam] = randomString();
+    }
+    if (!this.supportsBinary && !query.sid) {
+      query.b64 = 1;
+    }
+    return this.createUri(schema, query);
+  }
+}
+let value = false;
+try {
+  value = typeof XMLHttpRequest !== "undefined" && "withCredentials" in new XMLHttpRequest();
+} catch (err) {
+}
+const hasCORS = value;
+function empty() {
+}
+class BaseXHR extends Polling {
+  /**
+   * XHR Polling constructor.
+   *
+   * @param {Object} opts
+   * @package
+   */
+  constructor(opts) {
+    super(opts);
+    if (typeof location !== "undefined") {
+      const isSSL = "https:" === location.protocol;
+      let port = location.port;
+      if (!port) {
+        port = isSSL ? "443" : "80";
+      }
+      this.xd = typeof location !== "undefined" && opts.hostname !== location.hostname || port !== opts.port;
+    }
+  }
+  /**
+   * Sends data.
+   *
+   * @param {String} data - data to send.
+   * @param {Function} fn - called upon flush.
+   * @private
+   */
+  doWrite(data2, fn) {
+    const req = this.request({
+      method: "POST",
+      data: data2
+    });
+    req.on("success", fn);
+    req.on("error", (xhrStatus, context) => {
+      this.onError("xhr post error", xhrStatus, context);
+    });
+  }
+  /**
+   * Starts a poll cycle.
+   *
+   * @private
+   */
+  doPoll() {
+    const req = this.request();
+    req.on("data", this.onData.bind(this));
+    req.on("error", (xhrStatus, context) => {
+      this.onError("xhr poll error", xhrStatus, context);
+    });
+    this.pollXhr = req;
+  }
+}
+class Request extends Emitter {
+  /**
+   * Request constructor
+   *
+   * @param {Object} options
+   * @package
+   */
+  constructor(createRequest, uri, opts) {
+    super();
+    this.createRequest = createRequest;
+    installTimerFunctions(this, opts);
+    this._opts = opts;
+    this._method = opts.method || "GET";
+    this._uri = uri;
+    this._data = void 0 !== opts.data ? opts.data : null;
+    this._create();
+  }
+  /**
+   * Creates the XHR object and sends the request.
+   *
+   * @private
+   */
+  _create() {
+    var _a2;
+    const opts = pick(this._opts, "agent", "pfx", "key", "passphrase", "cert", "ca", "ciphers", "rejectUnauthorized", "autoUnref");
+    opts.xdomain = !!this._opts.xd;
+    const xhr = this._xhr = this.createRequest(opts);
+    try {
+      xhr.open(this._method, this._uri, true);
+      try {
+        if (this._opts.extraHeaders) {
+          xhr.setDisableHeaderCheck && xhr.setDisableHeaderCheck(true);
+          for (let i in this._opts.extraHeaders) {
+            if (this._opts.extraHeaders.hasOwnProperty(i)) {
+              xhr.setRequestHeader(i, this._opts.extraHeaders[i]);
+            }
+          }
+        }
+      } catch (e) {
+      }
+      if ("POST" === this._method) {
+        try {
+          xhr.setRequestHeader("Content-type", "text/plain;charset=UTF-8");
+        } catch (e) {
+        }
+      }
+      try {
+        xhr.setRequestHeader("Accept", "*/*");
+      } catch (e) {
+      }
+      (_a2 = this._opts.cookieJar) === null || _a2 === void 0 ? void 0 : _a2.addCookies(xhr);
+      if ("withCredentials" in xhr) {
+        xhr.withCredentials = this._opts.withCredentials;
+      }
+      if (this._opts.requestTimeout) {
+        xhr.timeout = this._opts.requestTimeout;
+      }
+      xhr.onreadystatechange = () => {
+        var _a3;
+        if (xhr.readyState === 3) {
+          (_a3 = this._opts.cookieJar) === null || _a3 === void 0 ? void 0 : _a3.parseCookies(
+            // @ts-ignore
+            xhr.getResponseHeader("set-cookie")
+          );
+        }
+        if (4 !== xhr.readyState)
+          return;
+        if (200 === xhr.status || 1223 === xhr.status) {
+          this._onLoad();
+        } else {
+          this.setTimeoutFn(() => {
+            this._onError(typeof xhr.status === "number" ? xhr.status : 0);
+          }, 0);
+        }
+      };
+      xhr.send(this._data);
+    } catch (e) {
+      this.setTimeoutFn(() => {
+        this._onError(e);
+      }, 0);
+      return;
+    }
+    if (typeof document !== "undefined") {
+      this._index = Request.requestsCount++;
+      Request.requests[this._index] = this;
+    }
+  }
+  /**
+   * Called upon error.
+   *
+   * @private
+   */
+  _onError(err) {
+    this.emitReserved("error", err, this._xhr);
+    this._cleanup(true);
+  }
+  /**
+   * Cleans up house.
+   *
+   * @private
+   */
+  _cleanup(fromError) {
+    if ("undefined" === typeof this._xhr || null === this._xhr) {
+      return;
+    }
+    this._xhr.onreadystatechange = empty;
+    if (fromError) {
+      try {
+        this._xhr.abort();
+      } catch (e) {
+      }
+    }
+    if (typeof document !== "undefined") {
+      delete Request.requests[this._index];
+    }
+    this._xhr = null;
+  }
+  /**
+   * Called upon load.
+   *
+   * @private
+   */
+  _onLoad() {
+    const data2 = this._xhr.responseText;
+    if (data2 !== null) {
+      this.emitReserved("data", data2);
+      this.emitReserved("success");
+      this._cleanup();
+    }
+  }
+  /**
+   * Aborts the request.
+   *
+   * @package
+   */
+  abort() {
+    this._cleanup();
+  }
+}
+Request.requestsCount = 0;
+Request.requests = {};
+if (typeof document !== "undefined") {
+  if (typeof attachEvent === "function") {
+    attachEvent("onunload", unloadHandler);
+  } else if (typeof addEventListener === "function") {
+    const terminationEvent = "onpagehide" in globalThisShim ? "pagehide" : "unload";
+    addEventListener(terminationEvent, unloadHandler, false);
+  }
+}
+function unloadHandler() {
+  for (let i in Request.requests) {
+    if (Request.requests.hasOwnProperty(i)) {
+      Request.requests[i].abort();
+    }
+  }
+}
+const hasXHR2 = function() {
+  const xhr = newRequest({
+    xdomain: false
+  });
+  return xhr && xhr.responseType !== null;
+}();
+class XHR extends BaseXHR {
+  constructor(opts) {
+    super(opts);
+    const forceBase64 = opts && opts.forceBase64;
+    this.supportsBinary = hasXHR2 && !forceBase64;
+  }
+  request(opts = {}) {
+    Object.assign(opts, { xd: this.xd }, this.opts);
+    return new Request(newRequest, this.uri(), opts);
+  }
+}
+function newRequest(opts) {
+  const xdomain = opts.xdomain;
+  try {
+    if ("undefined" !== typeof XMLHttpRequest && (!xdomain || hasCORS)) {
+      return new XMLHttpRequest();
+    }
+  } catch (e) {
+  }
+  if (!xdomain) {
+    try {
+      return new globalThisShim[["Active"].concat("Object").join("X")]("Microsoft.XMLHTTP");
+    } catch (e) {
+    }
+  }
+}
+const isReactNative = typeof navigator !== "undefined" && typeof navigator.product === "string" && navigator.product.toLowerCase() === "reactnative";
+class BaseWS extends Transport {
+  get name() {
+    return "websocket";
+  }
+  doOpen() {
+    const uri = this.uri();
+    const protocols = this.opts.protocols;
+    const opts = isReactNative ? {} : pick(this.opts, "agent", "perMessageDeflate", "pfx", "key", "passphrase", "cert", "ca", "ciphers", "rejectUnauthorized", "localAddress", "protocolVersion", "origin", "maxPayload", "family", "checkServerIdentity");
+    if (this.opts.extraHeaders) {
+      opts.headers = Object.assign({}, this.opts.extraHeaders);
+    }
+    try {
+      this.ws = this.createSocket(uri, protocols, opts);
+    } catch (err) {
+      return this.emitReserved("error", err);
+    }
+    this.ws.binaryType = this.socket.binaryType;
+    this.addEventListeners();
+  }
+  /**
+   * Adds event listeners to the socket
+   *
+   * @private
+   */
+  addEventListeners() {
+    this.ws.onopen = () => {
+      if (this.opts.autoUnref) {
+        this.ws._socket.unref();
+      }
+      this.onOpen();
+    };
+    this.ws.onclose = (closeEvent) => this.onClose({
+      description: "websocket connection closed",
+      context: closeEvent
+    });
+    this.ws.onmessage = (ev) => this.onData(ev.data);
+    this.ws.onerror = (e) => this.onError("websocket error", e);
+  }
+  write(packets) {
+    this.writable = false;
+    for (let i = 0; i < packets.length; i++) {
+      const packet = packets[i];
+      const lastPacket = i === packets.length - 1;
+      encodePacket(packet, this.supportsBinary, (data2) => {
+        try {
+          this.doWrite(packet, data2);
+        } catch (e) {
+        }
+        if (lastPacket) {
+          nextTick(() => {
+            this.writable = true;
+            this.emitReserved("drain");
+          }, this.setTimeoutFn);
+        }
+      });
+    }
+  }
+  doClose() {
+    if (typeof this.ws !== "undefined") {
+      this.ws.onerror = () => {
+      };
+      this.ws.close();
+      this.ws = null;
+    }
+  }
+  /**
+   * Generates uri for connection.
+   *
+   * @private
+   */
+  uri() {
+    const schema = this.opts.secure ? "wss" : "ws";
+    const query = this.query || {};
+    if (this.opts.timestampRequests) {
+      query[this.opts.timestampParam] = randomString();
+    }
+    if (!this.supportsBinary) {
+      query.b64 = 1;
+    }
+    return this.createUri(schema, query);
+  }
+}
+const WebSocketCtor = globalThisShim.WebSocket || globalThisShim.MozWebSocket;
+class WS extends BaseWS {
+  createSocket(uri, protocols, opts) {
+    return !isReactNative ? protocols ? new WebSocketCtor(uri, protocols) : new WebSocketCtor(uri) : new WebSocketCtor(uri, protocols, opts);
+  }
+  doWrite(_packet, data2) {
+    this.ws.send(data2);
+  }
+}
+class WT extends Transport {
+  get name() {
+    return "webtransport";
+  }
+  doOpen() {
+    try {
+      this._transport = new WebTransport(this.createUri("https"), this.opts.transportOptions[this.name]);
+    } catch (err) {
+      return this.emitReserved("error", err);
+    }
+    this._transport.closed.then(() => {
+      this.onClose();
+    }).catch((err) => {
+      this.onError("webtransport error", err);
+    });
+    this._transport.ready.then(() => {
+      this._transport.createBidirectionalStream().then((stream) => {
+        const decoderStream = createPacketDecoderStream(Number.MAX_SAFE_INTEGER, this.socket.binaryType);
+        const reader = stream.readable.pipeThrough(decoderStream).getReader();
+        const encoderStream = createPacketEncoderStream();
+        encoderStream.readable.pipeTo(stream.writable);
+        this._writer = encoderStream.writable.getWriter();
+        const read = () => {
+          reader.read().then(({ done, value: value2 }) => {
+            if (done) {
+              return;
+            }
+            this.onPacket(value2);
+            read();
+          }).catch((err) => {
+          });
+        };
+        read();
+        const packet = { type: "open" };
+        if (this.query.sid) {
+          packet.data = `{"sid":"${this.query.sid}"}`;
+        }
+        this._writer.write(packet).then(() => this.onOpen());
+      });
+    });
+  }
+  write(packets) {
+    this.writable = false;
+    for (let i = 0; i < packets.length; i++) {
+      const packet = packets[i];
+      const lastPacket = i === packets.length - 1;
+      this._writer.write(packet).then(() => {
+        if (lastPacket) {
+          nextTick(() => {
+            this.writable = true;
+            this.emitReserved("drain");
+          }, this.setTimeoutFn);
+        }
+      });
+    }
+  }
+  doClose() {
+    var _a2;
+    (_a2 = this._transport) === null || _a2 === void 0 ? void 0 : _a2.close();
+  }
+}
+const transports = {
+  websocket: WS,
+  webtransport: WT,
+  polling: XHR
+};
+const re = /^(?:(?![^:@\/?#]+:[^:@\/]*@)(http|https|ws|wss):\/\/)?((?:(([^:@\/?#]*)(?::([^:@\/?#]*))?)?@)?((?:[a-f0-9]{0,4}:){2,7}[a-f0-9]{0,4}|[^:\/?#]*)(?::(\d*))?)(((\/(?:[^?#](?![^?#\/]*\.[^?#\/.]+(?:[?#]|$)))*\/?)?([^?#\/]*))(?:\?([^#]*))?(?:#(.*))?)/;
+const parts = [
+  "source",
+  "protocol",
+  "authority",
+  "userInfo",
+  "user",
+  "password",
+  "host",
+  "port",
+  "relative",
+  "path",
+  "directory",
+  "file",
+  "query",
+  "anchor"
+];
+function parse(str) {
+  if (str.length > 8e3) {
+    throw "URI too long";
+  }
+  const src = str, b = str.indexOf("["), e = str.indexOf("]");
+  if (b != -1 && e != -1) {
+    str = str.substring(0, b) + str.substring(b, e).replace(/:/g, ";") + str.substring(e, str.length);
+  }
+  let m = re.exec(str || ""), uri = {}, i = 14;
+  while (i--) {
+    uri[parts[i]] = m[i] || "";
+  }
+  if (b != -1 && e != -1) {
+    uri.source = src;
+    uri.host = uri.host.substring(1, uri.host.length - 1).replace(/;/g, ":");
+    uri.authority = uri.authority.replace("[", "").replace("]", "").replace(/;/g, ":");
+    uri.ipv6uri = true;
+  }
+  uri.pathNames = pathNames(uri, uri["path"]);
+  uri.queryKey = queryKey(uri, uri["query"]);
+  return uri;
+}
+function pathNames(obj, path) {
+  const regx = /\/{2,9}/g, names = path.replace(regx, "/").split("/");
+  if (path.slice(0, 1) == "/" || path.length === 0) {
+    names.splice(0, 1);
+  }
+  if (path.slice(-1) == "/") {
+    names.splice(names.length - 1, 1);
+  }
+  return names;
+}
+function queryKey(uri, query) {
+  const data2 = {};
+  query.replace(/(?:^|&)([^&=]*)=?([^&]*)/g, function($0, $1, $2) {
+    if ($1) {
+      data2[$1] = $2;
+    }
+  });
+  return data2;
+}
+const withEventListeners = typeof addEventListener === "function" && typeof removeEventListener === "function";
+const OFFLINE_EVENT_LISTENERS = [];
+const MAX_TIMER_DELAY = 2147483647;
+if (withEventListeners) {
+  addEventListener("offline", () => {
+    OFFLINE_EVENT_LISTENERS.forEach((listener) => listener());
+  }, false);
+}
+let Socket$1 = class Socket extends Emitter {
+  constructor(uri, opts = {}) {
+    var _a2, _b;
+    super();
+    this.binaryType = defaultBinaryType;
+    this.writeBuffer = [];
+    this._prevBufferLen = 0;
+    this._upgrades = [];
+    this._pingInterval = -1;
+    this._pingTimeout = -1;
+    this._maxPayload = -1;
+    this._pingTimeoutTime = Infinity;
+    if (uri && "object" === typeof uri) {
+      opts = uri;
+      uri = null;
+    }
+    if (uri) {
+      const parsedUri = parse(uri);
+      opts.hostname = parsedUri.host;
+      opts.secure = parsedUri.protocol === "https" || parsedUri.protocol === "wss";
+      opts.port = parsedUri.port;
+      if (parsedUri.query)
+        opts.query = parsedUri.query;
+    } else if (opts.host) {
+      opts.hostname = parse(opts.host).host;
+    }
+    installTimerFunctions(this, opts);
+    this.secure = null != opts.secure ? opts.secure : typeof location !== "undefined" && "https:" === location.protocol;
+    if (opts.hostname && !opts.port) {
+      opts.port = this.secure ? "443" : "80";
+    }
+    this.hostname = opts.hostname || (typeof location !== "undefined" ? location.hostname : "localhost");
+    this.port = opts.port || (typeof location !== "undefined" && location.port ? location.port : this.secure ? "443" : "80");
+    if (opts.transportImplementations && opts.transports) {
+      throw new Error("specifying both 'transportImplementations' and 'transports' options is not supported");
+    }
+    if (opts.transportImplementations || ((_a2 = opts.transports) === null || _a2 === void 0 ? void 0 : _a2.length) && typeof opts.transports[0] === "function") {
+      this.transports = [];
+      this._transportsByName = /* @__PURE__ */ Object.create(null);
+      ((_b = opts.transportImplementations) !== null && _b !== void 0 ? _b : opts.transports).forEach((t) => {
+        const transportName = t.prototype.name;
+        this.transports.push(transportName);
+        this._transportsByName[transportName] = t;
+      });
+    } else {
+      this.transports = opts.transports ? [...opts.transports] : ["polling", "websocket", "webtransport"];
+      this._transportsByName = transports;
+    }
+    this.opts = Object.assign({
+      path: "/engine.io",
+      agent: false,
+      withCredentials: false,
+      upgrade: true,
+      timestampParam: "t",
+      rememberUpgrade: false,
+      addTrailingSlash: true,
+      rejectUnauthorized: true,
+      perMessageDeflate: {
+        threshold: 1024
+      },
+      transportOptions: {},
+      closeOnBeforeunload: false
+    }, opts);
+    this.opts.path = this.opts.path.replace(/\/$/, "") + (this.opts.addTrailingSlash ? "/" : "");
+    if (typeof this.opts.query === "string") {
+      this.opts.query = decode(this.opts.query);
+    }
+    if (withEventListeners) {
+      if (this.opts.closeOnBeforeunload) {
+        this._beforeunloadEventListener = () => {
+          if (this.transport) {
+            this.transport.removeAllListeners();
+            this.transport.close();
+          }
+        };
+        addEventListener("beforeunload", this._beforeunloadEventListener, false);
+      }
+      if (this.hostname !== "localhost") {
+        this._offlineEventListener = () => {
+          this._onClose("transport close", {
+            description: "network connection lost"
+          });
+        };
+        OFFLINE_EVENT_LISTENERS.push(this._offlineEventListener);
+      }
+    }
+    if (this.opts.withCredentials) {
+      this._cookieJar = createCookieJar();
+    }
+    this._open();
+  }
+  /**
+   * Creates transport of the given type.
+   *
+   * @param {String} name - transport name
+   * @return {Transport}
+   * @private
+   */
+  createTransport(name) {
+    const query = Object.assign({}, this.opts.query);
+    query.EIO = protocol;
+    query.transport = name;
+    if (this.id)
+      query.sid = this.id;
+    const opts = Object.assign({}, this.opts, {
+      query,
+      socket: this,
+      hostname: this.hostname,
+      secure: this.secure,
+      port: this.port
+    }, this.opts.transportOptions[name]);
+    return new this._transportsByName[name](opts);
+  }
+  /**
+   * Initializes transport to use and starts probe.
+   *
+   * @private
+   */
+  _open() {
+    if (this.transports.length === 0) {
+      this.setTimeoutFn(() => {
+        this.emitReserved("error", "No transports available");
+      }, 0);
+      return;
+    }
+    const transportName = this.opts.rememberUpgrade && Socket.priorWebsocketSuccess && this.transports.indexOf("websocket") !== -1 ? "websocket" : this.transports[0];
+    this.readyState = "opening";
+    const transport = this.createTransport(transportName);
+    transport.open();
+    this.setTransport(transport);
+  }
+  /**
+   * Sets the current transport. Disables the existing one (if any).
+   *
+   * @private
+   */
+  setTransport(transport) {
+    if (this.transport) {
+      this.transport.removeAllListeners();
+    }
+    this.transport = transport;
+    transport.on("drain", this._onDrain.bind(this)).on("packet", this._onPacket.bind(this)).on("error", this._onError.bind(this)).on("close", (reason) => this._onClose("transport close", reason));
+  }
+  /**
+   * Probes a transport.
+   *
+   * @param {String} name - transport name
+   * @private
+   */
+  _probe(name) {
+    let transport = this.createTransport(name);
+    let failed = false;
+    Socket.priorWebsocketSuccess = false;
+    const onTransportOpen = () => {
+      if (failed)
+        return;
+      transport.send([{ type: "ping", data: "probe" }]);
+      transport.once("packet", (msg) => {
+        if (failed)
+          return;
+        if ("pong" === msg.type && "probe" === msg.data) {
+          this.upgrading = true;
+          this.emitReserved("upgrading", transport);
+          if (!transport)
+            return;
+          Socket.priorWebsocketSuccess = "websocket" === transport.name;
+          this.transport.pause(() => {
+            if (failed)
+              return;
+            if ("closed" === this.readyState)
+              return;
+            cleanup();
+            this.setTransport(transport);
+            transport.send([{ type: "upgrade" }]);
+            this.upgrading = false;
+            this.emitReserved("upgrade", transport);
+            transport = null;
+            this.flush();
+          });
+        } else {
+          const err = new Error("probe error");
+          err.transport = transport.name;
+          freezeTransport();
+          this.emitReserved("upgradeError", err);
+        }
+      });
+    };
+    function freezeTransport() {
+      if (failed)
+        return;
+      failed = true;
+      cleanup();
+      transport.close();
+      transport = null;
+    }
+    const onerror = (err) => {
+      const error = new Error("probe error: " + err);
+      error.transport = transport.name;
+      freezeTransport();
+      this.emitReserved("upgradeError", error);
+    };
+    function onTransportClose() {
+      onerror("transport closed");
+    }
+    function onclose() {
+      onerror("socket closed");
+    }
+    function onupgrade(to) {
+      if (transport && to.name !== transport.name) {
+        freezeTransport();
+      }
+    }
+    const cleanup = () => {
+      transport.removeListener("open", onTransportOpen);
+      transport.removeListener("error", onerror);
+      transport.removeListener("close", onTransportClose);
+      this.off("close", onclose);
+      this.off("upgrading", onupgrade);
+    };
+    transport.once("open", onTransportOpen);
+    transport.once("error", onerror);
+    transport.once("close", onTransportClose);
+    this.once("close", onclose);
+    this.once("upgrading", onupgrade);
+    if (this._upgrades.indexOf("webtransport") !== -1 && name !== "webtransport") {
+      this.setTimeoutFn(() => {
+        if (!failed) {
+          transport.open();
+        }
+      }, 200);
+    } else {
+      transport.open();
+    }
+  }
+  /**
+   * Called when connection is deemed open.
+   *
+   * @private
+   */
+  onOpen() {
+    if (this.readyState === "closing" && this.writeBuffer.length === 0) {
+      return this._doClose();
+    }
+    this.readyState = "open";
+    Socket.priorWebsocketSuccess = "websocket" === this.transport.name;
+    this.emitReserved("open");
+    this.flush();
+    if ("open" === this.readyState && this.opts.upgrade) {
+      for (let i = 0; i < this._upgrades.length; i++) {
+        this._probe(this._upgrades[i]);
+      }
+    }
+  }
+  /**
+   * Handles a packet.
+   *
+   * @private
+   */
+  _onPacket(packet) {
+    if ("opening" === this.readyState || "open" === this.readyState || "closing" === this.readyState) {
+      this.emitReserved("packet", packet);
+      this.emitReserved("heartbeat");
+      switch (packet.type) {
+        case "open":
+          this.onHandshake(JSON.parse(packet.data));
+          break;
+        case "ping":
+          this._sendPacket("pong");
+          this.emitReserved("ping");
+          this.emitReserved("pong");
+          this._resetPingTimeout();
+          break;
+        case "error":
+          const err = new Error("server error");
+          err.code = packet.data;
+          this._onError(err);
+          break;
+        case "message":
+          this.emitReserved("data", packet.data);
+          this.emitReserved("message", packet.data);
+          break;
+      }
+    }
+  }
+  /**
+   * Called upon handshake completion.
+   *
+   * @param {Object} data - handshake obj
+   * @private
+   */
+  onHandshake(data2) {
+    this.emitReserved("handshake", data2);
+    this.id = data2.sid;
+    this.transport.query.sid = data2.sid;
+    this._upgrades = this._filterUpgrades(data2.upgrades);
+    this._pingInterval = data2.pingInterval;
+    this._pingTimeout = data2.pingTimeout;
+    this._maxPayload = data2.maxPayload;
+    this.onOpen();
+    if ("closed" === this.readyState)
+      return;
+    this._resetPingTimeout();
+  }
+  /**
+   * Sets and resets ping timeout timer based on server pings.
+   *
+   * @private
+   */
+  _resetPingTimeout() {
+    this.clearTimeoutFn(this._pingTimeoutTimer);
+    const delay = Math.min(this._pingInterval + this._pingTimeout, MAX_TIMER_DELAY);
+    this._pingTimeoutTime = Date.now() + delay;
+    this._pingTimeoutTimer = this.setTimeoutFn(() => {
+      this._onClose("ping timeout");
+    }, delay);
+    if (this.opts.autoUnref) {
+      this._pingTimeoutTimer.unref();
+    }
+  }
+  /**
+   * Called on `drain` event
+   *
+   * @private
+   */
+  _onDrain() {
+    this.writeBuffer.splice(0, this._prevBufferLen);
+    this._prevBufferLen = 0;
+    if (0 === this.writeBuffer.length) {
+      this.emitReserved("drain");
+    } else {
+      this.flush();
+    }
+  }
+  /**
+   * Flush write buffers.
+   *
+   * @private
+   */
+  flush() {
+    if ("closed" !== this.readyState && this.transport.writable && !this.upgrading && this.writeBuffer.length) {
+      const packets = this._getWritablePackets();
+      this.transport.send(packets);
+      this._prevBufferLen = packets.length;
+      this.emitReserved("flush");
+    }
+  }
+  /**
+   * Ensure the encoded size of the writeBuffer is below the maxPayload value sent by the server (only for HTTP
+   * long-polling)
+   *
+   * @private
+   */
+  _getWritablePackets() {
+    const shouldCheckPayloadSize = this._maxPayload && this.transport.name === "polling" && this.writeBuffer.length > 1;
+    if (!shouldCheckPayloadSize) {
+      return this.writeBuffer;
+    }
+    let payloadSize = 1;
+    for (let i = 0; i < this.writeBuffer.length; i++) {
+      const data2 = this.writeBuffer[i].data;
+      if (data2) {
+        payloadSize += byteLength(data2);
+      }
+      if (i > 0 && payloadSize > this._maxPayload) {
+        return this.writeBuffer.slice(0, i);
+      }
+      payloadSize += 2;
+    }
+    return this.writeBuffer;
+  }
+  /**
+   * Checks whether the heartbeat timer has expired but the socket has not yet been notified.
+   *
+   * Note: this method is private for now because it does not really fit the WebSocket API, but if we put it in the
+   * `write()` method then the message would not be buffered by the Socket.IO client.
+   *
+   * @return {boolean}
+   * @private
+   */
+  /* private */
+  _hasPingExpired() {
+    if (!this._pingTimeoutTime)
+      return true;
+    const hasExpired = Date.now() > this._pingTimeoutTime;
+    if (hasExpired) {
+      this._pingTimeoutTime = 0;
+      nextTick(() => {
+        this._onClose("ping timeout");
+      }, this.setTimeoutFn);
+    }
+    return hasExpired;
+  }
+  write(msg, options, fn) {
+    this._sendPacket("message", msg, options, fn);
+    return this;
+  }
+  send(msg, options, fn) {
+    this._sendPacket("message", msg, options, fn);
+    return this;
+  }
+  /**
+   * Sends a packet.
+   *
+   * @param {String} type - packet type.
+   * @param {String} data.
+   * @param {Object} options.
+   * @param {Function} fn - callback function.
+   * @private
+   */
+  _sendPacket(type, data2, options, fn) {
+    if ("function" === typeof data2) {
+      fn = data2;
+      data2 = void 0;
+    }
+    if ("function" === typeof options) {
+      fn = options;
+      options = {};
+    }
+    if ("closing" === this.readyState || "closed" === this.readyState) {
+      return;
+    }
+    options = options || {};
+    options.compress = false !== options.compress;
+    const packet = {
+      type,
+      data: data2,
+      options
+    };
+    this.emitReserved("packetCreate", packet);
+    this.writeBuffer.push(packet);
+    if (fn)
+      this.once("flush", fn);
+    this.flush();
+  }
+  /**
+   * Closes the connection.
+   */
+  close() {
+    const cleanupAndClose = () => {
+      this.off("upgrade", cleanupAndClose);
+      this.off("upgradeError", cleanupAndClose);
+      this._doClose();
+    };
+    const waitForUpgrade = () => {
+      this.once("upgrade", cleanupAndClose);
+      this.once("upgradeError", cleanupAndClose);
+    };
+    if ("opening" === this.readyState || "open" === this.readyState) {
+      const wasOpening = this.readyState === "opening";
+      this.readyState = "closing";
+      if (this.writeBuffer.length) {
+        this.once("drain", () => {
+          if (this.upgrading) {
+            waitForUpgrade();
+          } else {
+            this._doClose();
+          }
+        });
+      } else if (this.upgrading) {
+        waitForUpgrade();
+      } else if (wasOpening) ;
+      else {
+        this._doClose();
+      }
+    }
+    return this;
+  }
+  /**
+   * Internal close logic - closes the transport and notifies listeners.
+   *
+   * @private
+   */
+  _doClose() {
+    this._onClose("forced close");
+  }
+  /**
+   * Called upon transport error
+   *
+   * @private
+   */
+  _onError(err) {
+    Socket.priorWebsocketSuccess = false;
+    if (this.readyState === "closing") {
+      return this._doClose();
+    }
+    if (this.opts.tryAllTransports && this.transports.length > 1 && this.readyState === "opening") {
+      this.transports.shift();
+      return this._open();
+    }
+    this.emitReserved("error", err);
+    this._onClose("transport error", err);
+  }
+  /**
+   * Called upon transport close.
+   *
+   * @private
+   */
+  _onClose(reason, description) {
+    if ("opening" === this.readyState || "open" === this.readyState || "closing" === this.readyState) {
+      this.clearTimeoutFn(this._pingTimeoutTimer);
+      this.transport.removeAllListeners("close");
+      this.transport.close();
+      this.transport.removeAllListeners();
+      if (withEventListeners) {
+        if (this._beforeunloadEventListener) {
+          removeEventListener("beforeunload", this._beforeunloadEventListener, false);
+        }
+        if (this._offlineEventListener) {
+          const i = OFFLINE_EVENT_LISTENERS.indexOf(this._offlineEventListener);
+          if (i !== -1) {
+            OFFLINE_EVENT_LISTENERS.splice(i, 1);
+          }
+        }
+      }
+      this.readyState = "closed";
+      this.id = null;
+      this.emitReserved("close", reason, description);
+      this.writeBuffer = [];
+      this._prevBufferLen = 0;
+    }
+  }
+  /**
+   * Filters upgrades, returning only those matching client transports.
+   *
+   * @param {Array} upgrades - server upgrades
+   * @private
+   */
+  _filterUpgrades(upgrades) {
+    const filteredUpgrades = [];
+    for (let i = 0; i < upgrades.length; i++) {
+      if (~this.transports.indexOf(upgrades[i]))
+        filteredUpgrades.push(upgrades[i]);
+    }
+    return filteredUpgrades;
+  }
+};
+Socket$1.protocol = protocol;
+function url(uri, path = "", loc) {
+  let obj = uri;
+  loc = loc || typeof location !== "undefined" && location;
+  if (null == uri)
+    uri = loc.protocol + "//" + loc.host;
+  if (typeof uri === "string") {
+    if ("/" === uri.charAt(0)) {
+      if ("/" === uri.charAt(1)) {
+        uri = loc.protocol + uri;
+      } else {
+        uri = loc.host + uri;
+      }
+    }
+    if (!/^(https?|wss?):\/\//.test(uri)) {
+      if ("undefined" !== typeof loc) {
+        uri = loc.protocol + "//" + uri;
+      } else {
+        uri = "https://" + uri;
+      }
+    }
+    obj = parse(uri);
+  }
+  if (!obj.port) {
+    if (/^(http|ws)$/.test(obj.protocol)) {
+      obj.port = "80";
+    } else if (/^(http|ws)s$/.test(obj.protocol)) {
+      obj.port = "443";
+    }
+  }
+  obj.path = obj.path || "/";
+  const ipv6 = obj.host.indexOf(":") !== -1;
+  const host = ipv6 ? "[" + obj.host + "]" : obj.host;
+  obj.id = obj.protocol + "://" + host + ":" + obj.port + path;
+  obj.href = obj.protocol + "://" + host + (loc && loc.port === obj.port ? "" : ":" + obj.port);
+  return obj;
+}
+const withNativeArrayBuffer = typeof ArrayBuffer === "function";
+const isView = (obj) => {
+  return typeof ArrayBuffer.isView === "function" ? ArrayBuffer.isView(obj) : obj.buffer instanceof ArrayBuffer;
+};
+const toString = Object.prototype.toString;
+const withNativeBlob = typeof Blob === "function" || typeof Blob !== "undefined" && toString.call(Blob) === "[object BlobConstructor]";
+const withNativeFile = typeof File === "function" || typeof File !== "undefined" && toString.call(File) === "[object FileConstructor]";
+function isBinary(obj) {
+  return withNativeArrayBuffer && (obj instanceof ArrayBuffer || isView(obj)) || withNativeBlob && obj instanceof Blob || withNativeFile && obj instanceof File;
+}
+function hasBinary(obj, toJSON) {
+  if (!obj || typeof obj !== "object") {
+    return false;
+  }
+  if (Array.isArray(obj)) {
+    for (let i = 0, l = obj.length; i < l; i++) {
+      if (hasBinary(obj[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+  if (isBinary(obj)) {
+    return true;
+  }
+  if (obj.toJSON && typeof obj.toJSON === "function" && arguments.length === 1) {
+    return hasBinary(obj.toJSON(), true);
+  }
+  for (const key in obj) {
+    if (Object.prototype.hasOwnProperty.call(obj, key) && hasBinary(obj[key])) {
+      return true;
+    }
+  }
+  return false;
+}
+function deconstructPacket(packet) {
+  const buffers = [];
+  const packetData = packet.data;
+  const pack = packet;
+  pack.data = _deconstructPacket(packetData, buffers);
+  pack.attachments = buffers.length;
+  return { packet: pack, buffers };
+}
+function _deconstructPacket(data2, buffers, toJSON) {
+  if (!data2)
+    return data2;
+  if (isBinary(data2)) {
+    const placeholder = { _placeholder: true, num: buffers.length };
+    buffers.push(data2);
+    return placeholder;
+  } else if (Array.isArray(data2)) {
+    const newData = new Array(data2.length);
+    for (let i = 0; i < data2.length; i++) {
+      newData[i] = _deconstructPacket(data2[i], buffers);
+    }
+    return newData;
+  } else if (typeof data2 === "object" && !(data2 instanceof Date)) {
+    if (data2.toJSON && typeof data2.toJSON === "function" && !toJSON) {
+      return _deconstructPacket(data2.toJSON(), buffers, true);
+    }
+    const newData = {};
+    for (const key in data2) {
+      if (Object.prototype.hasOwnProperty.call(data2, key)) {
+        newData[key] = _deconstructPacket(data2[key], buffers);
+      }
+    }
+    return newData;
+  }
+  return data2;
+}
+function reconstructPacket(packet, buffers) {
+  packet.data = _reconstructPacket(packet.data, buffers);
+  delete packet.attachments;
+  return packet;
+}
+function _reconstructPacket(data2, buffers) {
+  if (!data2)
+    return data2;
+  if (data2 && data2._placeholder === true) {
+    const isIndexValid = typeof data2.num === "number" && data2.num >= 0 && data2.num < buffers.length;
+    if (isIndexValid) {
+      return buffers[data2.num];
+    } else {
+      throw new Error("illegal attachments");
+    }
+  } else if (Array.isArray(data2)) {
+    for (let i = 0; i < data2.length; i++) {
+      data2[i] = _reconstructPacket(data2[i], buffers);
+    }
+  } else if (typeof data2 === "object") {
+    for (const key in data2) {
+      if (Object.prototype.hasOwnProperty.call(data2, key)) {
+        data2[key] = _reconstructPacket(data2[key], buffers);
+      }
+    }
+  }
+  return data2;
+}
+const RESERVED_EVENTS$1 = [
+  "connect",
+  // used on the client side
+  "connect_error",
+  // used on the client side
+  "disconnect",
+  // used on both sides
+  "disconnecting",
+  // used on the server side
+  "newListener",
+  // used by the Node.js EventEmitter
+  "removeListener"
+  // used by the Node.js EventEmitter
+];
+var PacketType;
+(function(PacketType2) {
+  PacketType2[PacketType2["CONNECT"] = 0] = "CONNECT";
+  PacketType2[PacketType2["DISCONNECT"] = 1] = "DISCONNECT";
+  PacketType2[PacketType2["EVENT"] = 2] = "EVENT";
+  PacketType2[PacketType2["ACK"] = 3] = "ACK";
+  PacketType2[PacketType2["CONNECT_ERROR"] = 4] = "CONNECT_ERROR";
+  PacketType2[PacketType2["BINARY_EVENT"] = 5] = "BINARY_EVENT";
+  PacketType2[PacketType2["BINARY_ACK"] = 6] = "BINARY_ACK";
+})(PacketType || (PacketType = {}));
+class Encoder {
+  /**
+   * Encoder constructor
+   *
+   * @param {function} replacer - custom replacer to pass down to JSON.parse
+   */
+  constructor(replacer) {
+    this.replacer = replacer;
+  }
+  /**
+   * Encode a packet as a single string if non-binary, or as a
+   * buffer sequence, depending on packet type.
+   *
+   * @param {Object} obj - packet object
+   */
+  encode(obj) {
+    if (obj.type === PacketType.EVENT || obj.type === PacketType.ACK) {
+      if (hasBinary(obj)) {
+        return this.encodeAsBinary({
+          type: obj.type === PacketType.EVENT ? PacketType.BINARY_EVENT : PacketType.BINARY_ACK,
+          nsp: obj.nsp,
+          data: obj.data,
+          id: obj.id
+        });
+      }
+    }
+    return [this.encodeAsString(obj)];
+  }
+  /**
+   * Encode packet as string.
+   */
+  encodeAsString(obj) {
+    let str = "" + obj.type;
+    if (obj.type === PacketType.BINARY_EVENT || obj.type === PacketType.BINARY_ACK) {
+      str += obj.attachments + "-";
+    }
+    if (obj.nsp && "/" !== obj.nsp) {
+      str += obj.nsp + ",";
+    }
+    if (null != obj.id) {
+      str += obj.id;
+    }
+    if (null != obj.data) {
+      str += JSON.stringify(obj.data, this.replacer);
+    }
+    return str;
+  }
+  /**
+   * Encode packet as 'buffer sequence' by removing blobs, and
+   * deconstructing packet into object with placeholders and
+   * a list of buffers.
+   */
+  encodeAsBinary(obj) {
+    const deconstruction = deconstructPacket(obj);
+    const pack = this.encodeAsString(deconstruction.packet);
+    const buffers = deconstruction.buffers;
+    buffers.unshift(pack);
+    return buffers;
+  }
+}
+class Decoder extends Emitter {
+  /**
+   * Decoder constructor
+   */
+  constructor(opts) {
+    super();
+    this.opts = Object.assign({
+      reviver: void 0,
+      maxAttachments: 10
+    }, typeof opts === "function" ? { reviver: opts } : opts);
+  }
+  /**
+   * Decodes an encoded packet string into packet JSON.
+   *
+   * @param {String} obj - encoded packet
+   */
+  add(obj) {
+    let packet;
+    if (typeof obj === "string") {
+      if (this.reconstructor) {
+        throw new Error("got plaintext data when reconstructing a packet");
+      }
+      packet = this.decodeString(obj);
+      const isBinaryEvent = packet.type === PacketType.BINARY_EVENT;
+      if (isBinaryEvent || packet.type === PacketType.BINARY_ACK) {
+        packet.type = isBinaryEvent ? PacketType.EVENT : PacketType.ACK;
+        this.reconstructor = new BinaryReconstructor(packet);
+      } else {
+        super.emitReserved("decoded", packet);
+      }
+    } else if (isBinary(obj) || obj.base64) {
+      if (!this.reconstructor) {
+        throw new Error("got binary data when not reconstructing a packet");
+      } else {
+        packet = this.reconstructor.takeBinaryData(obj);
+        if (packet) {
+          this.reconstructor = null;
+          super.emitReserved("decoded", packet);
+        }
+      }
+    } else {
+      throw new Error("Unknown type: " + obj);
+    }
+  }
+  /**
+   * Decode a packet String (JSON data)
+   *
+   * @param {String} str
+   * @return {Object} packet
+   */
+  decodeString(str) {
+    let i = 0;
+    const p = {
+      type: Number(str.charAt(0))
+    };
+    if (PacketType[p.type] === void 0) {
+      throw new Error("unknown packet type " + p.type);
+    }
+    if (p.type === PacketType.BINARY_EVENT || p.type === PacketType.BINARY_ACK) {
+      const start = i + 1;
+      while (str.charAt(++i) !== "-" && i != str.length) {
+      }
+      const buf = str.substring(start, i);
+      if (buf != Number(buf) || str.charAt(i) !== "-") {
+        throw new Error("Illegal attachments");
+      }
+      const n = Number(buf);
+      if (!isInteger(n) || n < 1) {
+        throw new Error("Illegal attachments");
+      } else if (n > this.opts.maxAttachments) {
+        throw new Error("too many attachments");
+      }
+      p.attachments = n;
+    }
+    if ("/" === str.charAt(i + 1)) {
+      const start = i + 1;
+      while (++i) {
+        const c = str.charAt(i);
+        if ("," === c)
+          break;
+        if (i === str.length)
+          break;
+      }
+      p.nsp = str.substring(start, i);
+    } else {
+      p.nsp = "/";
+    }
+    const next = str.charAt(i + 1);
+    if ("" !== next && Number(next) == next) {
+      const start = i + 1;
+      while (++i) {
+        const c = str.charAt(i);
+        if (null == c || Number(c) != c) {
+          --i;
+          break;
+        }
+        if (i === str.length)
+          break;
+      }
+      p.id = Number(str.substring(start, i + 1));
+    }
+    if (str.charAt(++i)) {
+      const payload = this.tryParse(str.substr(i));
+      if (Decoder.isPayloadValid(p.type, payload)) {
+        p.data = payload;
+      } else {
+        throw new Error("invalid payload");
+      }
+    }
+    return p;
+  }
+  tryParse(str) {
+    try {
+      return JSON.parse(str, this.opts.reviver);
+    } catch (e) {
+      return false;
+    }
+  }
+  static isPayloadValid(type, payload) {
+    switch (type) {
+      case PacketType.CONNECT:
+        return isObject(payload);
+      case PacketType.DISCONNECT:
+        return payload === void 0;
+      case PacketType.CONNECT_ERROR:
+        return typeof payload === "string" || isObject(payload);
+      case PacketType.EVENT:
+      case PacketType.BINARY_EVENT:
+        return Array.isArray(payload) && (typeof payload[0] === "number" || typeof payload[0] === "string" && RESERVED_EVENTS$1.indexOf(payload[0]) === -1);
+      case PacketType.ACK:
+      case PacketType.BINARY_ACK:
+        return Array.isArray(payload);
+    }
+  }
+  /**
+   * Deallocates a parser's resources
+   */
+  destroy() {
+    if (this.reconstructor) {
+      this.reconstructor.finishedReconstruction();
+      this.reconstructor = null;
+    }
+  }
+}
+class BinaryReconstructor {
+  constructor(packet) {
+    this.packet = packet;
+    this.buffers = [];
+    this.reconPack = packet;
+  }
+  /**
+   * Method to be called when binary data received from connection
+   * after a BINARY_EVENT packet.
+   *
+   * @param {Buffer | ArrayBuffer} binData - the raw binary data received
+   * @return {null | Object} returns null if more binary data is expected or
+   *   a reconstructed packet object if all buffers have been received.
+   */
+  takeBinaryData(binData) {
+    this.buffers.push(binData);
+    if (this.buffers.length === this.reconPack.attachments) {
+      const packet = reconstructPacket(this.reconPack, this.buffers);
+      this.finishedReconstruction();
+      return packet;
+    }
+    return null;
+  }
+  /**
+   * Cleans up binary packet reconstruction variables.
+   */
+  finishedReconstruction() {
+    this.reconPack = null;
+    this.buffers = [];
+  }
+}
+const isInteger = Number.isInteger || function(value2) {
+  return typeof value2 === "number" && isFinite(value2) && Math.floor(value2) === value2;
+};
+function isObject(value2) {
+  return Object.prototype.toString.call(value2) === "[object Object]";
+}
+const parser = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+  __proto__: null,
+  Decoder,
+  Encoder,
+  get PacketType() {
+    return PacketType;
+  }
+}, Symbol.toStringTag, { value: "Module" }));
+function on(obj, ev, fn) {
+  obj.on(ev, fn);
+  return function subDestroy() {
+    obj.off(ev, fn);
+  };
+}
+const RESERVED_EVENTS = Object.freeze({
+  connect: 1,
+  connect_error: 1,
+  disconnect: 1,
+  disconnecting: 1,
+  // EventEmitter reserved events: https://nodejs.org/api/events.html#events_event_newlistener
+  newListener: 1,
+  removeListener: 1
+});
+class Socket2 extends Emitter {
+  /**
+   * `Socket` constructor.
+   */
+  constructor(io, nsp, opts) {
+    super();
+    this.connected = false;
+    this.recovered = false;
+    this.receiveBuffer = [];
+    this.sendBuffer = [];
+    this._queue = [];
+    this._queueSeq = 0;
+    this.ids = 0;
+    this.acks = {};
+    this.flags = {};
+    this.io = io;
+    this.nsp = nsp;
+    if (opts && opts.auth) {
+      this.auth = opts.auth;
+    }
+    this._opts = Object.assign({}, opts);
+    if (this.io._autoConnect)
+      this.open();
+  }
+  /**
+   * Whether the socket is currently disconnected
+   *
+   * @example
+   * const socket = io();
+   *
+   * socket.on("connect", () => {
+   *   console.log(socket.disconnected); // false
+   * });
+   *
+   * socket.on("disconnect", () => {
+   *   console.log(socket.disconnected); // true
+   * });
+   */
+  get disconnected() {
+    return !this.connected;
+  }
+  /**
+   * Subscribe to open, close and packet events
+   *
+   * @private
+   */
+  subEvents() {
+    if (this.subs)
+      return;
+    const io = this.io;
+    this.subs = [
+      on(io, "open", this.onopen.bind(this)),
+      on(io, "packet", this.onpacket.bind(this)),
+      on(io, "error", this.onerror.bind(this)),
+      on(io, "close", this.onclose.bind(this))
+    ];
+  }
+  /**
+   * Whether the Socket will try to reconnect when its Manager connects or reconnects.
+   *
+   * @example
+   * const socket = io();
+   *
+   * console.log(socket.active); // true
+   *
+   * socket.on("disconnect", (reason) => {
+   *   if (reason === "io server disconnect") {
+   *     // the disconnection was initiated by the server, you need to manually reconnect
+   *     console.log(socket.active); // false
+   *   }
+   *   // else the socket will automatically try to reconnect
+   *   console.log(socket.active); // true
+   * });
+   */
+  get active() {
+    return !!this.subs;
+  }
+  /**
+   * "Opens" the socket.
+   *
+   * @example
+   * const socket = io({
+   *   autoConnect: false
+   * });
+   *
+   * socket.connect();
+   */
+  connect() {
+    if (this.connected)
+      return this;
+    this.subEvents();
+    if (!this.io["_reconnecting"])
+      this.io.open();
+    if ("open" === this.io._readyState)
+      this.onopen();
+    return this;
+  }
+  /**
+   * Alias for {@link connect()}.
+   */
+  open() {
+    return this.connect();
+  }
+  /**
+   * Sends a `message` event.
+   *
+   * This method mimics the WebSocket.send() method.
+   *
+   * @see https://developer.mozilla.org/en-US/docs/Web/API/WebSocket/send
+   *
+   * @example
+   * socket.send("hello");
+   *
+   * // this is equivalent to
+   * socket.emit("message", "hello");
+   *
+   * @return self
+   */
+  send(...args) {
+    args.unshift("message");
+    this.emit.apply(this, args);
+    return this;
+  }
+  /**
+   * Override `emit`.
+   * If the event is in `events`, it's emitted normally.
+   *
+   * @example
+   * socket.emit("hello", "world");
+   *
+   * // all serializable datastructures are supported (no need to call JSON.stringify)
+   * socket.emit("hello", 1, "2", { 3: ["4"], 5: Uint8Array.from([6]) });
+   *
+   * // with an acknowledgement from the server
+   * socket.emit("hello", "world", (val) => {
+   *   // ...
+   * });
+   *
+   * @return self
+   */
+  emit(ev, ...args) {
+    var _a2, _b, _c;
+    if (RESERVED_EVENTS.hasOwnProperty(ev)) {
+      throw new Error('"' + ev.toString() + '" is a reserved event name');
+    }
+    args.unshift(ev);
+    if (this._opts.retries && !this.flags.fromQueue && !this.flags.volatile) {
+      this._addToQueue(args);
+      return this;
+    }
+    const packet = {
+      type: PacketType.EVENT,
+      data: args
+    };
+    packet.options = {};
+    packet.options.compress = this.flags.compress !== false;
+    if ("function" === typeof args[args.length - 1]) {
+      const id = this.ids++;
+      const ack = args.pop();
+      this._registerAckCallback(id, ack);
+      packet.id = id;
+    }
+    const isTransportWritable = (_b = (_a2 = this.io.engine) === null || _a2 === void 0 ? void 0 : _a2.transport) === null || _b === void 0 ? void 0 : _b.writable;
+    const isConnected = this.connected && !((_c = this.io.engine) === null || _c === void 0 ? void 0 : _c._hasPingExpired());
+    const discardPacket = this.flags.volatile && !isTransportWritable;
+    if (discardPacket) ;
+    else if (isConnected) {
+      this.notifyOutgoingListeners(packet);
+      this.packet(packet);
+    } else {
+      this.sendBuffer.push(packet);
+    }
+    this.flags = {};
+    return this;
+  }
+  /**
+   * @private
+   */
+  _registerAckCallback(id, ack) {
+    var _a2;
+    const timeout = (_a2 = this.flags.timeout) !== null && _a2 !== void 0 ? _a2 : this._opts.ackTimeout;
+    if (timeout === void 0) {
+      this.acks[id] = ack;
+      return;
+    }
+    const timer = this.io.setTimeoutFn(() => {
+      delete this.acks[id];
+      for (let i = 0; i < this.sendBuffer.length; i++) {
+        if (this.sendBuffer[i].id === id) {
+          this.sendBuffer.splice(i, 1);
+        }
+      }
+      ack.call(this, new Error("operation has timed out"));
+    }, timeout);
+    const fn = (...args) => {
+      this.io.clearTimeoutFn(timer);
+      ack.apply(this, args);
+    };
+    fn.withError = true;
+    this.acks[id] = fn;
+  }
+  /**
+   * Emits an event and waits for an acknowledgement
+   *
+   * @example
+   * // without timeout
+   * const response = await socket.emitWithAck("hello", "world");
+   *
+   * // with a specific timeout
+   * try {
+   *   const response = await socket.timeout(1000).emitWithAck("hello", "world");
+   * } catch (err) {
+   *   // the server did not acknowledge the event in the given delay
+   * }
+   *
+   * @return a Promise that will be fulfilled when the server acknowledges the event
+   */
+  emitWithAck(ev, ...args) {
+    return new Promise((resolve, reject) => {
+      const fn = (arg1, arg2) => {
+        return arg1 ? reject(arg1) : resolve(arg2);
+      };
+      fn.withError = true;
+      args.push(fn);
+      this.emit(ev, ...args);
+    });
+  }
+  /**
+   * Add the packet to the queue.
+   * @param args
+   * @private
+   */
+  _addToQueue(args) {
+    let ack;
+    if (typeof args[args.length - 1] === "function") {
+      ack = args.pop();
+    }
+    const packet = {
+      id: this._queueSeq++,
+      tryCount: 0,
+      pending: false,
+      args,
+      flags: Object.assign({ fromQueue: true }, this.flags)
+    };
+    args.push((err, ...responseArgs) => {
+      if (packet !== this._queue[0]) ;
+      const hasError = err !== null;
+      if (hasError) {
+        if (packet.tryCount > this._opts.retries) {
+          this._queue.shift();
+          if (ack) {
+            ack(err);
+          }
+        }
+      } else {
+        this._queue.shift();
+        if (ack) {
+          ack(null, ...responseArgs);
+        }
+      }
+      packet.pending = false;
+      return this._drainQueue();
+    });
+    this._queue.push(packet);
+    this._drainQueue();
+  }
+  /**
+   * Send the first packet of the queue, and wait for an acknowledgement from the server.
+   * @param force - whether to resend a packet that has not been acknowledged yet
+   *
+   * @private
+   */
+  _drainQueue(force = false) {
+    if (!this.connected || this._queue.length === 0) {
+      return;
+    }
+    const packet = this._queue[0];
+    if (packet.pending && !force) {
+      return;
+    }
+    packet.pending = true;
+    packet.tryCount++;
+    this.flags = packet.flags;
+    this.emit.apply(this, packet.args);
+  }
+  /**
+   * Sends a packet.
+   *
+   * @param packet
+   * @private
+   */
+  packet(packet) {
+    packet.nsp = this.nsp;
+    this.io._packet(packet);
+  }
+  /**
+   * Called upon engine `open`.
+   *
+   * @private
+   */
+  onopen() {
+    if (typeof this.auth == "function") {
+      this.auth((data2) => {
+        this._sendConnectPacket(data2);
+      });
+    } else {
+      this._sendConnectPacket(this.auth);
+    }
+  }
+  /**
+   * Sends a CONNECT packet to initiate the Socket.IO session.
+   *
+   * @param data
+   * @private
+   */
+  _sendConnectPacket(data2) {
+    this.packet({
+      type: PacketType.CONNECT,
+      data: this._pid ? Object.assign({ pid: this._pid, offset: this._lastOffset }, data2) : data2
+    });
+  }
+  /**
+   * Called upon engine or manager `error`.
+   *
+   * @param err
+   * @private
+   */
+  onerror(err) {
+    if (!this.connected) {
+      this.emitReserved("connect_error", err);
+    }
+  }
+  /**
+   * Called upon engine `close`.
+   *
+   * @param reason
+   * @param description
+   * @private
+   */
+  onclose(reason, description) {
+    this.connected = false;
+    delete this.id;
+    this.emitReserved("disconnect", reason, description);
+    this._clearAcks();
+  }
+  /**
+   * Clears the acknowledgement handlers upon disconnection, since the client will never receive an acknowledgement from
+   * the server.
+   *
+   * @private
+   */
+  _clearAcks() {
+    Object.keys(this.acks).forEach((id) => {
+      const isBuffered = this.sendBuffer.some((packet) => String(packet.id) === id);
+      if (!isBuffered) {
+        const ack = this.acks[id];
+        delete this.acks[id];
+        if (ack.withError) {
+          ack.call(this, new Error("socket has been disconnected"));
+        }
+      }
+    });
+  }
+  /**
+   * Called with socket packet.
+   *
+   * @param packet
+   * @private
+   */
+  onpacket(packet) {
+    const sameNamespace = packet.nsp === this.nsp;
+    if (!sameNamespace)
+      return;
+    switch (packet.type) {
+      case PacketType.CONNECT:
+        if (packet.data && packet.data.sid) {
+          this.onconnect(packet.data.sid, packet.data.pid);
+        } else {
+          this.emitReserved("connect_error", new Error("It seems you are trying to reach a Socket.IO server in v2.x with a v3.x client, but they are not compatible (more information here: https://socket.io/docs/v3/migrating-from-2-x-to-3-0/)"));
+        }
+        break;
+      case PacketType.EVENT:
+      case PacketType.BINARY_EVENT:
+        this.onevent(packet);
+        break;
+      case PacketType.ACK:
+      case PacketType.BINARY_ACK:
+        this.onack(packet);
+        break;
+      case PacketType.DISCONNECT:
+        this.ondisconnect();
+        break;
+      case PacketType.CONNECT_ERROR:
+        this.destroy();
+        const err = new Error(packet.data.message);
+        err.data = packet.data.data;
+        this.emitReserved("connect_error", err);
+        break;
+    }
+  }
+  /**
+   * Called upon a server event.
+   *
+   * @param packet
+   * @private
+   */
+  onevent(packet) {
+    const args = packet.data || [];
+    if (null != packet.id) {
+      args.push(this.ack(packet.id));
+    }
+    if (this.connected) {
+      this.emitEvent(args);
+    } else {
+      this.receiveBuffer.push(Object.freeze(args));
+    }
+  }
+  emitEvent(args) {
+    if (this._anyListeners && this._anyListeners.length) {
+      const listeners = this._anyListeners.slice();
+      for (const listener of listeners) {
+        listener.apply(this, args);
+      }
+    }
+    super.emit.apply(this, args);
+    if (this._pid && args.length && typeof args[args.length - 1] === "string") {
+      this._lastOffset = args[args.length - 1];
+    }
+  }
+  /**
+   * Produces an ack callback to emit with an event.
+   *
+   * @private
+   */
+  ack(id) {
+    const self2 = this;
+    let sent = false;
+    return function(...args) {
+      if (sent)
+        return;
+      sent = true;
+      self2.packet({
+        type: PacketType.ACK,
+        id,
+        data: args
+      });
+    };
+  }
+  /**
+   * Called upon a server acknowledgement.
+   *
+   * @param packet
+   * @private
+   */
+  onack(packet) {
+    const ack = this.acks[packet.id];
+    if (typeof ack !== "function") {
+      return;
+    }
+    delete this.acks[packet.id];
+    if (ack.withError) {
+      packet.data.unshift(null);
+    }
+    ack.apply(this, packet.data);
+  }
+  /**
+   * Called upon server connect.
+   *
+   * @private
+   */
+  onconnect(id, pid) {
+    this.id = id;
+    this.recovered = pid && this._pid === pid;
+    this._pid = pid;
+    this.connected = true;
+    this.emitBuffered();
+    this._drainQueue(true);
+    this.emitReserved("connect");
+  }
+  /**
+   * Emit buffered events (received and emitted).
+   *
+   * @private
+   */
+  emitBuffered() {
+    this.receiveBuffer.forEach((args) => this.emitEvent(args));
+    this.receiveBuffer = [];
+    this.sendBuffer.forEach((packet) => {
+      this.notifyOutgoingListeners(packet);
+      this.packet(packet);
+    });
+    this.sendBuffer = [];
+  }
+  /**
+   * Called upon server disconnect.
+   *
+   * @private
+   */
+  ondisconnect() {
+    this.destroy();
+    this.onclose("io server disconnect");
+  }
+  /**
+   * Called upon forced client/server side disconnections,
+   * this method ensures the manager stops tracking us and
+   * that reconnections don't get triggered for this.
+   *
+   * @private
+   */
+  destroy() {
+    if (this.subs) {
+      this.subs.forEach((subDestroy) => subDestroy());
+      this.subs = void 0;
+    }
+    this.io["_destroy"](this);
+  }
+  /**
+   * Disconnects the socket manually. In that case, the socket will not try to reconnect.
+   *
+   * If this is the last active Socket instance of the {@link Manager}, the low-level connection will be closed.
+   *
+   * @example
+   * const socket = io();
+   *
+   * socket.on("disconnect", (reason) => {
+   *   // console.log(reason); prints "io client disconnect"
+   * });
+   *
+   * socket.disconnect();
+   *
+   * @return self
+   */
+  disconnect() {
+    if (this.connected) {
+      this.packet({ type: PacketType.DISCONNECT });
+    }
+    this.destroy();
+    if (this.connected) {
+      this.onclose("io client disconnect");
+    }
+    return this;
+  }
+  /**
+   * Alias for {@link disconnect()}.
+   *
+   * @return self
+   */
+  close() {
+    return this.disconnect();
+  }
+  /**
+   * Sets the compress flag.
+   *
+   * @example
+   * socket.compress(false).emit("hello");
+   *
+   * @param compress - if `true`, compresses the sending data
+   * @return self
+   */
+  compress(compress) {
+    this.flags.compress = compress;
+    return this;
+  }
+  /**
+   * Sets a modifier for a subsequent event emission that the event message will be dropped when this socket is not
+   * ready to send messages.
+   *
+   * @example
+   * socket.volatile.emit("hello"); // the server may or may not receive it
+   *
+   * @returns self
+   */
+  get volatile() {
+    this.flags.volatile = true;
+    return this;
+  }
+  /**
+   * Sets a modifier for a subsequent event emission that the callback will be called with an error when the
+   * given number of milliseconds have elapsed without an acknowledgement from the server:
+   *
+   * @example
+   * socket.timeout(5000).emit("my-event", (err) => {
+   *   if (err) {
+   *     // the server did not acknowledge the event in the given delay
+   *   }
+   * });
+   *
+   * @returns self
+   */
+  timeout(timeout) {
+    this.flags.timeout = timeout;
+    return this;
+  }
+  /**
+   * Adds a listener that will be fired when any event is emitted. The event name is passed as the first argument to the
+   * callback.
+   *
+   * @example
+   * socket.onAny((event, ...args) => {
+   *   console.log(`got ${event}`);
+   * });
+   *
+   * @param listener
+   */
+  onAny(listener) {
+    this._anyListeners = this._anyListeners || [];
+    this._anyListeners.push(listener);
+    return this;
+  }
+  /**
+   * Adds a listener that will be fired when any event is emitted. The event name is passed as the first argument to the
+   * callback. The listener is added to the beginning of the listeners array.
+   *
+   * @example
+   * socket.prependAny((event, ...args) => {
+   *   console.log(`got event ${event}`);
+   * });
+   *
+   * @param listener
+   */
+  prependAny(listener) {
+    this._anyListeners = this._anyListeners || [];
+    this._anyListeners.unshift(listener);
+    return this;
+  }
+  /**
+   * Removes the listener that will be fired when any event is emitted.
+   *
+   * @example
+   * const catchAllListener = (event, ...args) => {
+   *   console.log(`got event ${event}`);
+   * }
+   *
+   * socket.onAny(catchAllListener);
+   *
+   * // remove a specific listener
+   * socket.offAny(catchAllListener);
+   *
+   * // or remove all listeners
+   * socket.offAny();
+   *
+   * @param listener
+   */
+  offAny(listener) {
+    if (!this._anyListeners) {
+      return this;
+    }
+    if (listener) {
+      const listeners = this._anyListeners;
+      for (let i = 0; i < listeners.length; i++) {
+        if (listener === listeners[i]) {
+          listeners.splice(i, 1);
+          return this;
+        }
+      }
+    } else {
+      this._anyListeners = [];
+    }
+    return this;
+  }
+  /**
+   * Returns an array of listeners that are listening for any event that is specified. This array can be manipulated,
+   * e.g. to remove listeners.
+   */
+  listenersAny() {
+    return this._anyListeners || [];
+  }
+  /**
+   * Adds a listener that will be fired when any event is emitted. The event name is passed as the first argument to the
+   * callback.
+   *
+   * Note: acknowledgements sent to the server are not included.
+   *
+   * @example
+   * socket.onAnyOutgoing((event, ...args) => {
+   *   console.log(`sent event ${event}`);
+   * });
+   *
+   * @param listener
+   */
+  onAnyOutgoing(listener) {
+    this._anyOutgoingListeners = this._anyOutgoingListeners || [];
+    this._anyOutgoingListeners.push(listener);
+    return this;
+  }
+  /**
+   * Adds a listener that will be fired when any event is emitted. The event name is passed as the first argument to the
+   * callback. The listener is added to the beginning of the listeners array.
+   *
+   * Note: acknowledgements sent to the server are not included.
+   *
+   * @example
+   * socket.prependAnyOutgoing((event, ...args) => {
+   *   console.log(`sent event ${event}`);
+   * });
+   *
+   * @param listener
+   */
+  prependAnyOutgoing(listener) {
+    this._anyOutgoingListeners = this._anyOutgoingListeners || [];
+    this._anyOutgoingListeners.unshift(listener);
+    return this;
+  }
+  /**
+   * Removes the listener that will be fired when any event is emitted.
+   *
+   * @example
+   * const catchAllListener = (event, ...args) => {
+   *   console.log(`sent event ${event}`);
+   * }
+   *
+   * socket.onAnyOutgoing(catchAllListener);
+   *
+   * // remove a specific listener
+   * socket.offAnyOutgoing(catchAllListener);
+   *
+   * // or remove all listeners
+   * socket.offAnyOutgoing();
+   *
+   * @param [listener] - the catch-all listener (optional)
+   */
+  offAnyOutgoing(listener) {
+    if (!this._anyOutgoingListeners) {
+      return this;
+    }
+    if (listener) {
+      const listeners = this._anyOutgoingListeners;
+      for (let i = 0; i < listeners.length; i++) {
+        if (listener === listeners[i]) {
+          listeners.splice(i, 1);
+          return this;
+        }
+      }
+    } else {
+      this._anyOutgoingListeners = [];
+    }
+    return this;
+  }
+  /**
+   * Returns an array of listeners that are listening for any event that is specified. This array can be manipulated,
+   * e.g. to remove listeners.
+   */
+  listenersAnyOutgoing() {
+    return this._anyOutgoingListeners || [];
+  }
+  /**
+   * Notify the listeners for each packet sent
+   *
+   * @param packet
+   *
+   * @private
+   */
+  notifyOutgoingListeners(packet) {
+    if (this._anyOutgoingListeners && this._anyOutgoingListeners.length) {
+      const listeners = this._anyOutgoingListeners.slice();
+      for (const listener of listeners) {
+        listener.apply(this, packet.data);
+      }
+    }
+  }
+}
+function Backoff(opts) {
+  opts = opts || {};
+  this.ms = opts.min || 100;
+  this.max = opts.max || 1e4;
+  this.factor = opts.factor || 2;
+  this.jitter = opts.jitter > 0 && opts.jitter <= 1 ? opts.jitter : 0;
+  this.attempts = 0;
+}
+Backoff.prototype.duration = function() {
+  var ms = this.ms * Math.pow(this.factor, this.attempts++);
+  if (this.jitter) {
+    var rand = Math.random();
+    var deviation = Math.floor(rand * this.jitter * ms);
+    ms = (Math.floor(rand * 10) & 1) == 0 ? ms - deviation : ms + deviation;
+  }
+  return Math.min(ms, this.max) | 0;
+};
+Backoff.prototype.reset = function() {
+  this.attempts = 0;
+};
+Backoff.prototype.setMin = function(min) {
+  this.ms = min;
+};
+Backoff.prototype.setMax = function(max) {
+  this.max = max;
+};
+Backoff.prototype.setJitter = function(jitter) {
+  this.jitter = jitter;
+};
+class Manager extends Emitter {
+  constructor(uri, opts) {
+    var _a2;
+    super();
+    this.nsps = {};
+    this.subs = [];
+    if (uri && "object" === typeof uri) {
+      opts = uri;
+      uri = void 0;
+    }
+    opts = opts || {};
+    opts.path = opts.path || "/socket.io";
+    this.opts = opts;
+    installTimerFunctions(this, opts);
+    this.reconnection(opts.reconnection !== false);
+    this.reconnectionAttempts(opts.reconnectionAttempts || Infinity);
+    this.reconnectionDelay(opts.reconnectionDelay || 1e3);
+    this.reconnectionDelayMax(opts.reconnectionDelayMax || 5e3);
+    this.randomizationFactor((_a2 = opts.randomizationFactor) !== null && _a2 !== void 0 ? _a2 : 0.5);
+    this.backoff = new Backoff({
+      min: this.reconnectionDelay(),
+      max: this.reconnectionDelayMax(),
+      jitter: this.randomizationFactor()
+    });
+    this.timeout(null == opts.timeout ? 2e4 : opts.timeout);
+    this._readyState = "closed";
+    this.uri = uri;
+    const _parser = opts.parser || parser;
+    this.encoder = new _parser.Encoder();
+    this.decoder = new _parser.Decoder();
+    this._autoConnect = opts.autoConnect !== false;
+    if (this._autoConnect)
+      this.open();
+  }
+  reconnection(v) {
+    if (!arguments.length)
+      return this._reconnection;
+    this._reconnection = !!v;
+    if (!v) {
+      this.skipReconnect = true;
+    }
+    return this;
+  }
+  reconnectionAttempts(v) {
+    if (v === void 0)
+      return this._reconnectionAttempts;
+    this._reconnectionAttempts = v;
+    return this;
+  }
+  reconnectionDelay(v) {
+    var _a2;
+    if (v === void 0)
+      return this._reconnectionDelay;
+    this._reconnectionDelay = v;
+    (_a2 = this.backoff) === null || _a2 === void 0 ? void 0 : _a2.setMin(v);
+    return this;
+  }
+  randomizationFactor(v) {
+    var _a2;
+    if (v === void 0)
+      return this._randomizationFactor;
+    this._randomizationFactor = v;
+    (_a2 = this.backoff) === null || _a2 === void 0 ? void 0 : _a2.setJitter(v);
+    return this;
+  }
+  reconnectionDelayMax(v) {
+    var _a2;
+    if (v === void 0)
+      return this._reconnectionDelayMax;
+    this._reconnectionDelayMax = v;
+    (_a2 = this.backoff) === null || _a2 === void 0 ? void 0 : _a2.setMax(v);
+    return this;
+  }
+  timeout(v) {
+    if (!arguments.length)
+      return this._timeout;
+    this._timeout = v;
+    return this;
+  }
+  /**
+   * Starts trying to reconnect if reconnection is enabled and we have not
+   * started reconnecting yet
+   *
+   * @private
+   */
+  maybeReconnectOnOpen() {
+    if (!this._reconnecting && this._reconnection && this.backoff.attempts === 0) {
+      this.reconnect();
+    }
+  }
+  /**
+   * Sets the current transport `socket`.
+   *
+   * @param {Function} fn - optional, callback
+   * @return self
+   * @public
+   */
+  open(fn) {
+    if (~this._readyState.indexOf("open"))
+      return this;
+    this.engine = new Socket$1(this.uri, this.opts);
+    const socket2 = this.engine;
+    const self2 = this;
+    this._readyState = "opening";
+    this.skipReconnect = false;
+    const openSubDestroy = on(socket2, "open", function() {
+      self2.onopen();
+      fn && fn();
+    });
+    const onError = (err) => {
+      this.cleanup();
+      this._readyState = "closed";
+      this.emitReserved("error", err);
+      if (fn) {
+        fn(err);
+      } else {
+        this.maybeReconnectOnOpen();
+      }
+    };
+    const errorSub = on(socket2, "error", onError);
+    if (false !== this._timeout) {
+      const timeout = this._timeout;
+      const timer = this.setTimeoutFn(() => {
+        openSubDestroy();
+        onError(new Error("timeout"));
+        socket2.close();
+      }, timeout);
+      if (this.opts.autoUnref) {
+        timer.unref();
+      }
+      this.subs.push(() => {
+        this.clearTimeoutFn(timer);
+      });
+    }
+    this.subs.push(openSubDestroy);
+    this.subs.push(errorSub);
+    return this;
+  }
+  /**
+   * Alias for open()
+   *
+   * @return self
+   * @public
+   */
+  connect(fn) {
+    return this.open(fn);
+  }
+  /**
+   * Called upon transport open.
+   *
+   * @private
+   */
+  onopen() {
+    this.cleanup();
+    this._readyState = "open";
+    this.emitReserved("open");
+    const socket2 = this.engine;
+    this.subs.push(
+      on(socket2, "ping", this.onping.bind(this)),
+      on(socket2, "data", this.ondata.bind(this)),
+      on(socket2, "error", this.onerror.bind(this)),
+      on(socket2, "close", this.onclose.bind(this)),
+      // @ts-ignore
+      on(this.decoder, "decoded", this.ondecoded.bind(this))
+    );
+  }
+  /**
+   * Called upon a ping.
+   *
+   * @private
+   */
+  onping() {
+    this.emitReserved("ping");
+  }
+  /**
+   * Called with data.
+   *
+   * @private
+   */
+  ondata(data2) {
+    try {
+      this.decoder.add(data2);
+    } catch (e) {
+      this.onclose("parse error", e);
+    }
+  }
+  /**
+   * Called when parser fully decodes a packet.
+   *
+   * @private
+   */
+  ondecoded(packet) {
+    nextTick(() => {
+      this.emitReserved("packet", packet);
+    }, this.setTimeoutFn);
+  }
+  /**
+   * Called upon socket error.
+   *
+   * @private
+   */
+  onerror(err) {
+    this.emitReserved("error", err);
+  }
+  /**
+   * Creates a new socket for the given `nsp`.
+   *
+   * @return {Socket}
+   * @public
+   */
+  socket(nsp, opts) {
+    let socket2 = this.nsps[nsp];
+    if (!socket2) {
+      socket2 = new Socket2(this, nsp, opts);
+      this.nsps[nsp] = socket2;
+    } else if (this._autoConnect && !socket2.active) {
+      socket2.connect();
+    }
+    return socket2;
+  }
+  /**
+   * Called upon a socket close.
+   *
+   * @param socket
+   * @private
+   */
+  _destroy(socket2) {
+    const nsps = Object.keys(this.nsps);
+    for (const nsp of nsps) {
+      const socket3 = this.nsps[nsp];
+      if (socket3.active) {
+        return;
+      }
+    }
+    this._close();
+  }
+  /**
+   * Writes a packet.
+   *
+   * @param packet
+   * @private
+   */
+  _packet(packet) {
+    const encodedPackets = this.encoder.encode(packet);
+    for (let i = 0; i < encodedPackets.length; i++) {
+      this.engine.write(encodedPackets[i], packet.options);
+    }
+  }
+  /**
+   * Clean up transport subscriptions and packet buffer.
+   *
+   * @private
+   */
+  cleanup() {
+    this.subs.forEach((subDestroy) => subDestroy());
+    this.subs.length = 0;
+    this.decoder.destroy();
+  }
+  /**
+   * Close the current socket.
+   *
+   * @private
+   */
+  _close() {
+    this.skipReconnect = true;
+    this._reconnecting = false;
+    this.onclose("forced close");
+  }
+  /**
+   * Alias for close()
+   *
+   * @private
+   */
+  disconnect() {
+    return this._close();
+  }
+  /**
+   * Called when:
+   *
+   * - the low-level engine is closed
+   * - the parser encountered a badly formatted packet
+   * - all sockets are disconnected
+   *
+   * @private
+   */
+  onclose(reason, description) {
+    var _a2;
+    this.cleanup();
+    (_a2 = this.engine) === null || _a2 === void 0 ? void 0 : _a2.close();
+    this.backoff.reset();
+    this._readyState = "closed";
+    this.emitReserved("close", reason, description);
+    if (this._reconnection && !this.skipReconnect) {
+      this.reconnect();
+    }
+  }
+  /**
+   * Attempt a reconnection.
+   *
+   * @private
+   */
+  reconnect() {
+    if (this._reconnecting || this.skipReconnect)
+      return this;
+    const self2 = this;
+    if (this.backoff.attempts >= this._reconnectionAttempts) {
+      this.backoff.reset();
+      this.emitReserved("reconnect_failed");
+      this._reconnecting = false;
+    } else {
+      const delay = this.backoff.duration();
+      this._reconnecting = true;
+      const timer = this.setTimeoutFn(() => {
+        if (self2.skipReconnect)
+          return;
+        this.emitReserved("reconnect_attempt", self2.backoff.attempts);
+        if (self2.skipReconnect)
+          return;
+        self2.open((err) => {
+          if (err) {
+            self2._reconnecting = false;
+            self2.reconnect();
+            this.emitReserved("reconnect_error", err);
+          } else {
+            self2.onreconnect();
+          }
+        });
+      }, delay);
+      if (this.opts.autoUnref) {
+        timer.unref();
+      }
+      this.subs.push(() => {
+        this.clearTimeoutFn(timer);
+      });
+    }
+  }
+  /**
+   * Called upon successful reconnect.
+   *
+   * @private
+   */
+  onreconnect() {
+    const attempt = this.backoff.attempts;
+    this._reconnecting = false;
+    this.backoff.reset();
+    this.emitReserved("reconnect", attempt);
+  }
+}
+const cache = {};
+function lookup(uri, opts) {
+  if (typeof uri === "object") {
+    opts = uri;
+    uri = void 0;
+  }
+  opts = opts || {};
+  const parsed = url(uri, opts.path || "/socket.io");
+  const source = parsed.source;
+  const id = parsed.id;
+  const path = parsed.path;
+  const sameNamespace = cache[id] && path in cache[id]["nsps"];
+  const newConnection = opts.forceNew || opts["force new connection"] || false === opts.multiplex || sameNamespace;
+  let io;
+  if (newConnection) {
+    io = new Manager(source, opts);
+  } else {
+    if (!cache[id]) {
+      cache[id] = new Manager(source, opts);
+    }
+    io = cache[id];
+  }
+  if (parsed.query && !opts.query) {
+    opts.query = parsed.queryKey;
+  }
+  return io.socket(parsed.path, opts);
+}
+Object.assign(lookup, {
+  Manager,
+  Socket: Socket2,
+  io: lookup,
+  connect: lookup
+});
+const NATIVE_HASH_MAX = 32 * 1024 * 1024;
+const HASH_SLICE = 10 * 1024 * 1024;
+const K = Uint32Array.from([
+  1116352408,
+  1899447441,
+  3049323471,
+  3921009573,
+  961987163,
+  1508970993,
+  2453635748,
+  2870763221,
+  3624381080,
+  310598401,
+  607225278,
+  1426881987,
+  1925078388,
+  2162078206,
+  2614888103,
+  3248222580,
+  3835390401,
+  4022224774,
+  264347078,
+  604807628,
+  770255983,
+  1249150122,
+  1555081692,
+  1996064986,
+  2554220882,
+  2821834349,
+  2952996808,
+  3210313671,
+  3336571891,
+  3584528711,
+  113926993,
+  338241895,
+  666307205,
+  773529912,
+  1294757372,
+  1396182291,
+  1695183700,
+  1986661051,
+  2177026350,
+  2456956037,
+  2730485921,
+  2820302411,
+  3259730800,
+  3345764771,
+  3516065817,
+  3600352804,
+  4094571909,
+  275423344,
+  430227734,
+  506948616,
+  659060556,
+  883997877,
+  958139571,
+  1322822218,
+  1537002063,
+  1747873779,
+  1955562222,
+  2024104815,
+  2227730452,
+  2361852424,
+  2428436474,
+  2756734187,
+  3204031479,
+  3329325298
+]);
+const H0 = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225];
+const rotr = (x, n) => x >>> n | x << 32 - n;
+class Sha256 {
+  constructor() {
+    this.h = Uint32Array.from(H0);
+    this.buf = new Uint8Array(64);
+    this.bufLen = 0;
+    this.total = 0;
+    this.W = new Uint32Array(64);
+  }
+  update(data2) {
+    this.total += data2.length;
+    let i = 0;
+    if (this.bufLen > 0) {
+      const take = Math.min(64 - this.bufLen, data2.length);
+      this.buf.set(data2.subarray(0, take), this.bufLen);
+      this.bufLen += take;
+      i = take;
+      if (this.bufLen === 64) {
+        this.compress(this.buf, 0);
+        this.bufLen = 0;
+      }
+    }
+    while (data2.length - i >= 64) {
+      this.compress(data2, i);
+      i += 64;
+    }
+    if (i < data2.length) {
+      this.buf.set(data2.subarray(i), 0);
+      this.bufLen = data2.length - i;
+    }
+    return this;
+  }
+  hex() {
+    const bitLen = this.total * 8;
+    const pad = new Uint8Array(128);
+    pad[0] = 128;
+    const padLen = this.bufLen < 56 ? 56 - this.bufLen : 120 - this.bufLen;
+    const tail = new Uint8Array(padLen + 8);
+    tail.set(pad.subarray(0, padLen), 0);
+    const view = new DataView(tail.buffer);
+    view.setUint32(padLen, Math.floor(bitLen / 4294967296));
+    view.setUint32(padLen + 4, bitLen >>> 0);
+    const saved = this.total;
+    this.update(tail);
+    this.total = saved;
+    let out = "";
+    for (const word of this.h) out += (word >>> 0).toString(16).padStart(8, "0");
+    return out;
+  }
+  compress(b, o) {
+    const W = this.W;
+    for (let i = 0; i < 16; i++) {
+      const p = o + i * 4;
+      W[i] = (b[p] << 24 | b[p + 1] << 16 | b[p + 2] << 8 | b[p + 3]) >>> 0;
+    }
+    for (let i = 16; i < 64; i++) {
+      const x = W[i - 15];
+      const y = W[i - 2];
+      const s0 = rotr(x, 7) ^ rotr(x, 18) ^ x >>> 3;
+      const s1 = rotr(y, 17) ^ rotr(y, 19) ^ y >>> 10;
+      W[i] = W[i - 16] + s0 + W[i - 7] + s1 >>> 0;
+    }
+    const h2 = this.h;
+    let a = h2[0], bb = h2[1], c = h2[2], d = h2[3], e = h2[4], f = h2[5], g = h2[6], hh = h2[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = e & f ^ ~e & g;
+      const t1 = hh + S1 + ch + K[i] + W[i] >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = a & bb ^ a & c ^ bb & c;
+      const t2 = S0 + maj >>> 0;
+      hh = g;
+      g = f;
+      f = e;
+      e = d + t1 >>> 0;
+      d = c;
+      c = bb;
+      bb = a;
+      a = t1 + t2 >>> 0;
+    }
+    h2[0] = h2[0] + a >>> 0;
+    h2[1] = h2[1] + bb >>> 0;
+    h2[2] = h2[2] + c >>> 0;
+    h2[3] = h2[3] + d >>> 0;
+    h2[4] = h2[4] + e >>> 0;
+    h2[5] = h2[5] + f >>> 0;
+    h2[6] = h2[6] + g >>> 0;
+    h2[7] = h2[7] + hh >>> 0;
+  }
+}
+const toHex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+async function fileId(blob) {
+  let hash;
+  if (blob.size <= NATIVE_HASH_MAX) {
+    hash = toHex(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+  } else {
+    const sha = new Sha256();
+    for (let off = 0; off < blob.size; off += HASH_SLICE) {
+      sha.update(new Uint8Array(await blob.slice(off, off + HASH_SLICE).arrayBuffer()));
+    }
+    hash = sha.hex();
+  }
+  return `${hash}_${blob.size}`;
+}
+const FORBIDDEN = /[<>:"/\\|?*]/g;
+const CONTROL = /[\u0000-\u001f\u007f]/g;
+function sanitizeName(name, max = 200) {
+  const cleaned = String(name ?? "").replace(CONTROL, "").replace(FORBIDDEN, "").replace(/\s+/g, " ").trim();
+  return (cleaned || "file").slice(0, max);
+}
+let worker;
+let seq = 0;
+const pending = /* @__PURE__ */ new Map();
+function getWorker() {
+  if (worker !== void 0) return worker;
+  try {
+    worker = new Worker(new URL(
+      /* @vite-ignore */
+      "/family/assets/hash.worker-_Q1bwr92.js",
+      import.meta.url
+    ), { type: "module" });
+    worker.onmessage = (e) => {
+      const p = pending.get(e.data.id);
+      if (!p) return;
+      pending.delete(e.data.id);
+      if (e.data.ok && e.data.fileId) p.resolve(e.data.fileId);
+      else p.reject(new Error(e.data.error || "hash failed"));
+    };
+    worker.onerror = () => {
+      for (const p of pending.values()) p.reject(new Error("hash worker crashed"));
+      pending.clear();
+      worker == null ? void 0 : worker.terminate();
+      worker = void 0;
+    };
+  } catch {
+    worker = null;
+  }
+  return worker;
+}
+function hashInWorker(blob) {
+  const w = getWorker();
+  if (!w) return Promise.reject(new Error("no worker"));
+  const id = ++seq;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    w.postMessage({ id, blob });
+  });
+}
+async function hashBlob(blob) {
+  if (blob.size <= NATIVE_HASH_MAX || typeof Worker === "undefined") return fileId(blob);
+  try {
+    return await hashInWorker(blob);
+  } catch {
+    return fileId(blob);
+  }
+}
+const MSG = {
+  UPLOAD_FULL: "UPLOAD_FULL",
+  UPLOAD_METADATA: "UPLOAD_METADATA",
+  UPLOAD_THUMBNAIL: "UPLOAD_THUMBNAIL",
+  UPLOAD_CHUNK: "UPLOAD_CHUNK",
+  UPLOAD_FINISHED: "UPLOAD_FINISHED",
+  DOWNLOAD_CHUNK: "DOWNLOAD_CHUNK",
+  DOWNLOAD_METADATA: "DOWNLOAD_METADATA",
+  DOWNLOAD_THUMBNAIL: "DOWNLOAD_THUMBNAIL",
+  DOWNLOAD_FINISHED: "DOWNLOAD_FINISHED",
+  UNAVAILABLE: "UNAVAILABLE"
+};
+class ProtocolError extends Error {
+  constructor(reason, message) {
+    super(message ?? reason);
+    this.reason = reason;
+  }
+}
+const REQUEST_TIMEOUT_MS = 15e3;
+const DEFAULT_CHUNK_KB = 256;
+const DEFAULT_WINDOW = 4;
+const DEFAULT_RETRY = { tries: 5, baseMs: 500 };
+const isRetryable = (e) => e instanceof ProtocolError && (e.reason === "timeout" || e.reason === "disconnected");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const localResumeStore = {
+  read() {
+    try {
+      return JSON.parse(localStorage.getItem("files:uploads") || "{}") || {};
+    } catch {
+      return {};
+    }
+  },
+  write(v) {
+    try {
+      localStorage.setItem("files:uploads", JSON.stringify(v));
+    } catch {
+    }
+  }
+};
+class Channel {
+  constructor(transport, timeoutMs = REQUEST_TIMEOUT_MS) {
+    this.transport = transport;
+    this.timeoutMs = timeoutMs;
+    this.waiters = /* @__PURE__ */ new Set();
+    this.closed = false;
+    this.seq = 0;
+    this.off = transport.onMessage((m) => this.dispatch(m));
+  }
+  close() {
+    this.closed = true;
+    this.off();
+    for (const w of this.waiters) {
+      clearTimeout(w.timer);
+      w.reject(new ProtocolError("closed"));
+    }
+    this.waiters.clear();
+  }
+  /**
+   * Send one message and wait for its reply. Each request carries a request id (rid) that the server
+   * echoes, so several requests for the same file can be in flight and each gets its own reply.
+   */
+  request(msg, accept) {
+    if (this.closed) return Promise.reject(new ProtocolError("closed"));
+    const rid = ++this.seq;
+    return new Promise((resolve, reject) => {
+      const waiter = {
+        id: msg.id,
+        rid,
+        accept: [...accept, MSG.UNAVAILABLE],
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          this.waiters.delete(waiter);
+          reject(new ProtocolError("timeout", `no reply to ${msg.type}`));
+        }, this.timeoutMs)
+      };
+      this.waiters.add(waiter);
+      this.transport.send({ ...msg, rid });
+    });
+  }
+  /**
+   * request() with retries on timeout or disconnect. Safe because every request is idempotent:
+   * the server answers with its current state, so a repeat cannot duplicate or corrupt data.
+   */
+  async requestRetry(msg, accept, policy = DEFAULT_RETRY) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.request(msg, accept);
+      } catch (e) {
+        if (!isRetryable(e) || attempt >= policy.tries) throw e;
+        await sleep(policy.baseMs * 2 ** (attempt - 1));
+      }
+    }
+  }
+  /** Send without waiting (uploads: the server's ack comes back as its own message). */
+  send(msg) {
+    this.transport.send(msg);
+  }
+  dispatch(m) {
+    for (const w of this.waiters) {
+      if (w.id !== m.id || w.rid !== m.rid || !w.accept.includes(m.type)) continue;
+      clearTimeout(w.timer);
+      this.waiters.delete(w);
+      if (m.type === MSG.UNAVAILABLE) w.reject(new ProtocolError(String(m.reason ?? "not-found")));
+      else w.resolve(m);
+      return;
+    }
+  }
+}
+async function upload(channel2, file, meta, opts = {}) {
+  var _a2;
+  const id = opts.id ?? await fileId(file);
+  const size = file.size;
+  const chunk = Math.max(1, opts.chunkKb ?? DEFAULT_CHUNK_KB) * 1024;
+  const retry = opts.retry ?? DEFAULT_RETRY;
+  const resume = opts.resume ?? localResumeStore;
+  const remember = (on2) => {
+    const all = resume.read();
+    if (on2) all[id] = { size, name: meta.name };
+    else delete all[id];
+    resume.write(all);
+  };
+  remember(true);
+  const first = await channel2.requestRetry({ type: MSG.UPLOAD_FULL, id, size }, [MSG.UPLOAD_FINISHED, MSG.UPLOAD_CHUNK], retry);
+  if (first.type === MSG.UPLOAD_FINISHED) {
+    remember(false);
+    (_a2 = opts.onProgress) == null ? void 0 : _a2.call(opts, size, size);
+    return id;
+  }
+  const start = Number(first.offset) || 0;
+  if (start === 0) {
+    channel2.send({ type: MSG.UPLOAD_METADATA, id, meta: { ...meta, id, size } });
+    if (opts.thumbnail) channel2.send({ type: MSG.UPLOAD_THUMBNAIL, id, data: await opts.thumbnail.arrayBuffer() });
+  }
+  await sendChunks(channel2, file, id, start, { chunk, window: opts.window ?? DEFAULT_WINDOW, retry, onProgress: opts.onProgress, signal: opts.signal });
+  const done = await channel2.requestRetry({ type: MSG.UPLOAD_FINISHED, id }, [MSG.UPLOAD_FINISHED], retry);
+  if (done.type !== MSG.UPLOAD_FINISHED) throw new ProtocolError("bad-request");
+  remember(false);
+  return id;
+}
+async function sendChunks(channel2, file, id, start, o) {
+  var _a2;
+  const size = file.size;
+  let done = start;
+  let sendPos = start;
+  let epoch = 0;
+  let stopped = false;
+  let failure = void 0;
+  const inflight = /* @__PURE__ */ new Set();
+  const launch = (off) => {
+    const len = Math.min(o.chunk, size - off);
+    const myEpoch = epoch;
+    const p = (async () => {
+      var _a3;
+      const data2 = await file.slice(off, off + len).arrayBuffer();
+      if (stopped) return;
+      const ack = await channel2.requestRetry({ type: MSG.UPLOAD_CHUNK, id, offset: off, data: data2 }, [MSG.UPLOAD_CHUNK], o.retry);
+      if (stopped || myEpoch !== epoch) return;
+      const next = Number(ack.offset);
+      if (!Number.isInteger(next) || next < 0 || next > size) throw new ProtocolError("bad-request", "bad offset from server");
+      if (next === off + len) {
+        if (next > done) done = next;
+      } else {
+        epoch++;
+        sendPos = next;
+        done = next;
+      }
+      (_a3 = o.onProgress) == null ? void 0 : _a3.call(o, done, size);
+    })().catch((e) => {
+      failure ?? (failure = e);
+    }).finally(() => inflight.delete(p));
+    inflight.add(p);
+  };
+  try {
+    while (done < size) {
+      if (failure !== void 0) throw failure;
+      if ((_a2 = o.signal) == null ? void 0 : _a2.aborted) throw new ProtocolError("closed", "upload aborted");
+      if (inflight.size === 0 && sendPos >= size) {
+        epoch++;
+        sendPos = done;
+      }
+      while (inflight.size < o.window && sendPos < size) {
+        const off = sendPos;
+        sendPos += Math.min(o.chunk, size - off);
+        launch(off);
+      }
+      if (inflight.size) await Promise.race([...inflight]);
+    }
+    if (failure !== void 0) throw failure;
+  } finally {
+    stopped = true;
+    await Promise.allSettled([...inflight]);
+  }
+}
+async function download(channel2, store2, id, opts = {}) {
+  const cached = await store2.detail(id);
+  if (cached.blob && cached.meta) return cached.meta;
+  const retry = opts.retry ?? DEFAULT_RETRY;
+  const metaReply = await channel2.requestRetry({ type: MSG.DOWNLOAD_METADATA, id }, [MSG.DOWNLOAD_METADATA], retry);
+  const meta = metaReply.meta;
+  if (!meta || typeof meta.size !== "number" || !Number.isSafeInteger(meta.size) || meta.size < 0) {
+    throw new ProtocolError("bad-request", "bad metadata");
+  }
+  const chunk = Math.max(1, opts.chunkKb ?? DEFAULT_CHUNK_KB) * 1024;
+  const parts2 = await fetchChunks(channel2, id, meta.size, { chunk, window: opts.window ?? DEFAULT_WINDOW, retry, onProgress: opts.onProgress, signal: opts.signal });
+  const blob = new Blob(parts2, { type: meta.mime || "application/octet-stream" });
+  if (await hashBlob(blob) !== id) throw new ProtocolError("hash-mismatch");
+  await store2.finalizeWrite(id, blob, meta);
+  return meta;
+}
+async function fetchChunks(channel2, id, size, o) {
+  const count = Math.ceil(size / o.chunk);
+  const parts2 = new Array(count);
+  let nextIndex = 0;
+  let received = 0;
+  let failed = false;
+  const worker2 = async () => {
+    var _a2, _b, _c;
+    while (nextIndex < count && !failed) {
+      const i = nextIndex++;
+      if ((_a2 = o.signal) == null ? void 0 : _a2.aborted) throw new ProtocolError("closed", "download aborted");
+      const off = i * o.chunk;
+      const len = Math.min(o.chunk, size - off);
+      const reply = await channel2.requestRetry({ type: MSG.DOWNLOAD_CHUNK, id, offset: off, chunkSize: o.chunk }, [MSG.DOWNLOAD_CHUNK, MSG.DOWNLOAD_FINISHED], o.retry);
+      if ((_b = o.signal) == null ? void 0 : _b.aborted) throw new ProtocolError("closed", "download aborted");
+      if (reply.type !== MSG.DOWNLOAD_CHUNK || Number(reply.offset) !== off) throw new ProtocolError("bad-request", "unexpected chunk reply");
+      const data2 = await toArrayBuffer(reply.data);
+      if (data2.byteLength !== len) throw new ProtocolError("bad-request", "wrong chunk length");
+      parts2[i] = data2;
+      received += len;
+      (_c = o.onProgress) == null ? void 0 : _c.call(o, received, size);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(o.window, count) }, () => worker2().catch((e) => {
+    failed = true;
+    throw e;
+  })));
+  return parts2;
+}
+async function toArrayBuffer(data2) {
+  if (data2 instanceof ArrayBuffer) return data2;
+  if (ArrayBuffer.isView(data2)) return data2.buffer.slice(data2.byteOffset, data2.byteOffset + data2.byteLength);
+  if (typeof Blob !== "undefined" && data2 instanceof Blob) return data2.arrayBuffer();
+  throw new ProtocolError("bad-request", "unexpected binary payload");
+}
+function socketTransport(socket2) {
+  return {
+    send: (msg) => socket2.emit("files:msg", msg),
+    onMessage(cb) {
+      const handler = (m) => cb(m);
+      socket2.on("files:msg", handler);
+      return () => socket2.off("files:msg", handler);
+    }
+  };
+}
+const key15 = (r, g, b) => r >> 3 << 10 | g >> 3 << 5 | b >> 3;
+function buildPalette(frames, pixels, maxColors) {
+  const hist = /* @__PURE__ */ new Map();
+  const step = Math.max(1, Math.floor(pixels / 8e3));
+  for (const f of frames) {
+    for (let p = 0; p < pixels; p += step) {
+      const i = p * 4;
+      const k = key15(f[i], f[i + 1], f[i + 2]);
+      hist.set(k, (hist.get(k) ?? 0) + 1);
+    }
+  }
+  const all = [];
+  for (const [k, n] of hist) all.push({ r: k >> 10 & 31, g: k >> 5 & 31, b: k & 31, n });
+  const range = (box) => {
+    let rMin = 31, rMax = 0, gMin = 31, gMax = 0, bMin = 31, bMax = 0, total = 0;
+    for (const e of box) {
+      if (e.r < rMin) rMin = e.r;
+      if (e.r > rMax) rMax = e.r;
+      if (e.g < gMin) gMin = e.g;
+      if (e.g > gMax) gMax = e.g;
+      if (e.b < bMin) bMin = e.b;
+      if (e.b > bMax) bMax = e.b;
+      total += e.n;
+    }
+    const spans = [rMax - rMin, gMax - gMin, bMax - bMin];
+    const channel2 = spans[0] >= spans[1] && spans[0] >= spans[2] ? "r" : spans[1] >= spans[2] ? "g" : "b";
+    return { channel: channel2, span: Math.max(...spans), total };
+  };
+  const boxes = [all];
+  while (boxes.length < maxColors) {
+    let best = -1;
+    let bestScore = 0;
+    for (let i = 0; i < boxes.length; i++) {
+      if (boxes[i].length < 2) continue;
+      const { span, total: total2 } = range(boxes[i]);
+      const score = span * total2;
+      if (score > bestScore) {
+        bestScore = score;
+        best = i;
+      }
+    }
+    if (best < 0) break;
+    const box = boxes[best];
+    const { channel: channel2, total } = range(box);
+    box.sort((a, b) => a[channel2] - b[channel2]);
+    let acc = 0;
+    let cut = 1;
+    for (let i = 0; i < box.length - 1; i++) {
+      acc += box[i].n;
+      cut = i + 1;
+      if (acc * 2 >= total) break;
+    }
+    boxes.splice(best, 1, box.slice(0, cut), box.slice(cut));
+  }
+  const out = new Uint8Array(Math.max(boxes.length, 1) * 3);
+  boxes.forEach((box, i) => {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (const e of box) {
+      r += e.r * e.n;
+      g += e.g * e.n;
+      b += e.b * e.n;
+      n += e.n;
+    }
+    n = n || 1;
+    out[i * 3] = Math.min(255, Math.round(r / n * 8 + 4));
+    out[i * 3 + 1] = Math.min(255, Math.round(g / n * 8 + 4));
+    out[i * 3 + 2] = Math.min(255, Math.round(b / n * 8 + 4));
+  });
+  return out;
+}
+function mapFrame(rgba, pixels, palette, cache2) {
+  const n = palette.length / 3;
+  const out = new Uint8Array(pixels);
+  for (let p = 0; p < pixels; p++) {
+    const i = p * 4;
+    const k = key15(rgba[i], rgba[i + 1], rgba[i + 2]);
+    let idx = cache2[k];
+    if (idx < 0) {
+      const r = (k >> 10 & 31) * 8 + 4;
+      const g = (k >> 5 & 31) * 8 + 4;
+      const b = (k & 31) * 8 + 4;
+      let bestD = Infinity;
+      idx = 0;
+      for (let c = 0; c < n; c++) {
+        const dr = palette[c * 3] - r;
+        const dg = palette[c * 3 + 1] - g;
+        const db = palette[c * 3 + 2] - b;
+        const d = dr * dr + dg * dg + db * db;
+        if (d < bestD) {
+          bestD = d;
+          idx = c;
+        }
+      }
+      cache2[k] = idx;
+    }
+    out[p] = idx;
+  }
+  return out;
+}
+function lzwEncode(indices, minCodeSize) {
+  const clear = 1 << minCodeSize;
+  const eoi = clear + 1;
+  const bytes = [];
+  let cur = 0;
+  let shift = 0;
+  let size = minCodeSize + 1;
+  let next = eoi + 1;
+  let table = /* @__PURE__ */ new Map();
+  const emit = (code) => {
+    cur |= code << shift;
+    shift += size;
+    while (shift >= 8) {
+      bytes.push(cur & 255);
+      cur >>>= 8;
+      shift -= 8;
+    }
+  };
+  emit(clear);
+  let prefix = indices[0];
+  for (let i = 1; i < indices.length; i++) {
+    const k = indices[i];
+    const key = prefix << 8 | k;
+    const hit = table.get(key);
+    if (hit !== void 0) {
+      prefix = hit;
+      continue;
+    }
+    emit(prefix);
+    if (next === 4096) {
+      emit(clear);
+      next = eoi + 1;
+      size = minCodeSize + 1;
+      table = /* @__PURE__ */ new Map();
+    } else {
+      if (next >= 1 << size) size++;
+      table.set(key, next++);
+    }
+    prefix = k;
+  }
+  emit(prefix);
+  if (next < 4096 && next >= 1 << size && size < 12) size++;
+  emit(eoi);
+  if (shift > 0) bytes.push(cur & 255);
+  return bytes;
+}
+const u16 = (n) => [n & 255, n >> 8 & 255];
+function encodeGif(frames, o) {
+  const { width, height } = o;
+  const pixels = width * height;
+  if (!frames.length || width < 1 || height < 1 || width > 65535 || height > 65535) throw new Error("bad gif input");
+  for (const f of frames) if (f.length < pixels * 4) throw new Error("frame too small");
+  const palette = buildPalette(frames, pixels, Math.max(2, Math.min(256, o.maxColors)));
+  const count = palette.length / 3;
+  const bits = Math.max(1, Math.ceil(Math.log2(count)));
+  const tableSize = 1 << bits;
+  const minCode = Math.max(2, bits);
+  const cache2 = new Int16Array(32768).fill(-1);
+  const out = [];
+  out.push(...[..."GIF89a"].map((c) => c.charCodeAt(0)));
+  out.push(...u16(width), ...u16(height), 128 | 7 << 4 | bits - 1, 0, 0);
+  for (let i = 0; i < tableSize * 3; i++) out.push(i < palette.length ? palette[i] : 0);
+  out.push(33, 255, 11, ...[..."NETSCAPE2.0"].map((c) => c.charCodeAt(0)), 3, 1, 0, 0, 0);
+  const delay = Math.max(2, Math.round(o.delayMs / 10));
+  for (const f of frames) {
+    out.push(33, 249, 4, 4, ...u16(delay), 0, 0);
+    out.push(44, 0, 0, 0, 0, ...u16(width), ...u16(height), 0);
+    out.push(minCode);
+    const data2 = lzwEncode(mapFrame(f, pixels, palette, cache2), minCode);
+    for (let i = 0; i < data2.length; i += 255) {
+      const n = Math.min(255, data2.length - i);
+      out.push(n);
+      for (let j = 0; j < n; j++) out.push(data2[i + j]);
+    }
+    out.push(0);
+  }
+  out.push(59);
+  return Uint8Array.from(out);
+}
+const THUMB_MAX_BYTES = 50 * 1024;
+const THUMB_MIN_FILE_BYTES = 50 * 1024;
+const GIF_FRAMES = 5;
+const GIF_DELAY_MS = 700;
+const MAKE_TIMEOUT_MS = 15e3;
+function thumbKind(mime, size) {
+  if (size <= THUMB_MIN_FILE_BYTES) return null;
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/")) return "video";
+  return null;
+}
+function fitSize(w, h2, max) {
+  if (w <= 0 || h2 <= 0) return { w: 1, h: 1 };
+  const s = Math.min(1, max / Math.max(w, h2));
+  return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h2 * s)) };
+}
+function frameTimes(duration, n) {
+  if (!Number.isFinite(duration) || duration <= 0 || n < 1) return [];
+  return Array.from({ length: n }, (_, i) => duration * (i + 0.5) / n);
+}
+function thumbBlob(bytes) {
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const gif = u.length > 3 && u[0] === 71 && u[1] === 73 && u[2] === 70 && u[3] === 56;
+  return new Blob([u], { type: gif ? "image/gif" : "image/jpeg" });
+}
+const canvasBlob = (c, type, q) => new Promise((res) => c.toBlob(res, type, q));
+function withTimeout(p, ms, onTimeout) {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => (onTimeout(), resolve(null)), ms);
+    p.then(
+      (v) => (clearTimeout(t), resolve(v)),
+      () => (clearTimeout(t), resolve(null))
+    );
+  });
+}
+async function makeThumbnail(file, mime = file.type) {
+  const kind = thumbKind(mime, file.size);
+  if (!kind || typeof document === "undefined") return null;
+  let cancelled = false;
+  const work = kind === "image" ? imageThumb(file, () => cancelled) : videoThumb(file, () => cancelled);
+  return withTimeout(work, MAKE_TIMEOUT_MS, () => cancelled = true);
+}
+async function decodeImage(file) {
+  try {
+    if (typeof createImageBitmap === "function") {
+      const bmp = await createImageBitmap(file);
+      return { src: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close() };
+    }
+  } catch {
+  }
+  const url2 = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url2;
+    await img.decode();
+    return { src: img, w: img.naturalWidth, h: img.naturalHeight, close: () => void 0 };
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url2);
+  }
+}
+async function imageThumb(file, cancelled) {
+  const img = await decodeImage(file);
+  if (!img || !img.w || !img.h) return null;
+  try {
+    for (const max of [320, 256, 192, 144, 96]) {
+      const { w, h: h2 } = fitSize(img.w, img.h, max);
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h2;
+      const ctx = c.getContext("2d");
+      if (!ctx) return null;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, w, h2);
+      ctx.drawImage(img.src, 0, 0, w, h2);
+      for (const q of [0.72, 0.55, 0.4]) {
+        if (cancelled()) return null;
+        const b = await canvasBlob(c, "image/jpeg", q);
+        if (b && b.size <= THUMB_MAX_BYTES) return b;
+      }
+    }
+    return null;
+  } finally {
+    img.close();
+  }
+}
+const once = (el, ok, ms) => new Promise((resolve, reject) => {
+  const done = (fn) => () => (clearTimeout(t), el.removeEventListener(ok, onOk), el.removeEventListener("error", onErr), fn());
+  const onOk = done(resolve);
+  const onErr = done(() => reject(new Error("video error")));
+  const t = setTimeout(done(() => reject(new Error(`timeout waiting for ${ok}`))), ms);
+  el.addEventListener(ok, onOk);
+  el.addEventListener("error", onErr);
+});
+async function videoThumb(file, cancelled) {
+  var _a2;
+  const url2 = URL.createObjectURL(file);
+  const v = document.createElement("video");
+  v.muted = true;
+  v.playsInline = true;
+  v.preload = "auto";
+  try {
+    v.src = url2;
+    await once(v, "loadedmetadata", 8e3);
+    const times = frameTimes(v.duration, GIF_FRAMES);
+    if (!times.length || !v.videoWidth || !v.videoHeight) return null;
+    const base = fitSize(v.videoWidth, v.videoHeight, 192);
+    const shots = [];
+    for (const t of times) {
+      if (cancelled()) return null;
+      const seeked = once(v, "seeked", 5e3);
+      v.currentTime = t;
+      await seeked;
+      const c = document.createElement("canvas");
+      c.width = base.w;
+      c.height = base.h;
+      (_a2 = c.getContext("2d")) == null ? void 0 : _a2.drawImage(v, 0, 0, base.w, base.h);
+      shots.push(c);
+    }
+    for (const [max, colors] of [[192, 64], [160, 64], [160, 32], [128, 32], [96, 32], [64, 32]]) {
+      if (cancelled()) return null;
+      const { w, h: h2 } = fitSize(base.w, base.h, max);
+      const frames = shots.map((s) => {
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h2;
+        const ctx = c.getContext("2d", { willReadFrequently: true });
+        ctx == null ? void 0 : ctx.drawImage(s, 0, 0, w, h2);
+        return ctx ? ctx.getImageData(0, 0, w, h2).data : new Uint8ClampedArray(w * h2 * 4);
+      });
+      const gif = encodeGif(frames, { width: w, height: h2, delayMs: GIF_DELAY_MS, maxColors: colors });
+      if (gif.length <= THUMB_MAX_BYTES) return thumbBlob(gif);
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    v.removeAttribute("src");
+    v.load();
+    URL.revokeObjectURL(url2);
+  }
+}
+const CACHE_NAME = "files_cache";
+const keys = {
+  file: (id) => `files/${id}`,
+  metadata: (id) => `files/${id}_metadata`,
+  thumbnail: (id) => `files/${id}_thumbnail`,
+  settings: () => "files/_settings"
+};
+class FileDetail {
+  constructor(id, store2) {
+    this.id = id;
+    this.store = store2;
+    this.blob = null;
+    this.thumbnail = null;
+    this.meta = null;
+    this.loaded = false;
+  }
+  /**
+   * Load from the cache on first use. isWrite=true also makes sure the entry exists in the
+   * map, so callers can fill it in before FinalizeWrite.
+   */
+  async execute(isWrite = false) {
+    if (!this.loaded) {
+      this.loaded = true;
+      const cache2 = await this.store.cache();
+      if (cache2) {
+        this.meta = await readJson(cache2, keys.metadata(this.id));
+        this.blob = await readBlob(cache2, keys.file(this.id));
+        this.thumbnail = await readBlob(cache2, keys.thumbnail(this.id));
+      }
+    }
+    if (isWrite) this.store.details.set(this.id, this);
+    return this;
+  }
+}
+class FileStore {
+  /**
+   * @param open  opens the cache. Default: caches.open(CACHE_NAME). Tests pass a fake.
+   */
+  constructor(open = () => caches.open(CACHE_NAME)) {
+    this.details = /* @__PURE__ */ new Map();
+    this.storable = true;
+    this.cacheP = open().catch(() => void 0);
+  }
+  cache() {
+    return this.cacheP;
+  }
+  /** Storage on/off. When off, nothing is written to Cache Storage. */
+  async setStorable(on2, base) {
+    this.storable = on2;
+    const cache2 = await this.cacheP;
+    if (!cache2) return;
+    const settings = { storable: on2, base };
+    await cache2.put(keys.settings(), jsonResponse(settings));
+  }
+  isStorable() {
+    return this.storable;
+  }
+  /** Get (or create) the in-memory entry for an id, loading it from the cache on first use. */
+  async detail(id) {
+    const existing = this.details.get(id);
+    if (existing) return existing.execute(false);
+    return new FileDetail(id, this).execute(false);
+  }
+  /**
+   * Write a complete file. Only called once the bytes are fully received and verified.
+   * Skipped when the cache already holds this id (same id = same bytes = no change).
+   */
+  async finalizeWrite(id, blob, meta, thumbnail) {
+    const d = new FileDetail(id, this);
+    d.loaded = true;
+    d.blob = blob;
+    d.meta = meta;
+    d.thumbnail = thumbnail ?? null;
+    this.details.set(id, d);
+    if (!this.storable) return;
+    const cache2 = await this.cacheP;
+    if (!cache2) return;
+    const existing = await cache2.match(keys.file(id));
+    if (!existing) await cache2.put(keys.file(id), blobResponse(blob));
+    if (!await cache2.match(keys.metadata(id))) await cache2.put(keys.metadata(id), jsonResponse(meta));
+    if (thumbnail && !await cache2.match(keys.thumbnail(id))) {
+      await cache2.put(keys.thumbnail(id), blobResponse(thumbnail));
+    }
+  }
+  /** Store a thumbnail on its own (used when the server sends one for a file this device has not downloaded). */
+  async putThumbnail(id, thumbnail) {
+    const d = this.details.get(id);
+    if (d) d.thumbnail = thumbnail;
+    if (!this.storable) return;
+    const cache2 = await this.cacheP;
+    if (cache2 && !await cache2.match(keys.thumbnail(id))) await cache2.put(keys.thumbnail(id), blobResponse(thumbnail));
+  }
+  /** Remove the three cache entries and the map entry. Missing entries are fine. */
+  async delete(id) {
+    this.details.delete(id);
+    const cache2 = await this.cacheP;
+    if (!cache2) return;
+    await cache2.delete(keys.file(id));
+    await cache2.delete(keys.metadata(id));
+    await cache2.delete(keys.thumbnail(id));
+  }
+  /** Has the complete file (not a partial one) in the cache? */
+  async has(id) {
+    const cache2 = await this.cacheP;
+    return !!cache2 && !!await cache2.match(keys.file(id));
+  }
+}
+function blobResponse(blob) {
+  return new Response(blob, {
+    headers: {
+      "Content-Type": blob.type || "application/octet-stream",
+      "Content-Length": String(blob.size)
+    }
+  });
+}
+function jsonResponse(value2) {
+  const body = JSON.stringify(value2);
+  return new Response(body, {
+    headers: { "Content-Type": "application/json", "Content-Length": String(new TextEncoder().encode(body).length) }
+  });
+}
+async function readJson(cache2, key) {
+  const res = await cache2.match(key);
+  if (!res) return null;
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+async function readBlob(cache2, key) {
+  const res = await cache2.match(key);
+  return res ? res.blob() : null;
+}
+const project = () => (cfg == null ? void 0 : cfg.project) ?? "voip";
+const store$1 = new FileStore();
+let cfg = null;
+let socket = null;
+let socketBase = "";
+let channel = null;
+const baseUrl = () => {
+  const b = cfg == null ? void 0 : cfg.base;
+  return (typeof b === "function" ? b() : b ?? "").replace(/\/+$/, "");
+};
+async function configureFiles(next) {
+  cfg = next;
+  socket == null ? void 0 : socket.close();
+  socket = null;
+  channel == null ? void 0 : channel.close();
+  channel = null;
+  await store$1.setStorable(next.storable, baseUrl());
+}
+function getChannel() {
+  if (!cfg) throw new Error("files not configured");
+  const base = baseUrl();
+  if (!base) throw new Error("no server URL yet");
+  if (!channel || socketBase !== base) {
+    channel == null ? void 0 : channel.close();
+    socket == null ? void 0 : socket.close();
+    socketBase = base;
+    socket = lookup(base, {
+      path: "/files-io",
+      auth: { token: cfg.token(), project: project() },
+      transports: ["websocket", "polling"]
+    });
+    channel = new Channel(socketTransport(socket));
+  }
+  return channel;
+}
+function chunkKb() {
+  return (cfg == null ? void 0 : cfg.chunkKb) ?? DEFAULT_CHUNK_KB;
+}
+const Files = {
+  /**
+   * Hash the file, keep a local copy (when storage is on), and upload it. If the server already
+   * has these bytes nothing is sent. If an earlier upload was interrupted, it resumes from the
+   * server's offset.
+   */
+  async upload(file, onProgress, knownId, thumbnail) {
+    if (!(cfg == null ? void 0 : cfg.token())) throw new Error("not signed in: file not uploaded");
+    const id = knownId ?? await hashBlob(file);
+    if (thumbnail && thumbnail.size > 0) getChannel().send({ type: MSG.UPLOAD_THUMBNAIL, id, data: await thumbnail.arrayBuffer() });
+    const name = sanitizeName(file.name);
+    const mime = file.type || "application/octet-stream";
+    await upload(getChannel(), file, { name, mime, originalSize: file.size, lastModified: file.lastModified }, { id, chunkKb: chunkKb(), onProgress });
+    return id;
+  },
+  /** A URL on this app's origin. The service worker answers it from the cache, or fetches on a miss. */
+  url(id, opts = {}) {
+    const u = new URL(`files/${id}`, document.baseURI);
+    u.searchParams.set("project", project());
+    if (opts.thumbnail) u.searchParams.set("t", "");
+    if (opts.download) u.searchParams.set("download", "");
+    if (!store$1.isStorable() && cfg) {
+      const token = cfg.token();
+      if (token) u.searchParams.set("token", token);
+    }
+    return u.toString();
+  },
+  /**
+   * Ask the server for a file by content ID and return its bytes. Throws if the server does not have
+   * it or cannot be reached. Retry is bounded so the caller can fall back quickly.
+   */
+  async fetch(id, opts = {}) {
+    if (!(cfg == null ? void 0 : cfg.token())) throw new Error("not signed in");
+    await download(getChannel(), store$1, id, { chunkKb: chunkKb(), onProgress: opts.onProgress, retry: { tries: 2, baseMs: 300 } });
+    const d = await store$1.detail(id);
+    if (!d.blob) throw new Error("server returned no bytes");
+    return d.blob;
+  },
+  /**
+   * Does the server hold the finished file? true / false ('not-found'). Throws when the server cannot
+   * be asked (offline, not signed in), so a caller never mistakes "unknown" for "not there".
+   */
+  async onServer(id) {
+    if (!(cfg == null ? void 0 : cfg.token())) throw new Error("not signed in");
+    try {
+      await getChannel().requestRetry({ type: MSG.DOWNLOAD_METADATA, id }, [MSG.DOWNLOAD_METADATA], { tries: 2, baseMs: 300 });
+      return true;
+    } catch (e) {
+      if (e instanceof ProtocolError && e.reason === "not-found") return false;
+      throw e;
+    }
+  },
+  /**
+   * The server's thumbnail for a file id: the Blob, or null when the server has none. Throws when the
+   * server cannot be asked (offline, not signed in). Kept by the caller, not in the file cache.
+   */
+  async fetchThumbnail(id) {
+    if (!(cfg == null ? void 0 : cfg.token())) throw new Error("not signed in");
+    try {
+      const reply = await getChannel().requestRetry({ type: MSG.DOWNLOAD_THUMBNAIL, id }, [MSG.DOWNLOAD_THUMBNAIL], { tries: 2, baseMs: 300 });
+      return thumbBlob(await toArrayBuffer(reply.data));
+    } catch (e) {
+      if (e instanceof ProtocolError && e.reason === "not-found") return null;
+      throw e;
+    }
+  },
+  async getMetadata(id) {
+    const d = await store$1.detail(id);
+    return d.meta;
+  },
+  /** Removes the local copy (the three cache keys and the in-memory entry). The server copy stays. */
+  async delete(id) {
+    await store$1.delete(id);
+  }
+};
+const POINTER_URL = "https://aquibahmed21.github.io/server/server-url.json";
+const SESSION_KEY = "fam_session";
+const ROOT_FAMILY_KEY = "fam_root_family";
+const CACHE_PREFIX = "familyTreeData";
+const store = {
+  get(k) {
+    try {
+      return localStorage.getItem(k);
+    } catch (e) {
+      return null;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, v);
+    } catch (e) {
+    }
+  },
+  del(k) {
+    try {
+      localStorage.removeItem(k);
+    } catch (e) {
+    }
+  }
+};
+let serverBase = null;
+async function resolveServer(force) {
+  if (!force && serverBase) return serverBase;
+  if (!force) {
+    try {
+      serverBase = sessionStorage.getItem("serverBase");
+    } catch (e) {
+    }
+    if (serverBase) return serverBase;
+  }
+  const r = await fetch(POINTER_URL + "?t=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error("Could not find the server (pointer HTTP " + r.status + ")");
+  const p = await r.json();
+  if (!p.server_url) throw new Error("The server is offline right now");
+  serverBase = String(p.server_url).replace(/\/+$/, "");
+  try {
+    sessionStorage.setItem("serverBase", serverBase);
+  } catch (e) {
+  }
+  return serverBase;
+}
+const currentServerBase = () => serverBase;
+function getSession() {
+  try {
+    return JSON.parse(store.get(SESSION_KEY)) || null;
+  } catch (e) {
+    return null;
+  }
+}
+function setSession(s) {
+  store.set(SESSION_KEY, JSON.stringify(s));
+}
+function clearSession() {
+  store.del(SESSION_KEY);
+  store.del(ROOT_FAMILY_KEY);
+}
+function currentFamily() {
+  const s = getSession();
+  if (!s) return null;
+  return s.role === "root" ? store.get(ROOT_FAMILY_KEY) : s.family;
+}
+function uiRole() {
+  const s = getSession();
+  return !s ? "reader" : s.role === "viewer" ? "reader" : s.role;
+}
+const canWrite = () => {
+  var _a2;
+  return ["writer", "admin", "root"].includes((_a2 = getSession()) == null ? void 0 : _a2.role);
+};
+const familyPath = () => "/family/" + currentFamily();
+const localKey = () => CACHE_PREFIX + ":" + currentFamily();
+async function serverFetch(path, options = {}, { auth = true } = {}) {
+  const attempt = async (force) => {
+    const base = await resolveServer(force);
+    const headers = { ...options.headers || {} };
+    const s = getSession();
+    if (auth && s) headers.Authorization = "Bearer " + s.token;
+    const res2 = await fetch(base + path, { ...options, headers });
+    if (res2.status === 530 || res2.status === 502) throw new Error("tunnel " + res2.status);
+    return res2;
+  };
+  let res;
+  try {
+    res = await attempt(false);
+  } catch (e) {
+    res = await attempt(true);
+  }
+  if (res.status === 401 && auth && getSession()) {
+    clearSession();
+    showLogin("Your session ended. Please sign in again.");
+    throw new Error("login required");
+  }
+  return res;
+}
+async function api(path, method = "GET", body) {
+  const res = await serverFetch(path, body === void 0 ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let out = null;
+  try {
+    out = await res.json();
+  } catch (e) {
+  }
+  if (!res.ok) throw new Error((out == null ? void 0 : out.error) || "server answered " + res.status);
+  return out;
+}
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(kid));
+  return el;
+}
+function overlay(title, body, { closable = true, onClose } = {}) {
+  const close = () => {
+    box.remove();
+    onClose == null ? void 0 : onClose();
+  };
+  const box = h(
+    "div",
+    { class: "auth-overlay", role: "dialog", "aria-modal": "true" },
+    h(
+      "div",
+      { class: "auth-card" },
+      h("div", { class: "auth-head" }, h("h2", {}, title), closable ? h("button", { class: "auth-x", type: "button", "aria-label": "Close", onclick: close }, "×") : null),
+      body
+    )
+  );
+  if (closable) box.addEventListener("click", (e) => {
+    if (e.target === box) close();
+  });
+  document.body.append(box);
+  return { box, close };
+}
+const status = () => h("p", { class: "auth-msg", role: "status" });
+const say = (el, text, bad = true) => {
+  el.textContent = text;
+  el.classList.toggle("ok", !bad);
+};
+let loginWaiters = [];
+let loginBox = null;
+function showLogin(message) {
+  if (loginBox) {
+    loginBox.msg && say(loginBox.msg, message || "");
+    return;
+  }
+  const msg = status();
+  const id = h("input", { class: "auth-input", placeholder: "Family ID, e.g. sc_majid", autocomplete: "username", autocapitalize: "none", spellcheck: "false", required: true });
+  const pin = h("input", { class: "auth-input", type: "password", inputmode: "numeric", placeholder: "PIN", autocomplete: "current-password", required: true });
+  const go = h("button", { class: "auth-btn", type: "submit" }, "Sign in");
+  const form = h("form", { class: "auth-form" }, h("p", { class: "auth-hint" }, "Enter your family ID and PIN."), id, pin, go, msg);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    go.disabled = true;
+    say(msg, "");
+    try {
+      const r = await serverFetch("/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id.value, pin: pin.value }) }, { auth: false });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.error || "sign-in failed (" + r.status + ")");
+      setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label });
+      loginBox.close();
+      loginBox = null;
+      loginWaiters.forEach((f) => f());
+      loginWaiters = [];
+    } catch (err) {
+      say(msg, err.message);
+      go.disabled = false;
+      pin.value = "";
+      pin.focus();
+    }
+  });
+  const o = overlay("Family tree", form, { closable: false });
+  loginBox = { close: o.close, msg };
+  if (message) say(msg, message);
+  setTimeout(() => id.focus(), 50);
+}
+function ensureLogin() {
+  if (getSession()) return Promise.resolve();
+  return new Promise((resolve) => {
+    loginWaiters.push(resolve);
+    showLogin();
+  });
+}
+function logout() {
+  clearSession();
+  location.reload();
+}
+function mountAccountUI() {
+  const s = getSession();
+  const btn2 = document.getElementById("acctBtn");
+  if (!btn2 || !s) return;
+  const fam = s.role === "root" ? currentFamily() || "all families" : s.familyName || s.family;
+  document.getElementById("acctLabel").textContent = `${s.label} · ${s.role}`;
+  btn2.title = `${fam} — account`;
+  btn2.hidden = false;
+  btn2.onclick = openAccount;
+}
+function row(...cells) {
+  return h("div", { class: "auth-row" }, ...cells);
+}
+const btn = (text, fn, cls = "") => h("button", { type: "button", class: "auth-btn small " + cls, onclick: fn }, text);
+function openAccount() {
+  const s = getSession();
+  if (!s) return;
+  const msg = status();
+  const body = h("div", { class: "auth-form" });
+  const o = overlay("Account", body);
+  const fam = s.role === "root" ? currentFamily() : s.family;
+  body.append(
+    h("p", { class: "auth-hint" }, `${s.label} · ${s.role}`, fam ? ` · ${fam}` : ""),
+    s.role === "root" ? btn("Families…", () => {
+      o.close();
+      openFamilies();
+    }) : null,
+    s.role === "admin" || s.role === "root" && fam ? btn("People with access…", () => {
+      o.close();
+      openAccess(fam);
+    }) : null,
+    btn("Change my PIN…", () => {
+      o.close();
+      openChangePin();
+    }),
+    btn("Log out", logout, "danger"),
+    msg
+  );
+}
+function openChangePin() {
+  const msg = status();
+  const cur = h("input", { class: "auth-input", type: "password", inputmode: "numeric", placeholder: "Current PIN", autocomplete: "current-password" });
+  const nw = h("input", { class: "auth-input", type: "password", inputmode: "numeric", placeholder: "New PIN (4-12 digits)", autocomplete: "new-password" });
+  const form = h("form", { class: "auth-form" }, cur, nw, h("button", { class: "auth-btn", type: "submit" }, "Change PIN"), msg);
+  const o = overlay("Change PIN", form);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const out = await api("/auth/change-pin", "POST", { current: cur.value, pin: nw.value });
+      setSession({ ...getSession(), token: out.token });
+      say(msg, "PIN changed.", false);
+      setTimeout(o.close, 900);
+    } catch (err) {
+      say(msg, err.message);
+    }
+  });
+}
+async function openFamilies(blocking = false) {
+  const msg = status();
+  const list = h("div", { class: "auth-list" });
+  const body = h("div", { class: "auth-form" }, list, msg);
+  const o = overlay("Families", body, { closable: !blocking });
+  const refresh = async () => {
+    list.replaceChildren(h("p", { class: "auth-hint" }, "Loading…"));
+    try {
+      const fams = await api("/families");
+      list.replaceChildren(...fams.length ? fams.map((f) => row(
+        h("div", { class: "auth-grow" }, h("strong", {}, f.name), h("small", {}, ` ${f.id} · ${f.users} PIN${f.users === 1 ? "" : "s"} · ${f.photos} photo${f.photos === 1 ? "" : "s"}`)),
+        btn("Open", () => {
+          store.set(ROOT_FAMILY_KEY, f.id);
+          location.reload();
+        }),
+        btn("Delete", async () => {
+          const typed = prompt(`This permanently deletes "${f.name}" with its tree, photos and PINs.
+Type the family id (${f.id}) to confirm:`);
+          if (typed !== f.id) return;
+          try {
+            await api("/family/" + f.id, "DELETE");
+            if (currentFamily() === f.id) store.del(ROOT_FAMILY_KEY);
+            refresh();
+          } catch (err) {
+            say(msg, err.message);
+          }
+        }, "danger")
+      )) : [h("p", { class: "auth-hint" }, "No families yet. Create the first one below.")]);
+    } catch (err) {
+      list.replaceChildren();
+      say(msg, err.message);
+    }
+  };
+  const id = h("input", { class: "auth-input", placeholder: "New family id, e.g. khan_family", autocapitalize: "none", spellcheck: "false" });
+  const name = h("input", { class: "auth-input", placeholder: "Display name (optional)" });
+  const pin = h("input", { class: "auth-input", inputmode: "numeric", placeholder: "Admin PIN for this family (4-12 digits)" });
+  const form = h("form", { class: "auth-form sub" }, h("h3", {}, "Create a family"), id, name, pin, h("button", { class: "auth-btn", type: "submit" }, "Create"));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/families", "POST", { id: id.value.trim(), name: name.value.trim() || void 0, adminPin: pin.value.trim() });
+      id.value = name.value = pin.value = "";
+      say(msg, "Family created.", false);
+      refresh();
+    } catch (err) {
+      say(msg, err.message);
+    }
+  });
+  body.append(form, blocking ? btn("Log out", logout, "danger") : null);
+  refresh();
+  return o;
+}
+async function openAccess(family) {
+  const msg = status();
+  const list = h("div", { class: "auth-list" });
+  const body = h("div", { class: "auth-form" }, h("p", { class: "auth-hint" }, "Each person gets their own PIN and a role: viewer reads, writer edits, admin also manages access."), list, msg);
+  overlay("People with access · " + family, body);
+  const base = `/family/${family}/users`;
+  const refresh = async () => {
+    try {
+      const users = await api(base);
+      list.replaceChildren(...users.map((u) => {
+        const sel = h("select", { class: "auth-input slim", "aria-label": "Role" }, ...["viewer", "writer", "admin"].map((r) => h("option", { value: r, selected: r === u.role }, r)));
+        sel.addEventListener("change", async () => {
+          try {
+            await api(`${base}/${u.id}`, "PATCH", { role: sel.value });
+            say(msg, "Role updated.", false);
+          } catch (err) {
+            say(msg, err.message);
+            refresh();
+          }
+        });
+        return row(
+          h("div", { class: "auth-grow" }, h("strong", {}, u.label)),
+          sel,
+          btn("New PIN", async () => {
+            const p = prompt(`New PIN for ${u.label} (4-12 digits):`);
+            if (!p) return;
+            try {
+              await api(`${base}/${u.id}`, "PATCH", { pin: p.trim() });
+              say(msg, "PIN changed.", false);
+            } catch (err) {
+              say(msg, err.message);
+            }
+          }),
+          btn("Remove", async () => {
+            if (!confirm(`Remove ${u.label}? Their PIN will stop working.`)) return;
+            try {
+              await api(`${base}/${u.id}`, "DELETE");
+              refresh();
+            } catch (err) {
+              say(msg, err.message);
+            }
+          }, "danger")
+        );
+      }));
+    } catch (err) {
+      say(msg, err.message);
+    }
+  };
+  const label = h("input", { class: "auth-input", placeholder: "Name, e.g. Cousin Ali" });
+  const role = h("select", { class: "auth-input", "aria-label": "Role" }, ...["viewer", "writer", "admin"].map((r) => h("option", { value: r }, r)));
+  const pin = h("input", { class: "auth-input", inputmode: "numeric", placeholder: "PIN (4-12 digits)" });
+  const form = h("form", { class: "auth-form sub" }, h("h3", {}, "Add a person"), label, role, pin, h("button", { class: "auth-btn", type: "submit" }, "Add"));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api(base, "POST", { label: label.value.trim(), role: role.value, pin: pin.value.trim() });
+      label.value = pin.value = "";
+      say(msg, "Added.", false);
+      refresh();
+    } catch (err) {
+      say(msg, err.message);
+    }
+  });
+  body.append(form);
+  refresh();
+}
+const MAX_PICTURE_BYTES = 25 * 1024 * 1024;
+const ID_RE = /^[0-9a-f]{64}_\d+$/;
+const isPictureId = (v) => typeof v === "string" && ID_RE.test(v);
+let configuredFor = null;
+const urls = /* @__PURE__ */ new Map();
+async function ready() {
+  const s = getSession();
+  if (!s) throw new Error("Please sign in first");
+  await resolveServer();
+  const key = s.token + "|" + currentServerBase();
+  if (configuredFor !== key) {
+    await configureFiles({ base: () => currentServerBase() || "", token: () => {
+      var _a2;
+      return ((_a2 = getSession()) == null ? void 0 : _a2.token) ?? null;
+    }, storable: true, project: "family" });
+    configuredFor = key;
+  }
+}
+async function uploadPicture(file, onProgress) {
+  if (!/^image\//.test(file.type)) throw new Error(file.name + " is not a picture");
+  if (file.size > MAX_PICTURE_BYTES) throw new Error(file.name + " is bigger than 25 MB");
+  await ready();
+  const [id, thumb] = await Promise.all([hashBlob(file), makeThumbnail(file).catch(() => null)]);
+  await Files.upload(file, onProgress, id, thumb);
+  return id;
+}
+function pictureUrl(ref, { thumb = false } = {}) {
+  if (!isPictureId(ref)) return Promise.resolve(/^https?:\/\//i.test(ref) ? ref : null);
+  const key = (thumb ? "thumb:" : "full:") + ref;
+  let p = urls.get(key);
+  if (!p) {
+    p = load(ref, thumb).catch((e) => {
+      urls.delete(key);
+      throw e;
+    });
+    urls.set(key, p);
+  }
+  return p;
+}
+async function load(id, thumb) {
+  const d = await store$1.detail(id);
+  if (d.blob) return URL.createObjectURL(d.blob);
+  if (thumb && d.thumbnail) return URL.createObjectURL(d.thumbnail);
+  await ready();
+  if (thumb && Number(id.split("_")[1]) > THUMB_MIN_FILE_BYTES) {
+    const t = await Files.fetchThumbnail(id).catch(() => null);
+    if (t) {
+      store$1.putThumbnail(id, t).catch(() => {
+      });
+      return URL.createObjectURL(t);
+    }
+  }
+  return URL.createObjectURL(await Files.fetch(id));
+}
+function hydratePictures(root = document) {
+  root.querySelectorAll("img[data-picture]").forEach((img) => {
+    const ref = img.dataset.picture;
+    if (!ref || img.dataset.state) return;
+    img.dataset.state = "loading";
+    pictureUrl(ref, { thumb: img.dataset.size !== "full" }).then((u) => {
+      if (!u) throw new Error("no picture");
+      img.src = u;
+      img.dataset.state = "ready";
+    }).catch(() => {
+      var _a2;
+      img.dataset.state = "failed";
+      img.hidden = true;
+      (_a2 = img.nextElementSibling) == null ? void 0 : _a2.removeAttribute("hidden");
+    });
+  });
+}
+let data = null;
+let expandState = {};
+let currentView = localStorage.getItem("view") || "tree";
+if (currentView === "families") currentView = "relations";
+document.addEventListener("DOMContentLoaded", async function() {
+  document.querySelector(".container").setAttribute("data-view", currentView);
+  setupSearchAndFilters();
+  await ensureLogin();
+  mountAccountUI();
+  if (getSession().role === "root" && !currentFamily()) {
+    document.getElementById("loadingState").style.display = "none";
+    openFamilies(true);
+    return;
+  }
+  document.querySelector(".container").setAttribute("role", uiRole());
+  loadFamilyTree();
+});
+function escAttr(v) {
+  return String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+function getCurrentRole() {
+  var _a2;
+  return ((_a2 = document.querySelector(".container")) == null ? void 0 : _a2.getAttribute("role")) || "reader";
+}
+function setView(view) {
+  currentView = view;
+  localStorage.setItem("view", view);
+  document.querySelector(".container").setAttribute("data-view", view);
+  document.querySelectorAll(".view-btn").forEach((btn2) => {
+    const active = btn2.dataset.view === view;
+    btn2.classList.toggle("active", active);
+    btn2.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  if (data) {
+    applyViewVisibility();
+    if (view === "tree") renderTree();
+  }
+}
+const VIEW_PANES = {
+  tree: ["treeContent", "block"],
+  list: ["listContent", "block"],
+  diagram: ["diagramContent", "block"],
+  relations: ["relationsContent", "block"],
+  columns: ["columnsContent", "block"]
+};
+function applyViewVisibility() {
+  queueMicrotask(renderPinnedBar);
+  document.querySelectorAll(".view-btn").forEach((btn2) => {
+    const active = btn2.dataset.view === currentView;
+    btn2.classList.toggle("active", active);
+    btn2.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  Object.entries(VIEW_PANES).forEach(([view, [id, display]]) => {
+    const pane = document.getElementById(id);
+    if (pane) pane.style.display = currentView === view ? display : "none";
+  });
+  if (currentView === "list") renderListView();
+  else if (currentView === "diagram") renderDiagramView();
+  else if (currentView === "relations") renderRelationsView();
+  else if (currentView === "columns") renderColumnsView();
+}
+function canSee(member, role = getCurrentRole()) {
+  if ((role === "reader" || role === "writer") && (member.privacy === "private" || member.privacy === "protected")) return false;
+  if (role === "admin" && member.privacy === "private") return false;
+  return true;
+}
+function safeGetByPath(path) {
+  try {
+    return getByPath(path) || null;
+  } catch (e) {
+    return null;
+  }
+}
+let listSort = "family";
+const LIST_SORTS = [
+  { key: "family", label: "Family order", icon: "fa-sitemap" },
+  { key: "generation", label: "Generation", icon: "fa-layer-group" },
+  { key: "name", label: "Name A–Z", icon: "fa-arrow-down-a-z" },
+  { key: "serial", label: "Serial", icon: "fa-hashtag" }
+];
+function ageOf(m) {
+  const born = new Date(m.dob);
+  if (!m.dob || isNaN(born)) return null;
+  const end = m.dod && !isNaN(new Date(m.dod)) ? new Date(m.dod) : /* @__PURE__ */ new Date();
+  let age = end.getFullYear() - born.getFullYear();
+  if (end.getMonth() < born.getMonth() || end.getMonth() === born.getMonth() && end.getDate() < born.getDate()) age--;
+  return age >= 0 && age < 130 ? age : null;
+}
+function renderListView() {
+  const listEl = document.getElementById("listContent");
+  if (!listEl) return;
+  const role = getCurrentRole();
+  let members = collectMembers().filter((m) => {
+    if ((role === "reader" || role === "writer") && (m.privacy === "private" || m.privacy === "protected")) return false;
+    if (role === "admin" && m.privacy === "private") return false;
+    return true;
+  });
+  if (listSort === "name") members.sort((a, b) => (a.name || "~").localeCompare(b.name || "~"));
+  else if (listSort === "serial") members.sort((a, b) => (a.serial ?? Infinity) - (b.serial ?? Infinity));
+  else if (listSort === "generation") members = members.map((m, i) => [m, i]).sort((a, b) => a[0].generation - b[0].generation || a[1] - b[1]).map((p) => p[0]);
+  const card = (m) => {
+    const displayName = role === "reader" ? "Private" : m.name || "Unnamed";
+    const initial = role === "reader" ? "?" : displayName.trim().charAt(0).toUpperCase();
+    const age = role === "reader" ? null : ageOf(m);
+    const chips = [];
+    if (role !== "reader" && m.maritalStatus) chips.push(`<span class="result-tag">${m.maritalStatus}</span>`);
+    if (role !== "reader") {
+      const dead = isDeceasedMember(m);
+      chips.push(`<span class="result-tag life ${dead ? "deceased" : "alive"}"><i class="fas fa-${dead ? "dove" : "seedling"}"></i> ${dead ? "Deceased" : "Alive"}</span>`);
+    }
+    if (age !== null) chips.push(`<span class="result-tag">${m.dod ? "Died aged " + age : age + " yrs"}</span>`);
+    if (role !== "reader" && m.religion) chips.push(`<span class="result-tag">${m.religion}</span>`);
+    const lines = role === "reader" ? [] : relationLines(m);
+    return `<div class="person-card${m.dod ? " deceased" : ""}" data-path="${m.path}" tabindex="0">
+      <span class="result-avatar ${String(m.gender).toLowerCase()}">${initial}</span>
+      <div class="person-main">
+        <div class="person-title"><strong>${displayName}</strong><small>#${m.serial ?? "N/A"}</small></div>
+        ${lines.map((l) => `<small class="result-rel"><i class="fas ${l.icon}"></i>${l.text}</small>`).join("")}
+        ${chips.length ? `<div class="person-chips">${chips.join("")}</div>` : ""}
+      </div>
+      <div class="person-counts">
+        <span title="Spouses"><i class="fas fa-ring"></i>${m.spousesCount}</span>
+        <span title="Children"><i class="fas fa-users"></i>${m.childrenCount}</span>
+      </div>
+    </div>`;
+  };
+  let body;
+  if (listSort === "generation") {
+    const groups = {};
+    members.forEach((m) => (groups[m.generation] = groups[m.generation] || []).push(m));
+    body = Object.keys(groups).map((g) => `<h3 class="person-group">Generation ${g} <span>${groups[g].length}</span></h3><div class="person-grid">${groups[g].map(card).join("")}</div>`).join("");
+  } else body = `<div class="person-grid">${members.map(card).join("")}</div>`;
+  listEl.innerHTML = `
+    <div class="list-bar">
+      <span class="list-count">${members.length} ${members.length === 1 ? "person" : "people"}</span>
+      <div class="list-sorts" role="group" aria-label="Sort people">
+        ${LIST_SORTS.map((s) => `<button type="button" class="list-sort${s.key === listSort ? " active" : ""}" data-sort="${s.key}"><i class="fas ${s.icon}"></i> ${s.label}</button>`).join("")}
+      </div>
+    </div>${body}`;
+  const open = (target) => {
+    const item = target.closest(".person-card");
+    if (!item) return;
+    setView("tree");
+    navigateToPath(item.getAttribute("data-path"));
+  };
+  listEl.onclick = (e) => {
+    const sort = e.target.closest(".list-sort");
+    if (sort) {
+      listSort = sort.dataset.sort;
+      renderListView();
+      return;
+    }
+    open(e.target);
+  };
+  listEl.onkeydown = (e) => {
+    if (e.key === "Enter") open(e.target);
+  };
+}
+let diagramZoom = 1;
+let diagramLayout = localStorage.getItem("diagramLayout") === "horizontal" ? "horizontal" : "vertical";
+function renderDiagramView() {
+  const el = document.getElementById("diagramContent");
+  if (!el || !data || !data.rootPerson) return;
+  const prev = el.querySelector(".diagram-scroll");
+  const scroll = prev ? { left: prev.scrollLeft, top: prev.scrollTop } : { left: 0, top: 0 };
+  const people = collectMembers();
+  const generations = people.reduce((n, m) => Math.max(n, m.generation), 0);
+  el.innerHTML = `
+    <div class="diagram-bar">
+      <div class="diagram-legend">
+        <span><i class="legend-dot male"></i>Male</span>
+        <span><i class="legend-dot female"></i>Female</span>
+        <span><i class="legend-dot deceased"></i>Deceased</span>
+        <span class="diagram-stats">${people.length} people · ${generations} generation${generations === 1 ? "" : "s"}</span>
+      </div>
+      <div class="diagram-tools">
+      <div class="diagram-zoom" role="group" aria-label="Branches">
+        <button type="button" class="diagram-text-btn" data-act="expand" title="Expand all branches"><i class="fas fa-expand-arrows-alt"></i> Expand all</button>
+        <button type="button" class="diagram-text-btn" data-act="collapse" title="Collapse all branches"><i class="fas fa-compress-arrows-alt"></i> Collapse all</button>
+      </div>
+      <div class="diagram-zoom" role="group" aria-label="Layout">
+        <button type="button" class="diagram-text-btn${diagramLayout === "vertical" ? " active" : ""}" data-layout="vertical" title="Top-down layout"><i class="fas fa-arrow-down-long"></i> Top-down</button>
+        <button type="button" class="diagram-text-btn${diagramLayout === "horizontal" ? " active" : ""}" data-layout="horizontal" title="Left-to-right layout"><i class="fas fa-arrow-right-long"></i> Left-right</button>
+      </div>
+      <div class="diagram-zoom" role="group" aria-label="Zoom">
+        <button type="button" class="icon-btn" data-zoom="-" title="Zoom out" aria-label="Zoom out"><i class="fas fa-minus"></i></button>
+        <button type="button" class="diagram-zoom-level" data-zoom="reset" title="Reset zoom">${Math.round(diagramZoom * 100)}%</button>
+        <button type="button" class="icon-btn" data-zoom="+" title="Zoom in" aria-label="Zoom in"><i class="fas fa-plus"></i></button>
+      </div>
+      </div>
+    </div>
+    <div class="diagram-scroll">
+      <ul class="chart-tree${diagramLayout === "horizontal" ? " horizontal" : ""}" style="zoom:${diagramZoom}">${renderDiagramPerson(data.rootPerson, "root")}</ul>
+    </div>
+    <p class="diagram-hint"><i class="fas fa-hand"></i> Drag to pan · click a person to open them in the tree</p>`;
+  const scrollEl = el.querySelector(".diagram-scroll");
+  scrollEl.scrollLeft = scroll.left;
+  scrollEl.scrollTop = scroll.top;
+  let drag = null;
+  let moved = false;
+  scrollEl.onpointerdown = (e) => {
+    if (e.button !== 0 || e.target.closest(".chart-node")) return;
+    drag = { x: e.clientX, y: e.clientY, left: scrollEl.scrollLeft, top: scrollEl.scrollTop };
+    moved = false;
+    scrollEl.setPointerCapture(e.pointerId);
+    scrollEl.classList.add("panning");
+  };
+  scrollEl.onpointermove = (e) => {
+    if (!drag) return;
+    moved = true;
+    scrollEl.scrollLeft = drag.left - (e.clientX - drag.x);
+    scrollEl.scrollTop = drag.top - (e.clientY - drag.y);
+  };
+  scrollEl.onpointerup = scrollEl.onpointercancel = () => {
+    drag = null;
+    scrollEl.classList.remove("panning");
+  };
+  el.onclick = (e) => {
+    const act = e.target.closest("[data-act]");
+    if (act) {
+      if (act.dataset.act === "expand") expandAll();
+      else collapseAll();
+      return;
+    }
+    const layoutBtn = e.target.closest("[data-layout]");
+    if (layoutBtn) {
+      diagramLayout = layoutBtn.dataset.layout;
+      localStorage.setItem("diagramLayout", diagramLayout);
+      renderDiagramView();
+      return;
+    }
+    const zoomBtn = e.target.closest("[data-zoom]");
+    if (zoomBtn) {
+      const step = zoomBtn.dataset.zoom;
+      diagramZoom = step === "reset" ? 1 : Math.min(1.5, Math.max(0.5, +(diagramZoom + (step === "+" ? 0.1 : -0.1)).toFixed(2)));
+      renderDiagramView();
+      return;
+    }
+    const groupNode = e.target.closest(".chart-group");
+    if (groupNode) {
+      toggleDiagramSection(groupNode.dataset.toggle);
+      return;
+    }
+    const personNode = e.target.closest(".chart-person");
+    if (personNode && !moved) {
+      const path = personNode.dataset.path;
+      setView("tree");
+      navigateToPath(path);
+    }
+  };
+}
+function personInitial(m, role) {
+  return role === "reader" ? "?" : (m.name || "U").trim().charAt(0).toUpperCase();
+}
+function isDeceasedMember(m) {
+  return !!(m.dod && m.dod.trim()) || (m.status || "").toLowerCase() === "deceased";
+}
+function personChip(m, path, role) {
+  const name = role === "reader" ? "Private" : m.name || "Unnamed";
+  const cls = `${m.gender === "Female" ? "female" : "male"}${isDeceasedMember(m) ? " deceased" : ""}`;
+  return `<button type="button" class="person-chip ${cls}" data-path="${path}" title="Open ${name} in the tree">
+    <span class="mini-avatar">${personInitial(m, role)}</span>${name}<small>#${m.serial ?? "N/A"}</small></button>`;
+}
+let relA = null;
+let relB = null;
+function buildRelationGraph(role) {
+  const nodes = /* @__PURE__ */ new Map();
+  const node = (m, path) => {
+    if (!nodes.has(path)) nodes.set(path, { m, path, up: [], down: [], spouse: [], sibling: [], cousin: [] });
+    return nodes.get(path);
+  };
+  (function walk(member, path) {
+    if (!member || !canSee(member, role)) return;
+    const me = node(member, path);
+    (member.spouses || []).forEach((sp, i) => {
+      if (!canSee(sp, role)) return;
+      const spPath = `${path}.spouses[${i}]`;
+      const s = node(sp, spPath);
+      me.spouse.push(spPath);
+      s.spouse.push(path);
+      (sp.children || []).forEach((ch, k) => {
+        if (!canSee(ch, role)) return;
+        const chPath = `${spPath}.children[${k}]`;
+        const c = node(ch, chPath);
+        c.up.push(spPath, path);
+        s.down.push(chPath);
+        me.down.push(chPath);
+        walk(ch, chPath);
+      });
+    });
+    (member.children || []).forEach((ch, i) => {
+      if (!canSee(ch, role)) return;
+      const chPath = `${path}.children[${i}]`;
+      const c = node(ch, chPath);
+      c.up.push(path);
+      me.down.push(chPath);
+      walk(ch, chPath);
+    });
+  })(data.rootPerson, "root");
+  const idx = getRelationIndex();
+  ["spouse", "sibling", "cousin"].forEach((type) => idx.edges[type].forEach((others, serial) => {
+    const a = idx.bySerial.get(serial);
+    if (!a || !nodes.has(a.path)) return;
+    others.forEach((o) => {
+      const b = idx.bySerial.get(o);
+      if (b && nodes.has(b.path) && !nodes.get(a.path)[type].includes(b.path)) nodes.get(a.path)[type].push(b.path);
+    });
+  }));
+  idx.coChildren.forEach((kids, parentSerial) => {
+    const parent = idx.bySerial.get(parentSerial);
+    if (!parent || !nodes.has(parent.path)) return;
+    kids.forEach((k) => {
+      const child = idx.bySerial.get(k);
+      if (!child || !nodes.has(child.path)) return;
+      nodes.get(child.path).up.push(parent.path);
+      nodes.get(parent.path).down.push(child.path);
+    });
+  });
+  return nodes;
+}
+function findRelationPath(nodes, from, to) {
+  var _a2, _b;
+  if (!nodes.has(from) || !nodes.has(to)) return null;
+  const prev = /* @__PURE__ */ new Map([[from, null]]);
+  const queue = [from];
+  while (queue.length) {
+    const cur = queue.shift();
+    if (cur === to) break;
+    const n = nodes.get(cur);
+    [["up", n.up], ["down", n.down], ["spouse", n.spouse], ["sibling", n.sibling], ["cousin", n.cousin]].forEach(([kind, list]) => {
+      list.forEach((next) => {
+        if (prev.has(next)) return;
+        prev.set(next, { from: cur, kind });
+        queue.push(next);
+      });
+    });
+  }
+  if (!prev.has(to)) return null;
+  const chain = [];
+  for (let at = to; at; at = (_a2 = prev.get(at)) == null ? void 0 : _a2.from) chain.unshift({ path: at, via: ((_b = prev.get(at)) == null ? void 0 : _b.kind) || null });
+  return chain;
+}
+function bloodTerm(ups, downs, female) {
+  const pick2 = (m, f) => female ? f : m;
+  const great = (n) => n > 0 ? n === 1 ? "great-" : `${n}x great-` : "";
+  if (ups === 0 && downs === 0) return "the same person";
+  if (ups === 0) return downs === 1 ? pick2("son", "daughter") : great(downs - 2) + pick2("grandson", "granddaughter");
+  if (downs === 0) return ups === 1 ? pick2("father", "mother") : great(ups - 2) + pick2("grandfather", "grandmother");
+  if (ups === 1 && downs === 1) return pick2("brother", "sister");
+  if (ups === 1) return great(downs - 2) + pick2("nephew", "niece");
+  if (downs === 1) return great(ups - 2) + pick2("uncle", "aunt");
+  const degree = Math.min(ups, downs) - 1;
+  const removed = Math.abs(ups - downs);
+  const ord = ["", "1st", "2nd", "3rd"][degree] || `${degree}th`;
+  return `${ord} cousin${removed ? ` ${removed}x removed` : ""}`;
+}
+function describeRelation(nodes, chain) {
+  const first = nodes.get(chain[0].path).m;
+  const last = nodes.get(chain[chain.length - 1].path).m;
+  const nameA = first.name || "Unnamed";
+  const nameB = last.name || "Unnamed";
+  const kinds = chain.slice(1).map((s) => s.via);
+  if (!kinds.length) return `${nameA} and ${nameB} are the same person.`;
+  const lastFemale = last.gender === "Female";
+  const strip = (arr) => arr.filter((k) => k !== "spouse");
+  const expand = (arr) => arr.flatMap((k) => k === "sibling" ? ["up", "down"] : k === "cousin" ? ["up", "up", "down", "down"] : [k]);
+  const blood = (list, female) => {
+    const arr = expand(list);
+    const ups = arr.filter((k) => k === "up").length;
+    const downs = arr.filter((k) => k === "down").length;
+    const ordered = arr.map((k) => k + ",").join("").match(/^(up,)*(down,)*$/);
+    return ordered ? bloodTerm(ups, downs, female) : null;
+  };
+  const spouseSteps = kinds.filter((k) => k === "spouse").length;
+  if (kinds.length === 2 && spouseSteps === 2) {
+    const shared = nodes.get(chain[1].path).m;
+    return `${nameA} and ${nameB} are both married to ${shared.name || "Unnamed"}.`;
+  }
+  if (spouseSteps === 0) {
+    const term = blood(kinds, lastFemale);
+    if (term) return `${nameB} is ${nameA}'s ${term}.`;
+  } else if (spouseSteps === 1 && kinds.length === 1) {
+    return `${nameB} is ${nameA}'s ${lastFemale ? "wife" : "husband"}.`;
+  } else if (spouseSteps === 1 && kinds[kinds.length - 1] === "spouse") {
+    const relative = nodes.get(chain[chain.length - 2].path).m;
+    const term = blood(strip(kinds), relative.gender === "Female");
+    if (term) return `${nameB} is the ${lastFemale ? "wife" : "husband"} of ${nameA}'s ${term}, ${relative.name || "Unnamed"}.`;
+  } else if (spouseSteps === 1 && kinds[0] === "spouse") {
+    const partner = nodes.get(chain[1].path).m;
+    const term = blood(strip(kinds), lastFemale);
+    if (term) return `${nameB} is the ${term} of ${nameA}'s ${partner.gender === "Female" ? "wife" : "husband"}, ${partner.name || "Unnamed"}.`;
+  }
+  return `${nameB} is related to ${nameA} through ${chain.length - 2} other ${chain.length === 3 ? "person" : "people"}, including marriage.`;
+}
+function renderRelationsView() {
+  const el = document.getElementById("relationsContent");
+  if (!el || !data || !data.rootPerson) return;
+  const role = getCurrentRole();
+  if (role === "reader") {
+    el.innerHTML = '<p class="col-empty">The relationship finder is not available for your role.</p>';
+    return;
+  }
+  const nodes = buildRelationGraph(role);
+  const label = (n) => `${n.m.name || "Unnamed"} #${n.m.serial ?? "N/A"}`;
+  const byLabel = new Map([...nodes.values()].map((n) => [label(n), n.path]));
+  const textOf = (path) => path && nodes.has(path) ? label(nodes.get(path)) : "";
+  if (relA && !nodes.has(relA)) relA = null;
+  if (relB && !nodes.has(relB)) relB = null;
+  const chain = relA && relB ? findRelationPath(nodes, relA, relB) : null;
+  const hop = { up: "child of", down: "parent of", spouse: "married to", sibling: "sibling of", cousin: "cousin of" };
+  let result = '<p class="col-empty">Pick two people to see how they are connected.</p>';
+  if (relA && relB && !chain) result = '<p class="col-empty">No connection was found between these two people.</p>';
+  if (chain) {
+    result = `<div class="rel-summary"><i class="fas fa-link"></i> ${describeRelation(nodes, chain)}</div>
+      <ol class="rel-chain">${chain.map((s, i) => `<li>
+        ${i ? `<span class="rel-hop"><i class="fas fa-arrow-down-long"></i> ${hop[s.via]}</span>` : ""}
+        ${personChip(nodes.get(s.path).m, s.path, role)}</li>`).join("")}</ol>`;
+  }
+  el.innerHTML = `
+    <datalist id="relPeople">${[...byLabel.keys()].map((k) => `<option value="${k.replace(/"/g, "")}"></option>`).join("")}</datalist>
+    <div class="rel-form">
+      <label class="field-pill"><i class="fas fa-user"></i>
+        <input id="relA" list="relPeople" placeholder="First person (name or #serial)" value="${textOf(relA).replace(/"/g, "")}" autocomplete="off"></label>
+      <button type="button" class="icon-btn" id="relSwap" title="Swap" aria-label="Swap people"><i class="fas fa-right-left"></i></button>
+      <label class="field-pill"><i class="fas fa-user"></i>
+        <input id="relB" list="relPeople" placeholder="Second person (name or #serial)" value="${textOf(relB).replace(/"/g, "")}" autocomplete="off"></label>
+    </div>
+    <div class="rel-result">${result}</div>`;
+  const bind = (id, set) => el.querySelector(id).addEventListener("change", (e) => {
+    const typed = e.target.value.trim();
+    set(byLabel.get(typed) || null);
+    renderRelationsView();
+  });
+  bind("#relA", (p) => {
+    relA = p;
+  });
+  bind("#relB", (p) => {
+    relB = p;
+  });
+  el.querySelector("#relSwap").onclick = () => {
+    [relA, relB] = [relB, relA];
+    renderRelationsView();
+  };
+  el.onclick = (e) => {
+    const chip = e.target.closest(".person-chip");
+    if (!chip) return;
+    setView("tree");
+    navigateToPath(chip.dataset.path);
+  };
+}
+let columnsSel = ["root"];
+function renderColumnsView() {
+  const el = document.getElementById("columnsContent");
+  if (!el || !data || !data.rootPerson) return;
+  const role = getCurrentRole();
+  const valid = [];
+  for (const p2 of columnsSel) {
+    const m = safeGetByPath(p2);
+    if (!m || !canSee(m, role)) break;
+    valid.push(p2);
+  }
+  columnsSel = valid.length ? valid : ["root"];
+  const row2 = (m, path, selected) => {
+    const hasKin = m.spouses && m.spouses.length || m.children && m.children.length;
+    const meta = role === "reader" ? "" : [m.maritalStatus, isDeceasedMember(m) ? "deceased" : ""].filter(Boolean).join(" · ");
+    return `<button type="button" class="col-row${selected ? " selected" : ""}" data-path="${path}">
+      <span class="result-avatar ${m.gender === "Female" ? "female" : "male"}${isDeceasedMember(m) ? " deceased" : ""}">${personInitial(m, role)}</span>
+      <span class="col-text"><strong>${role === "reader" ? "Private" : m.name || "Unnamed"}</strong>${meta ? `<small>${meta}</small>` : ""}</span>
+      <small class="col-serial">#${m.serial ?? "N/A"}</small>
+      ${hasKin ? '<i class="fas fa-chevron-right col-caret"></i>' : ""}
+    </button>`;
+  };
+  const section = (title, icon, parentPath, type, list, selectedPath) => {
+    const rows = list.map((m, i) => ({ m, path: `${parentPath}.${type}[${i}]` })).filter((x) => canSee(x.m, role));
+    if (!rows.length) return "";
+    return `<h4 class="col-title"><i class="fas ${icon}"></i> ${title} <span>${rows.length}</span></h4>
+      ${rows.map((x) => row2(x.m, x.path, x.path === selectedPath)).join("")}`;
+  };
+  const columns = [`<div class="col"><h4 class="col-title"><i class="fas fa-seedling"></i> Family head</h4>${row2(data.rootPerson, "root", columnsSel[0] === "root")}</div>`];
+  columnsSel.forEach((path, i) => {
+    const parent = safeGetByPath(path);
+    const next = columnsSel[i + 1];
+    const body = section("Spouses", "fa-ring", path, "spouses", parent.spouses || [], next) + section("Children", "fa-users", path, "children", parent.children || [], next);
+    columns.push(`<div class="col">${body || '<p class="col-empty">No spouses or children recorded.</p>'}</div>`);
+  });
+  const last = columnsSel[columnsSel.length - 1];
+  const p = safeGetByPath(last);
+  const age = role === "reader" ? null : ageOf({ dob: p.dob || "", dod: p.dod || "" });
+  const facts = role === "reader" ? [] : [
+    ["fa-venus-mars", "Gender", p.gender],
+    ["fa-heart", "Marital status", p.maritalStatus],
+    ["fa-pray", "Religion", p.religion],
+    ["fa-calendar-alt", "Born", formatDate(p.dob) ? formatDate(p.dob) + (age !== null && !p.dod ? ` (${age} yrs)` : "") : ""],
+    ["fa-cross", "Died", formatDate(p.dod) ? formatDate(p.dod) + (age !== null ? ` (aged ${age})` : "") : ""],
+    ["fa-phone", "Phone", p.phone],
+    ["fa-envelope", "Email", p.email],
+    ["fa-map-marker-alt", "Address", p.address]
+  ].filter((f) => f[2]);
+  const profile = `<aside class="col col-profile">
+    <div class="profile-head">
+      <span class="result-avatar big ${p.gender === "Female" ? "female" : "male"}${isDeceasedMember(p) ? " deceased" : ""}">${p.image && role !== "reader" ? `<img class="result-pic" data-picture="${escAttr(p.image)}" alt=""><span hidden>${personInitial(p, role)}</span>` : personInitial(p, role)}</span>
+      <div><strong>${role === "reader" ? "Private" : p.name || "Unnamed"}</strong><small>#${p.serial ?? "N/A"} · Generation ${(last.match(/\.children\[/g) || []).length + 1}</small></div>
+    </div>
+    ${facts.map((f) => `<div class="profile-fact"><i class="fas ${f[0]}"></i><span><small>${f[1]}</small>${f[2]}</span></div>`).join("")}
+    ${role !== "reader" && p.notes ? `<p class="profile-notes">${p.notes}</p>` : ""}
+    <button type="button" class="btn btn-outline" data-open="${last}"><i class="fas fa-sitemap"></i> Open in tree</button>
+  </aside>`;
+  const prev = el.querySelector(".columns-scroll");
+  el.innerHTML = `<div class="columns-scroll">${columns.join("")}${profile}</div>
+    <p class="diagram-hint"><i class="fas fa-hand-pointer"></i> Pick a person to see their spouses and children in the next column</p>`;
+  hydratePictures(el);
+  const scroller = el.querySelector(".columns-scroll");
+  scroller.scrollLeft = prev && prev.scrollLeft ? scroller.scrollWidth : 0;
+  el.onclick = (e) => {
+    const open = e.target.closest("[data-open]");
+    if (open) {
+      setView("tree");
+      navigateToPath(open.dataset.open);
+      return;
+    }
+    const rowEl = e.target.closest(".col-row");
+    if (!rowEl) return;
+    const path = rowEl.dataset.path;
+    const colIndex = [...el.querySelectorAll(".col:not(.col-profile)")].indexOf(rowEl.closest(".col"));
+    columnsSel = columnsSel.slice(0, colIndex).concat(path);
+    renderColumnsView();
+    const s = el.querySelector(".columns-scroll");
+    s.scrollTo({ left: s.scrollWidth, behavior: "smooth" });
+  };
+}
+function toggleDiagramSection(sectionPath) {
+  expandState[sectionPath] = !isExpanded(sectionPath);
+  renderDiagramView();
+}
+function renderDiagramPerson(member, path) {
+  const role = getCurrentRole();
+  if ((role === "reader" || role === "writer") && (member.privacy === "private" || member.privacy === "protected")) return "";
+  if (role === "admin" && member.privacy === "private") return "";
+  const displayName = role === "reader" ? "Private" : member.name || "Unnamed";
+  const genderClass = member.gender === "Female" ? "female" : "male";
+  const branches = [];
+  if (member.spouses && member.spouses.length > 0) {
+    const groupPath = `${path}.spouses`;
+    const exp = isExpanded(groupPath);
+    const inner = exp ? member.spouses.map((sp, i) => renderDiagramPerson(sp, `${path}.spouses[${i}]`)).join("") : "";
+    branches.push(`
+      <li>
+        <div class="chart-node chart-group spouses" data-toggle="${groupPath}">
+          <i class="fas fa-chevron-right ${exp ? "expanded" : ""}"></i>
+          <i class="fas fa-ring"></i> Spouses <span class="chart-count">${member.spouses.length}</span>
+        </div>
+        ${inner ? `<ul>${inner}</ul>` : ""}
+      </li>`);
+  }
+  if (member.children && member.children.length > 0) {
+    const groupPath = `${path}.children`;
+    const exp = isExpanded(groupPath);
+    const inner = exp ? member.children.map((ch, i) => renderDiagramPerson(ch, `${path}.children[${i}]`)).join("") : "";
+    branches.push(`
+      <li>
+        <div class="chart-node chart-group children" data-toggle="${groupPath}">
+          <i class="fas fa-chevron-right ${exp ? "expanded" : ""}"></i>
+          <i class="fas fa-users"></i> Children <span class="chart-count">${member.children.length}</span>
+        </div>
+        ${inner ? `<ul>${inner}</ul>` : ""}
+      </li>`);
+  }
+  const isDeceased = !!(member.dod && member.dod.trim()) || (member.status || "").toLowerCase() === "deceased";
+  const initial = role === "reader" ? "?" : displayName.trim().charAt(0).toUpperCase();
+  const age = role === "reader" ? null : ageOf({ dob: member.dob || "", dod: member.dod || "" });
+  const meta = role === "reader" ? [] : [
+    member.maritalStatus,
+    age !== null ? isDeceased ? `died aged ${age}` : `${age} yrs` : isDeceased ? "deceased" : ""
+  ].filter(Boolean);
+  return `
+    <li>
+      <div class="chart-node chart-person ${genderClass}${isDeceased ? " deceased" : ""}" data-path="${path}" title="${displayName} · #${member.serial ?? "N/A"}">
+        <span class="chart-avatar">${initial}</span>
+        <span class="chart-text">
+          <span class="chart-name">${displayName}</span>
+          ${meta.length ? `<span class="chart-meta">${meta.join(" · ")}</span>` : ""}
+        </span>
+        <span class="chart-serial">#${member.serial ?? "N/A"}</span>
+      </div>
+      ${branches.length ? `<ul>${branches.join("")}</ul>` : ""}
+    </li>`;
+}
+function loadFamilyTree() {
+  data = retrieveJsonLocally();
+  if (data) {
+    document.getElementById("loadingState").style.display = "none";
+    applyViewVisibility();
+    collapseAll();
+    document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
+  }
+  serverFetch(familyPath()).then((response) => {
+    if (!response.ok) throw new Error(response.status === 404 ? 'family "' + FAMILY_ID + '" does not exist on the server yet' : "server answered " + response.status);
+    return response.json();
+  }).then((json) => {
+    if (!json || !json.rootPerson) {
+      if (data && data.rootPerson && canWrite()) {
+        uploadDataToServer();
+        return;
+      }
+      if (data && data.rootPerson) return;
+      document.getElementById("loadingState").innerHTML = `
+            <i class="fas fa-circle-info" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
+            No family tree has been saved for this family yet.
+          `;
+      return;
+    }
+    if (isUpdateRequired(json) || !data && json) {
+      data = json;
+      storeJsonLocally(data);
+      document.getElementById("loadingState").style.display = "none";
+      applyViewVisibility();
+      collapseAll();
+      document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
+    } else {
+      document.getElementById("loadingState").innerHTML = `
+            <i class="fas fa-exclamation-triangle" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
+            Failed to load family tree: data not available
+          `;
+    }
+  }).catch((err) => {
+    document.getElementById("loadingState").innerHTML = `
+            <i class="fas fa-exclamation-triangle" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
+            Failed to load family tree: ${err.message}
+          `;
+  });
+}
+function renderTree() {
+  invalidateRelationIndex();
+  queueMicrotask(renderPinnedBar);
+  if (!data || !data.rootPerson) return;
+  document.getElementById("familyName").textContent = data.familyName || "Family Tree";
+  const container = document.getElementById("treeContent");
+  container.innerHTML = "";
+  container.appendChild(renderMember(data.rootPerson, null, "root"));
+  updateStats();
+}
+function updateStats() {
+  const members = collectMembers();
+  const counts = { Male: 0, Female: 0, Married: 0, Single: 0, Divorced: 0, Widowed: 0, Separated: 0 };
+  members.forEach((m) => {
+    if (m.gender === "Male") counts.Male++;
+    else if (m.gender === "Female") counts.Female++;
+    if (Object.prototype.hasOwnProperty.call(counts, m.maritalStatus)) counts[m.maritalStatus]++;
+  });
+  const set = (id, value2) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value2;
+  };
+  set("totalMembers", members.length);
+  set("statMale", counts.Male);
+  set("statFemale", counts.Female);
+  set("statMarried", counts.Married);
+  set("statSingle", counts.Single);
+  set("statDivorced", counts.Divorced);
+  set("statWidowed", counts.Widowed);
+  set("statSeparated", counts.Separated);
+  set("statTotal", members.length);
+  const total = members.length || 1;
+  const maritalMax = Math.max(1, counts.Married, counts.Single, counts.Divorced, counts.Widowed, counts.Separated);
+  const width = (id, pct) => {
+    const el = document.getElementById(id);
+    if (el) el.style.width = pct + "%";
+  };
+  width("barMale", counts.Male / total * 100);
+  width("barFemale", counts.Female / total * 100);
+  const genderTotal = Math.max(1, counts.Male + counts.Female);
+  width("splitMale", counts.Male / genderTotal * 100);
+  width("splitFemale", counts.Female / genderTotal * 100);
+  ["Married", "Single", "Divorced", "Widowed", "Separated"].forEach((k) => width("bar" + k, counts[k] / maritalMax * 100));
+}
+function collectMembers() {
+  const results = [];
+  const role = getCurrentRole();
+  const visible = (p) => p && !((role === "reader" || role === "writer") && (p.privacy === "private" || p.privacy === "protected") || role === "admin" && p.privacy === "private");
+  const names = (list) => (list || []).filter(visible).map((p) => p.name).filter(Boolean);
+  function walk(member, path, owner, relation) {
+    if (!member) return;
+    results.push({
+      name: member.name || "",
+      serial: member.serial || null,
+      gender: member.gender || "",
+      maritalStatus: member.maritalStatus || "",
+      spousesCount: (member.spouses && member.spouses.length || 0) + linkedRelatives(member, "spouse", role).length,
+      childrenCount: (member.children && member.children.length || 0) + linkedChildren(member, role).length,
+      privacy: member.privacy || "public",
+      dob: member.dob || "",
+      dod: member.dod || "",
+      status: member.status || "",
+      religion: member.religion || "",
+      generation: (path.match(/\.children\[/g) || []).length + 1,
+      // Relatives, so a result can be recognised without opening it
+      relation,
+      ownerName: visible(owner) && owner.name || "",
+      spouseNames: [...names(member.spouses), ...linkedRelatives(member, "spouse", role).map((r) => r.name).filter(Boolean)],
+      childNames: [...names(member.children), ...linkedChildren(member, role).map((r) => r.name).filter(Boolean)],
+      coParentName: (coParentOf(member, role) || {}).name || "",
+      siblingNames: linkedRelatives(member, "sibling", role).map((r) => r.name).filter(Boolean),
+      cousinNames: linkedRelatives(member, "cousin", role).map((r) => r.name).filter(Boolean),
+      path
+    });
+    if (member.spouses) {
+      member.spouses.forEach((sp, i) => walk(sp, `${path}.spouses[${i}]`, member, "spouse"));
+    }
+    if (member.children) {
+      member.children.forEach((ch, i) => walk(ch, `${path}.children[${i}]`, member, "child"));
+    }
+  }
+  if (data && data.rootPerson) walk(data.rootPerson, "root", null, "root");
+  return results;
+}
+function relationLines(m) {
+  const lines = [];
+  if (m.ownerName) {
+    const label = m.relation === "child" ? m.gender === "Female" ? "Daughter of" : m.gender === "Male" ? "Son of" : "Child of" : m.gender === "Female" ? "Wife of" : m.gender === "Male" ? "Husband of" : "Spouse of";
+    lines.push({ icon: m.relation === "child" ? "fa-child" : "fa-ring", text: `${label} <b>${m.ownerName}</b>${m.coParentName ? ` &amp; <b>${m.coParentName}</b>` : ""}` });
+  }
+  const list = (arr) => arr.length > 3 ? `${arr.slice(0, 3).join(", ")} +${arr.length - 3}` : arr.join(", ");
+  if (m.spouseNames.length) lines.push({ icon: "fa-ring", text: `Spouse: <b>${list(m.spouseNames)}</b>` });
+  if (m.childNames.length) lines.push({ icon: "fa-users", text: `Children: <b>${list(m.childNames)}</b>` });
+  if (m.siblingNames.length) lines.push({ icon: "fa-people-arrows", text: `Siblings: <b>${list(m.siblingNames)}</b>` });
+  if (m.cousinNames.length) lines.push({ icon: "fa-people-arrows", text: `Cousins: <b>${list(m.cousinNames)}</b>` });
+  return lines;
+}
+function setupSearchAndFilters() {
+  const input = document.getElementById("searchInput");
+  const resultsBox = document.getElementById("searchResults");
+  const clearBtn = document.getElementById("clearFiltersBtn");
+  const backBtn = document.getElementById("backToResultsBtn");
+  const genderSel = document.getElementById("filterGender");
+  const maritalSel = document.getElementById("filterMarital");
+  const childrenSel = document.getElementById("filterChildren");
+  const spousesSel = document.getElementById("filterSpouses");
+  const unifiedList = document.getElementById("filterResults");
+  if (!input || !unifiedList) return;
+  let lastResultsHTML = "";
+  function computeAndRenderResults() {
+    const q = (input.value || "").trim().toLowerCase();
+    const gender = (genderSel == null ? void 0 : genderSel.value) || "";
+    const marital = (maritalSel == null ? void 0 : maritalSel.value) || "";
+    const children = (childrenSel == null ? void 0 : childrenSel.value) || "";
+    const spouses = (spousesSel == null ? void 0 : spousesSel.value) || "";
+    const members = collectMembers();
+    const filtered = members.filter((m) => {
+      if (gender && m.gender !== gender) return false;
+      if (marital && m.maritalStatus !== marital) return false;
+      if (children === "yes" && m.childrenCount <= 0) return false;
+      if (children === "no" && m.childrenCount > 0) return false;
+      if (spouses === "yes" && m.spousesCount <= 0) return false;
+      if (spouses === "no" && m.spousesCount > 0) return false;
+      if (q) {
+        const nameHit = m.name.toLowerCase().includes(q);
+        const serialHit = q.startsWith("#") ? m.serial !== null && `#${m.serial}` === q : m.serial !== null && `${m.serial}` === q;
+        if (!nameHit && !serialHit) return false;
+      }
+      return true;
+    }).slice(0, 300);
+    const role = getCurrentRole();
+    unifiedList.innerHTML = filtered.length ? filtered.map((m) => {
+      const displayName = role === "reader" ? "Private" : m.name || "Unnamed";
+      const initial = role === "reader" ? "?" : displayName.trim().charAt(0).toUpperCase();
+      const tags = [m.gender, role === "reader" ? "" : m.maritalStatus].filter(Boolean).map((t) => `<span class="result-tag">${t}</span>`).join("") + (role === "reader" ? "" : `<span class="result-tag life ${isDeceasedMember(m) ? "deceased" : "alive"}"><i class="fas fa-${isDeceasedMember(m) ? "dove" : "seedling"}"></i> ${isDeceasedMember(m) ? "Deceased" : "Alive"}</span>`);
+      const lines = role === "reader" ? [] : relationLines(m);
+      return `<div class="result-item" data-path="${m.path}" tabindex="0">
+         <span class="result-avatar ${String(m.gender).toLowerCase()}">${initial}</span>
+         <span class="result-main">
+           <strong>${displayName}</strong>
+           <small>#${m.serial ?? "N/A"}</small>
+           ${lines.map((l) => `<small class="result-rel"><i class="fas ${l.icon}"></i>${l.text}</small>`).join("")}
+         </span>
+         <span class="result-tags">${tags}</span>
+       </div>`;
+    }).join("") : '<div class="text-muted">No results</div>';
+    unifiedList.onclick = (e) => {
+      const item = e.target.closest(".result-item");
+      if (!item) return;
+      navigateToPath(item.getAttribute("data-path"));
+    };
+    unifiedList.onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      const item = e.target.closest(".result-item");
+      if (item) navigateToPath(item.getAttribute("data-path"));
+    };
+    if (resultsBox) {
+      resultsBox.style.display = "none";
+      resultsBox.innerHTML = "";
+    }
+    lastResultsHTML = unifiedList.innerHTML;
+    const countEl = document.getElementById("resultsCount");
+    if (countEl) countEl.textContent = filtered.length ? `${filtered.length} ${filtered.length === 1 ? "member" : "members"}` : "";
+  }
+  const filterPanel = document.getElementById("filterPanel");
+  const searchToggleBtn = document.getElementById("searchToggleBtn");
+  const setSearchOpen = (open) => {
+    if (!filterPanel || !searchToggleBtn) return;
+    filterPanel.hidden = !open;
+    searchToggleBtn.setAttribute("aria-expanded", String(open));
+    if (open) input.focus();
+  };
+  searchToggleBtn == null ? void 0 : searchToggleBtn.addEventListener("click", () => setSearchOpen(filterPanel.hidden));
+  const statsPanel = document.getElementById("statsPanel");
+  const insightsBtn = document.getElementById("insightsBtn");
+  const dataPanel = document.getElementById("dataPanel");
+  const dataBtn = document.getElementById("dataBtn");
+  const menus = [[insightsBtn, statsPanel], [dataBtn, dataPanel]].filter(([btn2, panel]) => btn2 && panel);
+  const closeMenus = () => menus.forEach(([btn2, panel]) => {
+    panel.hidden = true;
+    btn2.setAttribute("aria-expanded", "false");
+  });
+  menus.forEach(([btn2, panel]) => btn2.addEventListener("click", () => {
+    const open = panel.hidden;
+    closeMenus();
+    panel.hidden = !open;
+    btn2.setAttribute("aria-expanded", String(open));
+  }));
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".insights")) closeMenus();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeMenus();
+  });
+  dataPanel == null ? void 0 : dataPanel.addEventListener("click", () => setTimeout(closeMenus));
+  if (statsPanel) {
+    statsPanel.addEventListener("click", (e) => {
+      if (e.target.closest(".stat-block")) closeMenus();
+    });
+    const applyStatFilter = (block) => {
+      const type = block.dataset.filterType;
+      const value2 = block.dataset.filterValue;
+      if (!type || !value2) return;
+      if (input) input.value = "";
+      if (genderSel) genderSel.value = type === "gender" ? value2 : "";
+      if (maritalSel) maritalSel.value = type === "marital" ? value2 : "";
+      if (childrenSel) childrenSel.value = "";
+      if (spousesSel) spousesSel.value = "";
+      setSearchOpen(true);
+      computeAndRenderResults();
+      unifiedList.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    statsPanel.addEventListener("click", (e) => {
+      const block = e.target.closest(".stat-block");
+      if (block) applyStatFilter(block);
+    });
+    statsPanel.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const block = e.target.closest(".stat-block");
+      if (!block) return;
+      e.preventDefault();
+      applyStatFilter(block);
+    });
+  }
+  let rafId = null;
+  input.addEventListener("input", () => {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => {
+      computeAndRenderResults();
+      rafId = null;
+    });
+  });
+  genderSel == null ? void 0 : genderSel.addEventListener("change", computeAndRenderResults);
+  maritalSel == null ? void 0 : maritalSel.addEventListener("change", computeAndRenderResults);
+  childrenSel == null ? void 0 : childrenSel.addEventListener("change", computeAndRenderResults);
+  spousesSel == null ? void 0 : spousesSel.addEventListener("change", computeAndRenderResults);
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      if (genderSel) genderSel.value = "";
+      if (maritalSel) maritalSel.value = "";
+      if (childrenSel) childrenSel.value = "";
+      if (spousesSel) spousesSel.value = "";
+      if (input) input.value = "";
+      unifiedList.innerHTML = "";
+      const countEl = document.getElementById("resultsCount");
+      if (countEl) countEl.textContent = "";
+    });
+  }
+  const clearSearchBtn = document.getElementById("clearSearchBtn");
+  if (clearSearchBtn) {
+    clearSearchBtn.addEventListener("click", () => {
+      if (input) input.value = "";
+      input == null ? void 0 : input.focus();
+      computeAndRenderResults();
+    });
+  }
+  if (backBtn) {
+    backBtn.addEventListener("click", () => {
+      setSearchOpen(true);
+      unifiedList.innerHTML = lastResultsHTML;
+      unifiedList.scrollIntoViewIfNeeded();
+      backBtn.style.display = "none";
+    });
+  }
+}
+async function navigateToPath(path) {
+  if (!path) return;
+  const backBtn = document.getElementById("backToResultsBtn");
+  if (backBtn) backBtn.style.display = "inline-flex";
+  const sectionPaths = [];
+  let prefix = "root";
+  const regex = /(?:^|\.)((?:spouses|children))\[(\d+)\]/g;
+  let m;
+  while ((m = regex.exec(path)) !== null) {
+    const type = m[1];
+    const index = m[2];
+    sectionPaths.push(`${prefix}.${type}`);
+    prefix = `${prefix}.${type}[${index}]`;
+  }
+  sectionPaths.forEach((sp) => {
+    expandState[sp] = true;
+  });
+  renderTree();
+  for (const sp of sectionPaths) {
+    const id = `section-${sp.replace(/[\[\].]/g, "-")}`;
+    const el = document.getElementById(id);
+    if (el && el.classList.contains("collapsed")) {
+      toggleSection(sp);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  }
+  await new Promise((r) => requestAnimationFrame(r));
+  const card = document.querySelector(`.member-card[data-path="${path}"]`);
+  if (card) {
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    card.classList.add("highlight");
+    card.addEventListener("animationend", () => {
+      card.classList.remove("highlight");
+    }, { once: true });
+  }
+}
+const LINK_TYPES = { spouse: "Spouse", sibling: "Sibling", cousin: "Cousin" };
+const LINK_ICONS = { spouse: "fa-ring", sibling: "fa-people-arrows", cousin: "fa-people-group" };
+let relationIndexCache = null;
+function invalidateRelationIndex() {
+  relationIndexCache = null;
+}
+function getRelationIndex() {
+  if (relationIndexCache) return relationIndexCache;
+  const bySerial = /* @__PURE__ */ new Map();
+  (function walk(m, path) {
+    if (!m) return;
+    if (m.serial != null) bySerial.set(m.serial, { member: m, path });
+    (m.spouses || []).forEach((s, i) => walk(s, `${path}.spouses[${i}]`));
+    (m.children || []).forEach((c, i) => walk(c, `${path}.children[${i}]`));
+  })(data && data.rootPerson, "root");
+  const edges = { spouse: /* @__PURE__ */ new Map(), sibling: /* @__PURE__ */ new Map(), cousin: /* @__PURE__ */ new Map() };
+  const connect = (type, a, b) => {
+    if (a === b || !bySerial.has(a) || !bySerial.has(b)) return;
+    [[a, b], [b, a]].forEach(([x, y]) => {
+      if (!edges[type].has(x)) edges[type].set(x, /* @__PURE__ */ new Set());
+      edges[type].get(x).add(y);
+    });
+  };
+  bySerial.forEach(({ member }, serial) => (member.links || []).forEach((l) => {
+    if (edges[l.type]) connect(l.type, serial, l.serial);
+  }));
+  const sib = edges.sibling;
+  const seen = /* @__PURE__ */ new Set();
+  [...sib.keys()].forEach((start) => {
+    if (seen.has(start)) return;
+    const group = /* @__PURE__ */ new Set();
+    const stack = [start];
+    while (stack.length) {
+      const s = stack.pop();
+      if (group.has(s)) continue;
+      group.add(s);
+      (sib.get(s) || []).forEach((n) => stack.push(n));
+    }
+    group.forEach((s) => {
+      seen.add(s);
+      sib.set(s, new Set([...group].filter((x) => x !== s)));
+    });
+  });
+  const coChildren = /* @__PURE__ */ new Map();
+  bySerial.forEach(({ member }, serial) => {
+    const cp = member.coParent;
+    if (cp == null || cp === serial || !bySerial.has(cp)) return;
+    if (!coChildren.has(cp)) coChildren.set(cp, []);
+    coChildren.get(cp).push(serial);
+  });
+  relationIndexCache = { bySerial, edges, coChildren };
+  return relationIndexCache;
+}
+function linkedRelatives(member, type, role = getCurrentRole()) {
+  if (!data || member.serial == null) return [];
+  const idx = getRelationIndex();
+  return [...idx.edges[type].get(member.serial) || []].map((serial) => ({ serial, ...idx.bySerial.get(serial) })).filter((r) => r.member && canSee(r.member, role)).map((r) => ({ serial: r.serial, name: r.member.name || "", path: r.path, member: r.member }));
+}
+function linkedChildren(member, role = getCurrentRole()) {
+  if (!data || member.serial == null) return [];
+  const idx = getRelationIndex();
+  return (idx.coChildren.get(member.serial) || []).map((serial) => ({ serial, ...idx.bySerial.get(serial) })).filter((r) => r.member && canSee(r.member, role)).map((r) => ({ serial: r.serial, name: r.member.name || "", path: r.path, member: r.member }));
+}
+function coParentOf(member, role = getCurrentRole()) {
+  if (!data || member.coParent == null) return null;
+  const hit = getRelationIndex().bySerial.get(member.coParent);
+  return hit && hit.member !== member && canSee(hit.member, role) ? { serial: member.coParent, name: hit.member.name || "", path: hit.path } : null;
+}
+function relativeLinksHTML(member) {
+  if (getCurrentRole() === "reader") return "";
+  const other = coParentOf(member);
+  const otherParentRow = other ? `<div class="member-links other-parent"><i class="fas fa-user-group"></i><span class="link-label">Other parent</span>
+        <button type="button" class="link-chip" data-serial="${other.serial}">${other.name || "Unnamed"}</button></div>` : "";
+  return otherParentRow + ["sibling", "cousin"].map((type) => {
+    const list = linkedRelatives(member, type);
+    if (!list.length) return "";
+    return `<div class="member-links"><i class="fas ${LINK_ICONS[type]}"></i>
+      <span class="link-label">${LINK_TYPES[type]}${list.length > 1 ? "s" : ""}</span>
+      ${list.map((r) => `<button type="button" class="link-chip" data-serial="${r.serial}">${r.name || "Unnamed"}</button>`).join("")}</div>`;
+  }).join("");
+}
+function directLinks(serial) {
+  const idx = getRelationIndex();
+  const out = [];
+  idx.bySerial.forEach(({ member }, ownerSerial) => (member.links || []).forEach((l, i) => {
+    if (!LINK_TYPES[l.type] || !idx.bySerial.has(l.serial)) return;
+    if (ownerSerial === serial) out.push({ type: l.type, other: l.serial, owner: ownerSerial });
+    else if (l.serial === serial) out.push({ type: l.type, other: ownerSerial, owner: ownerSerial });
+  }));
+  return out;
+}
+let linkTarget = null;
+let linksChanged = false;
+function openLinkModal(path) {
+  const member = getByPath(path);
+  if (!member) return;
+  if (member.serial == null) {
+    alert("This member has no serial number yet, so it cannot be linked.");
+    return;
+  }
+  linkTarget = member.serial;
+  linksChanged = false;
+  document.getElementById("linkSubtitle").textContent = `Relatives of ${member.name || "this member"} that the tree cannot show`;
+  document.getElementById("linkPerson").value = "";
+  renderLinkModal();
+  document.getElementById("linkModal").classList.add("show");
+  document.getElementById("linkPerson").focus();
+}
+function renderLinkModal() {
+  const idx = getRelationIndex();
+  const role = getCurrentRole();
+  const label = (m) => `${m.name || "Unnamed"} #${m.serial}`;
+  document.getElementById("linkPeople").innerHTML = [...idx.bySerial.values()].filter((r) => r.member.serial !== linkTarget && canSee(r.member, role)).map((r) => `<option value="${label(r.member).replace(/"/g, "")}"></option>`).join("");
+  const rows = directLinks(linkTarget).map((l) => {
+    const other = idx.bySerial.get(l.other).member;
+    return `<div class="link-row"><span class="link-type ${l.type}">${LINK_TYPES[l.type]}</span>
+      <span class="link-name">${other.name || "Unnamed"} <small>#${other.serial}</small></span>
+      <button type="button" class="link-remove" data-owner="${l.owner}" data-other="${l.other}" data-type="${l.type}" title="Remove link" aria-label="Remove link"><i class="fas fa-times"></i></button></div>`;
+  });
+  document.getElementById("linkList").innerHTML = rows.length ? rows.join("") : '<p class="col-empty">No links yet.</p>';
+}
+function afterLinkChange() {
+  linksChanged = true;
+  invalidateRelationIndex();
+  renderLinkModal();
+  if (currentView === "tree") renderTree();
+}
+function addLink() {
+  const input = document.getElementById("linkPerson");
+  const type = document.querySelector('#linkModal [name="linkType"]:checked').value;
+  const match = input.value.match(/#(\d+)\s*$/);
+  const idx = getRelationIndex();
+  const other = match && idx.bySerial.get(+match[1]);
+  if (!other || other.member.serial === linkTarget) {
+    input.setCustomValidity("Pick someone from the list");
+    input.reportValidity();
+    input.setCustomValidity("");
+    return;
+  }
+  const already = directLinks(linkTarget).some((l) => l.type === type && l.other === other.member.serial);
+  if (!already) {
+    const me = idx.bySerial.get(linkTarget).member;
+    me.links = me.links || [];
+    me.links.push({ type, serial: other.member.serial });
+    afterLinkChange();
+  }
+  input.value = "";
+  input.focus();
+}
+function removeLink(owner, other, type) {
+  const idx = getRelationIndex();
+  const holder = idx.bySerial.get(owner).member;
+  const target = owner === linkTarget ? other : linkTarget;
+  holder.links = (holder.links || []).filter((l) => !(l.type === type && l.serial === target));
+  if (!holder.links.length) delete holder.links;
+  afterLinkChange();
+}
+function closeLinkModal() {
+  document.getElementById("linkModal").classList.remove("show");
+  if (linksChanged) {
+    linksChanged = false;
+    uploadDataToServer();
+  }
+}
+document.getElementById("linkAddBtn").addEventListener("click", addLink);
+document.getElementById("linkPerson").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    addLink();
+  }
+});
+document.getElementById("linkList").addEventListener("click", (e) => {
+  const btn2 = e.target.closest(".link-remove");
+  if (btn2) removeLink(+btn2.dataset.owner, +btn2.dataset.other, btn2.dataset.type);
+});
+document.getElementById("linkModal").addEventListener("mousedown", (e) => {
+  if (e.target.id === "linkModal") closeLinkModal();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.getElementById("linkModal").classList.contains("show")) closeLinkModal();
+});
+document.addEventListener("click", (e) => {
+  const chip = e.target.closest(".link-chip");
+  if (!chip || !data) return;
+  const hit = getRelationIndex().bySerial.get(+chip.dataset.serial);
+  if (hit) navigateToPath(hit.path);
+});
+function readPins() {
+  try {
+    return JSON.parse(localStorage.getItem("pinnedPeople")) || [];
+  } catch (e) {
+    return [];
+  }
+}
+function isPinned(serial) {
+  return readPins().includes(serial);
+}
+function togglePin(serial) {
+  const pins = readPins();
+  const next = pins.includes(serial) ? pins.filter((s) => s !== serial) : [...pins, serial];
+  try {
+    localStorage.setItem("pinnedPeople", JSON.stringify(next));
+  } catch (e) {
+  }
+  document.querySelectorAll(`.member-card[data-serial="${serial}"]`).forEach((c) => c.classList.toggle("pinned", next.includes(serial)));
+  renderPinnedBar();
+}
+function renderPinnedBar() {
+  const bar = document.getElementById("pinnedBar");
+  if (!bar) return;
+  const role = getCurrentRole();
+  const idx = data && data.rootPerson ? getRelationIndex() : null;
+  const people = role === "reader" || !idx ? [] : readPins().map((serial) => ({ serial, ...idx.bySerial.get(serial) })).filter((p) => p.member && canSee(p.member, role));
+  bar.hidden = !people.length;
+  bar.innerHTML = people.length ? `<span class="pinned-label"><i class="fas fa-thumbtack"></i> Pinned</span>
+    ${people.map((p) => `<span class="pin-chip ${p.member.gender === "Female" ? "female" : "male"}">
+      <button type="button" class="pin-go" data-serial="${p.serial}" title="Go to ${p.member.name || "this person"}">
+        <span class="mini-avatar">${(p.member.name || "?").trim().charAt(0).toUpperCase()}</span>${p.member.name || "Unnamed"}</button>
+      <button type="button" class="pin-x" data-pin="${p.serial}" title="Unpin" aria-label="Unpin"><i class="fas fa-times"></i></button></span>`).join("")}` : "";
+}
+async function goToPinned(serial) {
+  const hit = getRelationIndex().bySerial.get(serial);
+  if (!hit) return;
+  if (currentView !== "tree") setView("tree");
+  await navigateToPath(hit.path);
+  const back = document.getElementById("backToResultsBtn");
+  if (back) back.style.display = "none";
+}
+(_a = document.getElementById("pinnedBar")) == null ? void 0 : _a.addEventListener("click", (e) => {
+  const go = e.target.closest(".pin-go");
+  if (go) goToPinned(+go.dataset.serial);
+  const x = e.target.closest(".pin-x");
+  if (x) togglePin(+x.dataset.pin);
+});
+function setBranchExpanded(path, open) {
+  const root = safeGetByPath(path);
+  if (!root) return;
+  (function walk(m, p) {
+    if (sectionCount(m, "spouses") > 0) expandState[`${p}.spouses`] = open;
+    if (sectionCount(m, "children") > 0) expandState[`${p}.children`] = open;
+    (m.spouses || []).forEach((s, i) => walk(s, `${p}.spouses[${i}]`));
+    (m.children || []).forEach((c, i) => walk(c, `${p}.children[${i}]`));
+  })(root, path);
+  const old = document.querySelector(`.member-node[data-path="${path}"]`);
+  if (old) old.replaceWith(renderMember(root, null, path));
+}
+const PRIVACY_LABELS = { public: "Public", protected: "Protected", private: "Private" };
+const PRIVACY_ICONS = { public: "globe", protected: "user-shield", private: "lock" };
+function inlineEditOptions(field) {
+  const role = getCurrentRole();
+  switch (field) {
+    case "gender":
+      return [["Male", "Male"], ["Female", "Female"]];
+    case "maritalStatus":
+      return ["Single", "Married", "Divorced", "Widowed", "Separated"].map((v) => [v, v]);
+    case "status":
+      return [["alive", "Alive"], ["deceased", "Deceased"]];
+    case "privacy":
+      return [["public", "Public"], ["protected", "Protected"], ...role === "root" ? [["private", "Private"]] : []];
+    default:
+      return [];
+  }
+}
+function canEditInline() {
+  return ["root", "admin", "writer"].includes(getCurrentRole());
+}
+let pendingEdits = 0;
+function syncEditButton() {
+  const btn2 = document.getElementById("editModeBtn");
+  if (!btn2) return;
+  const editing = document.querySelector(".container").hasAttribute("data-edit");
+  btn2.setAttribute("aria-pressed", String(editing));
+  btn2.classList.toggle("active", editing);
+  btn2.querySelector("i").className = `fas ${editing ? "fa-check" : "fa-pen-to-square"}`;
+  btn2.querySelector(".btn-label").textContent = editing ? pendingEdits ? `Done (${pendingEdits})` : "Done" : "Quick edit";
+}
+function setEditMode(on2) {
+  const container = document.querySelector(".container");
+  const enabled = on2 && canEditInline();
+  const wasEditing = container.hasAttribute("data-edit");
+  container.toggleAttribute("data-edit", enabled);
+  if (!enabled) closeChipMenu();
+  if (enabled && !wasEditing) {
+    ["statsPanel", "dataPanel", "filterPanel"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = true;
+    });
+    ["insightsBtn", "dataBtn", "searchToggleBtn"].forEach((id) => {
+      var _a2;
+      return (_a2 = document.getElementById(id)) == null ? void 0 : _a2.setAttribute("aria-expanded", "false");
+    });
+    if (currentView !== "tree") setView("tree");
+  }
+  document.querySelectorAll(".view-toggle, .search-toggle, #insights, #dataMenu").forEach((el) => {
+    el.inert = enabled;
+  });
+  if (wasEditing && !enabled && pendingEdits > 0 && canEditInline()) {
+    pendingEdits = 0;
+    uploadDataToServer();
+  }
+  syncEditButton();
+}
+window.addEventListener("beforeunload", (e) => {
+  if (pendingEdits > 0) e.preventDefault();
+});
+function closeChipMenu() {
+  const menu = document.getElementById("chipMenu");
+  if (menu) menu.hidden = true;
+}
+function openChipMenu(chip) {
+  var _a2;
+  const field = chip.dataset.field;
+  const path = (_a2 = chip.closest(".member-card")) == null ? void 0 : _a2.dataset.path;
+  const options = inlineEditOptions(field);
+  if (!path || !options.length) return;
+  let menu = document.getElementById("chipMenu");
+  if (!menu) {
+    menu = document.createElement("div");
+    menu.id = "chipMenu";
+    menu.className = "chip-menu";
+    menu.setAttribute("role", "menu");
+    document.body.appendChild(menu);
+  }
+  menu.innerHTML = options.map(([value2, label]) => `<button type="button" role="menuitemradio" aria-checked="${value2 === chip.dataset.value}" class="chip-menu-item${value2 === chip.dataset.value ? " current" : ""}" data-value="${value2}">${label}</button>`).join("");
+  menu.onclick = (e) => {
+    const item = e.target.closest(".chip-menu-item");
+    if (!item) return;
+    closeChipMenu();
+    if (item.dataset.value !== chip.dataset.value) applyInlineChange(path, field, item.dataset.value);
+  };
+  menu.hidden = false;
+  const rect = chip.getBoundingClientRect();
+  const height = menu.offsetHeight;
+  const below = rect.bottom + 6 + height <= window.innerHeight;
+  menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${below ? rect.bottom + 6 : rect.top - height - 6}px`;
+}
+function applyInlineChange(path, field, value2) {
+  invalidateRelationIndex();
+  const member = getByPath(path);
+  if (!member) return;
+  if (field === "status") {
+    if (value2 === "alive" && member.dod && !confirm("This will clear the date of death. Continue?")) return;
+    if (value2 === "alive") delete member.dod;
+  }
+  member[field] = value2;
+  const oldNode = document.querySelector(`.member-node[data-path="${path}"]`);
+  if (oldNode) oldNode.replaceWith(renderMember(member, null, path));
+  updateStats();
+  pendingEdits++;
+  syncEditButton();
+}
+function startNameEdit(nameEl) {
+  var _a2;
+  const path = (_a2 = nameEl.closest(".member-card")) == null ? void 0 : _a2.dataset.path;
+  const member = path && getByPath(path);
+  if (!member) return;
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "name-input";
+  input.value = member.name || "";
+  input.placeholder = "Full name";
+  input.setAttribute("aria-label", "Full name");
+  nameEl.replaceWith(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = (commit) => {
+    if (done) return;
+    done = true;
+    const value2 = input.value.trim();
+    if (commit && value2 && value2 !== (member.name || "")) applyInlineChange(path, "name", value2);
+    else input.replaceWith(nameEl);
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") finish(true);
+    else if (e.key === "Escape") {
+      e.stopPropagation();
+      finish(false);
+    }
+  });
+  input.addEventListener("blur", () => finish(true));
+}
+document.addEventListener("click", (e) => {
+  const chip = e.target.closest(".chip-editable");
+  const container = document.querySelector(".container");
+  const nameEl = e.target.closest(".member-card:not(.linked-card) .name");
+  if (nameEl && (container == null ? void 0 : container.hasAttribute("data-edit")) && canEditInline()) {
+    closeChipMenu();
+    startNameEdit(nameEl);
+    return;
+  }
+  if (chip && !chip.closest(".linked-card") && (container == null ? void 0 : container.hasAttribute("data-edit")) && canEditInline()) {
+    e.stopPropagation();
+    openChipMenu(chip);
+    return;
+  }
+  if (!e.target.closest("#chipMenu")) closeChipMenu();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeChipMenu();
+});
+window.addEventListener("scroll", closeChipMenu, true);
+function renderMember(member, parent, path, level, cardOnly = false) {
+  const node = document.createElement("div");
+  node.className = "member-node";
+  node.setAttribute("data-path", path);
+  const card = document.createElement("div");
+  card.className = "member-card" + (member.gender == "Female" ? " female" : " male");
+  card.setAttribute("data-path", path);
+  const isDeceased = member.dod && member.dod.trim() !== "" || member.status && member.status.toLowerCase() === "deceased";
+  if (isDeceased) card.classList.add("deceased");
+  const statusColor = isDeceased ? "var(--text-muted)" : "var(--success-color)";
+  const showPics = getCurrentRole() !== "reader";
+  const avatarHTML = member.image && showPics ? `<img data-picture="${escAttr(member.image)}" alt="${escAttr(member.name)}">
+           <i class="fas fa-user" hidden></i>` : `<i class="fas fa-user"></i>`;
+  const photoCount = showPics && Array.isArray(member.photos) ? member.photos.length : 0;
+  const privacy = member.privacy || "public";
+  const details = [
+    { icon: member.gender === "Female" ? "venus" : "mars", label: "Gender", value: member.gender || "Not specified", field: "gender", raw: member.gender || "" },
+    { icon: "heart", label: "Status", value: member.maritalStatus || "Not specified", field: "maritalStatus", raw: member.maritalStatus || "" },
+    { icon: "pray", label: "Religion", value: member.religion || "Not specified" },
+    // Alive is the default, so it only shows while editing; deceased is always shown
+    { icon: isDeceased ? "dove" : "seedling", label: "Life", value: isDeceased ? "Deceased" : "Alive", field: "status", raw: isDeceased ? "deceased" : "alive", cls: isDeceased ? "" : "edit-only" },
+    { icon: PRIVACY_ICONS[privacy] || "globe", label: "Privacy", value: PRIVACY_LABELS[privacy] || "Public", field: "privacy", raw: privacy, cls: "edit-only" }
+  ];
+  if (formatDate(member.dob))
+    details.push({ icon: "calendar-alt", label: "Born", value: formatDate(member.dob) || "Unknown" });
+  if (isDeceased && formatDate(member.dod)) {
+    details.push({ icon: "cross", label: "Died", value: formatDate(member.dod) });
+  }
+  if (member.phone)
+    details.push({ icon: "phone", label: "Phone", value: member.phone, cls: "contact-field" });
+  if (member.email)
+    details.push({ icon: "envelope", label: "Email", value: member.email, cls: "contact-field" });
+  const detailsHTML = details.map((detail) => `
+        <div class="detail-item ${detail.cls || ""}${detail.field ? " chip-editable" : ""}" value="${detail.value}"${detail.field ? ` data-field="${detail.field}" data-value="${detail.raw}"` : ""}>
+          <i class="fas fa-${detail.icon}"></i>
+          <span>${detail.value}</span>
+        </div>
+      `).join("");
+  const hasBranch = sectionCount(member, "spouses") > 0 || sectionCount(member, "children") > 0;
+  card.innerHTML = `
+        <div class="card-header">
+          <div class="avatar-container">
+            <div class="avatar"${member.image && showPics || photoCount ? ` data-photos-path="${path}"` : ""}>
+              ${avatarHTML}
+            </div>
+            <div class="status-indicator" style="background: ${statusColor};" title="${isDeceased ? "Deceased" : "Alive"}"></div>
+          </div>
+          <div class="member-info">
+            <div class="member-name">
+              <span class="name${member.name ? "" : " name-empty"}">${member.name || ""}</span>
+              ${member.alternateName ? `<span class="alternate-name">(${member.alternateName})</span>` : ""}
+              <span class="serial-badge">#${member.serial || "N/A"}</span>
+              <i class="fas fa-thumbtack pinned-star" title="Pinned"></i>
+            </div>
+            <div class="member-details">
+              ${detailsHTML}
+              ${photoCount ? `<button type="button" class="photo-chip" data-photos-path="${path}" title="View pictures"><i class="fas fa-images"></i> ${photoCount}</button>` : ""}
+            </div>
+            ${relativeLinksHTML(member)}
+            ${member.address ? `<div class="member-address"><i class="fas fa-map-marker-alt"></i> ${member.address}</div>` : ""}
+            ${member.notes ? `<div class="member-notes"><i class="fas fa-quote-left"></i> ${member.notes}</div>` : ""}
+          </div>
+          <div class="card-tools">
+          <div class="branch-actions">
+            ${member.serial != null ? `<button type="button" class="tool-btn pin-btn" onclick="togglePin(${member.serial})" title="Pin to the top" aria-label="Pin to the top"><i class="fas fa-thumbtack"></i></button>` : ""}
+            ${hasBranch ? `<button type="button" class="tool-btn" onclick="setBranchExpanded('${path}', true)" title="Expand all spouses and children below" aria-label="Expand everything below"><i class="fas fa-angles-down"></i></button>
+            <button type="button" class="tool-btn" onclick="setBranchExpanded('${path}', false)" title="Collapse all spouses and children below" aria-label="Collapse everything below"><i class="fas fa-angles-up"></i></button>` : ""}
+          </div>
+          <div class="card-actions">
+            <button class="btn btn-success btn-sm" onclick="showModal('spouse', '${path}')" title="Add Spouse" aria-label="Add Spouse">
+              <i class="fas fa-ring"></i><span class="btn-label">Add Spouse</span>
+            </button>
+            <button class="btn btn-primary btn-sm" onclick="showModal('child', '${path}')" title="Add Child" aria-label="Add Child">
+              <i class="fas fa-baby"></i><span class="btn-label">Add Child</span>
+            </button>
+            <button class="btn btn-primary btn-sm btn-link-rel" onclick="openLinkModal('${path}')" title="Link relatives (siblings, cousins)" aria-label="Link relatives">
+              <i class="fas fa-people-arrows"></i><span class="btn-label">Link</span>
+            </button>
+            <button class="btn btn-warning btn-sm" onclick="showModal('edit', '${path}')" title="Edit" aria-label="Edit">
+              <i class="fas fa-edit"></i><span class="btn-label">Edit</span>
+            </button>
+            ${path !== "root" ? `<button class="btn btn-danger btn-sm" onclick="deleteMember('${path}')" title="Delete" aria-label="Delete"><i class="fas fa-trash"></i><span class="btn-label">Delete</span></button>` : ""}
+          </div>
+          </div>
+        </div>
+      `;
+  if (member.serial != null) {
+    card.dataset.serial = member.serial;
+    if (isPinned(member.serial)) card.classList.add("pinned");
+  }
+  card.setAttribute("privacy", member.privacy || "public");
+  node.appendChild(card);
+  hydratePictures(card);
+  if (cardOnly) return node;
+  if (sectionCount(member, "spouses") > 0) {
+    const spousesSection = createSection("spouses", path, member, "Spouses", "ring");
+    node.appendChild(spousesSection);
+  }
+  if (sectionCount(member, "children") > 0) {
+    const childrenSection = createSection("children", path, member, "Children", "users");
+    node.appendChild(childrenSection);
+  }
+  return node;
+}
+function sectionCount(member, type) {
+  const linked = type === "spouses" ? linkedRelatives(member, "spouse").length : linkedChildren(member).length;
+  return (member[type] && member[type].length || 0) + linked;
+}
+function renderSectionItems(member, memberPath, type, level) {
+  const items = (member[type] || []).map((item, i) => renderMember(item, member, `${memberPath}.${type}[${i}]`));
+  if (type === "spouses") {
+    linkedRelatives(member, "spouse").forEach((rel) => items.push(
+      renderLinkedCard(memberPath, rel, `unlinkSpouse(${member.serial}, ${rel.serial})`, "Remove spouse link")
+    ));
+  } else {
+    linkedChildren(member).forEach((rel) => items.push(
+      renderLinkedCard(memberPath, rel, `unlinkCoParent(${rel.serial})`, "Remove this parent link")
+    ));
+  }
+  return items;
+}
+function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle) {
+  var _a2;
+  const card = renderMember(rel.member, null, rel.path, 0, true).querySelector(".member-card");
+  const fakePath = `${ownerPath}~link${rel.serial}`;
+  card.dataset.path = fakePath;
+  card.dataset.linkedPath = rel.path;
+  card.classList.add("linked-card");
+  (_a2 = card.querySelector(".branch-actions")) == null ? void 0 : _a2.remove();
+  card.querySelector(".card-actions").innerHTML = `
+    <button class="btn btn-primary btn-sm btn-link-rel" onclick="navigateToPath('${rel.path}')" title="Open in their own family" aria-label="Open in their own family">
+      <i class="fas fa-arrow-up-right-from-square"></i></button>
+    <button class="btn btn-warning btn-sm btn-link-rel" onclick="${unlinkCall}" title="${unlinkTitle}" aria-label="${unlinkTitle}">
+      <i class="fas fa-link-slash"></i></button>`;
+  const otherParentRow = card.querySelector(".other-parent");
+  if (otherParentRow) {
+    const real = safeGetByPath(rel.path.replace(/\.(children|spouses)\[\d+\]$/, ""));
+    if (real && real.serial != null && canSee(real)) {
+      otherParentRow.querySelector(".link-label").textContent = "Parent";
+      const chip = otherParentRow.querySelector(".link-chip");
+      chip.dataset.serial = real.serial;
+      chip.textContent = real.name || "Unnamed";
+    } else otherParentRow.remove();
+  }
+  card.querySelector(".member-name").insertAdjacentHTML(
+    "beforeend",
+    '<span class="linked-badge" title="Lives in another branch of the tree"><i class="fas fa-link"></i> linked</span>'
+  );
+  const node = document.createElement("div");
+  node.className = "member-node linked-node";
+  node.dataset.path = fakePath;
+  node.appendChild(card);
+  return node;
+}
+function unlinkCoParent(childSerial) {
+  if (!confirm("Remove this parent link? The child stays under their other parent.")) return;
+  const hit = getRelationIndex().bySerial.get(childSerial);
+  if (!hit) return;
+  delete hit.member.coParent;
+  invalidateRelationIndex();
+  renderTree();
+  if (currentView !== "tree") applyViewVisibility();
+  updateStats();
+  uploadDataToServer();
+}
+function unlinkSpouse(a, b) {
+  if (!confirm("Remove this spouse link? Both people stay in the tree.")) return;
+  const link = directLinks(a).find((l) => l.type === "spouse" && l.other === b);
+  if (!link) return;
+  const holder = getRelationIndex().bySerial.get(link.owner).member;
+  const target = link.owner === a ? b : a;
+  holder.links = (holder.links || []).filter((l) => !(l.type === "spouse" && l.serial === target));
+  if (!holder.links.length) delete holder.links;
+  invalidateRelationIndex();
+  renderTree();
+  if (currentView !== "tree") applyViewVisibility();
+  updateStats();
+  uploadDataToServer();
+}
+function createSection(type, path, member, title, icon, level) {
+  const section = document.createElement("div");
+  section.className = "tree-connections";
+  const sectionPath = `${path}.${type}`;
+  const isExp = isExpanded(sectionPath);
+  const sectionHeader = document.createElement("div");
+  sectionHeader.className = "section-header";
+  sectionHeader.innerHTML = `
+        <button type="button" class="toggle-btn ${isExp ? "expanded" : ""}" aria-expanded="${isExp}" aria-label="Toggle ${title}">
+          <i class="fas fa-chevron-right"></i>
+        </button>
+        <i class="fas fa-${icon}"></i>
+        <span class="section-title" mValue="${sectionCount(member, type)}">${title}</span>
+        <span class="section-count">${sectionCount(member, type)}</span>
+      `;
+  sectionHeader.onclick = () => toggleSection(sectionPath);
+  const sectionContent = document.createElement("div");
+  sectionContent.className = `section-content ${isExp ? "expanded" : "collapsed"}`;
+  sectionContent.id = `section-${sectionPath.replace(/[\[\].]/g, "-")}`;
+  if (isExp) {
+    renderSectionItems(member, path, type).forEach((el) => sectionContent.appendChild(el));
+  }
+  section.appendChild(sectionHeader);
+  section.appendChild(sectionContent);
+  return section;
+}
+function toggleSection(sectionPath) {
+  const isCurrentlyExpanded = isExpanded(sectionPath);
+  expandState[sectionPath] = !isCurrentlyExpanded;
+  const sectionContentId = `section-${sectionPath.replace(/[\[\].]/g, "-")}`;
+  const sectionContent = document.getElementById(sectionContentId);
+  const toggleBtn = sectionContent.parentElement.querySelector(".toggle-btn");
+  const treeConnections = toggleBtn.parentElement;
+  if (!isCurrentlyExpanded) {
+    toggleBtn.classList.add("expanded");
+    toggleBtn.setAttribute("aria-expanded", "true");
+    treeConnections.classList.add("expanded");
+    sectionContent.className = "section-content expanded";
+    const pathParts = sectionPath.split(".");
+    const type = pathParts[pathParts.length - 1];
+    const memberPath = pathParts.slice(0, -1).join(".");
+    const member = getByPath(memberPath);
+    sectionContent.innerHTML = "";
+    renderSectionItems(member, memberPath, type, pathParts.length - 1).forEach((el) => sectionContent.appendChild(el));
+  } else {
+    toggleBtn.classList.remove("expanded");
+    toggleBtn.setAttribute("aria-expanded", "false");
+    treeConnections.classList.remove("expanded");
+    sectionContent.className = "section-content collapsed";
+    const onEnd = () => {
+      sectionContent.removeEventListener("transitionend", onEnd);
+      if (sectionContent.classList.contains("collapsed")) {
+        sectionContent.innerHTML = "";
+      }
+    };
+    sectionContent.addEventListener("transitionend", onEnd);
+  }
+}
+function isExpanded(path) {
+  return expandState[path] !== false;
+}
+function expandAll() {
+  expandState = {};
+  renderTree();
+  if (currentView === "diagram") renderDiagramView();
+}
+function collapseAll() {
+  function setAllCollapsed(obj, currentPath) {
+    if (!obj) return;
+    if (sectionCount(obj, "spouses") > 0) {
+      expandState[currentPath + ".spouses"] = false;
+      (obj.spouses || []).forEach((spouse, i) => {
+        setAllCollapsed(spouse, currentPath + `.spouses[${i}]`);
+      });
+    }
+    if (sectionCount(obj, "children") > 0) {
+      expandState[currentPath + ".children"] = false;
+      (obj.children || []).forEach((child, i) => {
+        setAllCollapsed(child, currentPath + `.children[${i}]`);
+      });
+    }
+  }
+  setAllCollapsed(data.rootPerson, "root");
+  renderTree();
+  if (currentView === "diagram") renderDiagramView();
+}
+const PRIVACY_HINTS = {
+  public: "Visible to everyone, including readers.",
+  protected: "Hidden from readers and writers; admins can see it.",
+  private: "Only the root account can see this person."
+};
+function setModalTab(name) {
+  document.querySelectorAll(".modal-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
+  document.querySelectorAll(".form-panel").forEach((p) => p.classList.toggle("active", p.dataset.panel === name));
+}
+function syncModalPreview() {
+  var _a2;
+  const form = document.getElementById("memberForm");
+  const avatar = document.getElementById("modalAvatar");
+  const name = form.elements.name.value.trim();
+  if (modalPics.image) {
+    if (((_a2 = avatar.querySelector("img")) == null ? void 0 : _a2.dataset.picture) !== modalPics.image) {
+      avatar.innerHTML = `<img class="modal-pic" data-picture="${escAttr(modalPics.image)}" alt="">`;
+      hydratePictures(avatar);
+    }
+  } else {
+    avatar.textContent = name ? name.charAt(0).toUpperCase() : "";
+    if (!name) avatar.innerHTML = '<i class="fas fa-user"></i>';
+  }
+  avatar.classList.toggle("female", form.elements.gender.value === "Female");
+  document.getElementById("privacyHint").textContent = PRIVACY_HINTS[form.elements.privacy.value] || "";
+}
+(function setupModalForm() {
+  const form = document.getElementById("memberForm");
+  document.querySelector(".modal-tabs").addEventListener("click", (e) => {
+    const tab = e.target.closest(".modal-tab");
+    if (tab) setModalTab(tab.dataset.tab);
+  });
+  form.addEventListener("input", syncModalPreview);
+  form.addEventListener("change", syncModalPreview);
+  form.addEventListener("invalid", () => {
+    if (form.dataset.source !== "existing") setModalTab("basics");
+  }, true);
+  document.getElementById("modal").addEventListener("mousedown", (e) => {
+    if (e.target.id === "modal") closeModal();
+  });
+})();
+function prepareCoParent(type, path) {
+  const group = document.getElementById("coParentGroup");
+  const select = document.getElementById("coParentSelect");
+  let owner = null;
+  if (type === "child") owner = safeGetByPath(path);
+  else if (type === "edit" && /\.children\[\d+\]$/.test(path)) owner = safeGetByPath(path.replace(/\.children\[\d+\]$/, ""));
+  const spouses = owner ? linkedRelatives(owner, "spouse") : [];
+  select.innerHTML = '<option value="">Not recorded</option>' + spouses.map((s) => `<option value="${s.serial}">${(s.name || "Unnamed").replace(/"/g, "")} #${s.serial}</option>`).join("");
+  group.hidden = !spouses.length;
+  if (type === "child" && spouses.length === 1) select.value = String(spouses[0].serial);
+}
+function showModal(type, path) {
+  const modal = document.getElementById("modal");
+  const form = document.getElementById("memberForm");
+  const title = document.getElementById("modalTitle");
+  const subtitle = document.getElementById("modalSubtitle");
+  form.reset();
+  prepareCoParent(type, path);
+  modalPics = { image: "", photos: [] };
+  let member = {};
+  if (type === "edit") {
+    member = safeGetByPath(path);
+    if (!member) return;
+    title.textContent = "Edit Family Member";
+    subtitle.textContent = `Update information for ${member.name}`;
+    const addressLabel = document.getElementById("addressLabel");
+    if (addressLabel) addressLabel.textContent = "Address";
+    Object.keys(member).forEach((key) => {
+      const input = form.querySelector(`[name="${key}"]`);
+      if (["gender", "privacy", "status", "maritalStatus"].includes(key))
+        form.querySelector(`[value="${member[key]}"]`).checked = true;
+      else if (input && member[key] !== null && member[key] !== void 0)
+        input.value = member[key];
+    });
+  } else {
+    title.textContent = type === "spouse" ? "Add Spouse" : "Add Child";
+    subtitle.textContent = `Add new ${type} to the family tree`;
+    const relative = getByPath(path);
+    const addressLabel = document.getElementById("addressLabel");
+    if (relative && relative.address) {
+      form.querySelector('[name="address"]').value = relative.address;
+      if (addressLabel) addressLabel.textContent = `Address (same as ${relative.name || "relative"})`;
+    } else if (addressLabel) {
+      addressLabel.textContent = "Address";
+    }
+  }
+  modalPics = { image: typeof member.image === "string" ? member.image : "", photos: Array.isArray(member.photos) ? [...member.photos] : [] };
+  form.elements.image.value = modalPics.image;
+  renderModalPics();
+  if (member.dod) {
+    const deceased = form.querySelector('[name="status"][value="deceased"]');
+    if (deceased) deceased.checked = true;
+  }
+  form.dataset.type = type;
+  form.dataset.path = path;
+  setModalTab("basics");
+  prepareSpouseSource(type, path);
+  syncModalPreview();
+  modal.classList.add("show");
+  requestAnimationFrame(() => {
+    const firstInput = form.querySelector('input[name="name"]');
+    if (firstInput) firstInput.focus();
+  });
+}
+function closeModal() {
+  document.getElementById("modal").classList.remove("show");
+}
+function setSpouseSource(mode) {
+  const form = document.getElementById("memberForm");
+  const existing = mode === "existing";
+  form.dataset.source = mode;
+  document.getElementById("spouseSource").querySelectorAll("input").forEach((i) => {
+    i.checked = i.value === mode;
+  });
+  document.querySelector(".modal-tabs").hidden = existing;
+  document.querySelectorAll(".form-panel").forEach((p) => p.classList.remove("active"));
+  if (existing) document.querySelector('.form-panel[data-panel="existing"]').classList.add("active");
+  else setModalTab("basics");
+  form.elements.name.required = !existing;
+  document.getElementById("memberSaveLabel").textContent = existing ? "Link spouse" : "Save member";
+  if (existing) document.getElementById("existingSpouse").focus();
+}
+function prepareSpouseSource(type, path) {
+  const isSpouse = type === "spouse";
+  document.getElementById("spouseSource").hidden = !isSpouse;
+  if (!isSpouse) {
+    setSpouseSource("new");
+    return;
+  }
+  const self2 = getByPath(path);
+  const role = getCurrentRole();
+  document.getElementById("existingSpousePeople").innerHTML = [...getRelationIndex().bySerial.values()].filter((r) => r.member !== self2 && canSee(r.member, role)).map((r) => `<option value="${`${r.member.name || "Unnamed"} #${r.member.serial}`.replace(/"/g, "")}"></option>`).join("");
+  document.getElementById("existingSpouse").value = "";
+  setSpouseSource("new");
+}
+function addExistingSpouse(path) {
+  const me = getByPath(path);
+  const input = document.getElementById("existingSpouse");
+  const match = input.value.match(/#(\d+)\s*$/);
+  const other = match && getRelationIndex().bySerial.get(+match[1]);
+  const complain = (msg) => {
+    input.setCustomValidity(msg);
+    input.reportValidity();
+    input.setCustomValidity("");
+  };
+  if (!me || me.serial == null) return complain("This member has no serial number yet");
+  if (!other || other.member === me) return complain("Pick someone from the list");
+  getRelationIndex();
+  const alreadyLinked = directLinks(me.serial).some((l) => l.type === "spouse" && l.other === other.member.serial);
+  const alreadyNested = (me.spouses || []).includes(other.member) || (other.member.spouses || []).includes(me);
+  if (alreadyLinked || alreadyNested) return complain("They are already recorded as spouses");
+  me.links = me.links || [];
+  me.links.push({ type: "spouse", serial: other.member.serial });
+  invalidateRelationIndex();
+  closeModal();
+  renderTree();
+  if (currentView !== "tree") applyViewVisibility();
+  updateStats();
+  uploadDataToServer();
+}
+document.getElementById("spouseSource").addEventListener("change", (e) => {
+  if (e.target.name === "spouseSource") setSpouseSource(e.target.value);
+});
+document.getElementById("memberForm").addEventListener("submit", function(e) {
+  e.preventDefault();
+  if (this.dataset.type === "spouse" && this.dataset.source === "existing") {
+    addExistingSpouse(this.dataset.path);
+    return;
+  }
+  const formData = new FormData(this);
+  const memberData = {};
+  for (let [key, value2] of formData.entries()) {
+    if (value2.trim()) {
+      memberData[key] = value2.trim();
+    }
+  }
+  const type = this.dataset.type;
+  const path = this.dataset.path;
+  if (modalPics.image) memberData.image = modalPics.image;
+  else delete memberData.image;
+  if (modalPics.photos.length) memberData.photos = [...modalPics.photos];
+  if (memberData.coParent) memberData.coParent = +memberData.coParent;
+  let rebuildForCoParent = !!memberData.coParent;
+  if (type === "edit") {
+    const member = getByPath(path);
+    rebuildForCoParent = rebuildForCoParent || member.coParent != null;
+    Object.assign(member, memberData);
+    if (!memberData.image) delete member.image;
+    if (!memberData.photos) delete member.photos;
+    if (!memberData.coParent && !document.getElementById("coParentGroup").hidden) delete member.coParent;
+    const memberCard = document.querySelector(`[data-path="${path}"]`);
+    const newCard = renderMember(member, null, path);
+    memberCard.parentNode.replaceChild(newCard, memberCard);
+  } else {
+    memberData.serial = getNextSerial(data.rootPerson) + 1;
+    memberData.spouses = [];
+    memberData.children = [];
+    const parent = getByPath(path);
+    if (type === "spouse") {
+      parent.spouses = parent.spouses || [];
+      parent.spouses.push(memberData);
+      const spousesPath = `${path}.spouses`;
+      if (isExpanded(spousesPath)) {
+        const sectionContentId = `section-${spousesPath.replace(/[\[\].]/g, "-")}`;
+        const sectionContent = document.getElementById(sectionContentId);
+        if (sectionContent) {
+          const newIndex = parent.spouses.length - 1;
+          const newSpouse = renderMember(memberData, parent, `${path}.spouses[${newIndex}]`, path.split(".").length);
+          sectionContent.appendChild(newSpouse);
+        } else {
+          const spousesSection = createSection("spouses", spousesPath, parent, "Spouses", "users", path.split(".").length);
+          document.querySelector(`.member-node[data-path="${path}"]`).appendChild(spousesSection);
+        }
+      }
+    } else if (type === "child") {
+      parent.children = parent.children || [];
+      parent.children.push(memberData);
+      const childrenPath = `${path}.children`;
+      if (isExpanded(childrenPath)) {
+        const sectionContentId = `section-${childrenPath.replace(/[\[\].]/g, "-")}`;
+        const sectionContent = document.getElementById(sectionContentId);
+        if (sectionContent) {
+          const newIndex = parent.children.length - 1;
+          const newChild = renderMember(memberData, parent, `${path}.children[${newIndex}]`, path.split(".").length);
+          sectionContent.appendChild(newChild);
+        } else {
+          const childrenSection = createSection("children", childrenPath, parent, "Children", "users", path.split(".").length);
+          document.querySelector(`.member-node[data-path="${path}"]`).appendChild(childrenSection);
+        }
+      }
+    }
+    const parentCard = document.querySelector(`[data-path="${path}"]`);
+    if (parentCard) {
+      const sectionHeaders = parentCard.querySelectorAll(".section-title");
+      sectionHeaders.forEach((header) => {
+        const text = header.textContent;
+        if (type === "spouse" && text.includes("Spouses")) {
+          header.textContent = `Spouses`;
+          header.setAttribute("mValue", sectionCount(parent, "spouses"));
+          const count = header.parentElement.querySelector(".section-count");
+          if (count) count.textContent = sectionCount(parent, "spouses");
+        } else if (type === "child" && text.includes("Children")) {
+          header.textContent = `Children`;
+          header.setAttribute("mValue", parent.children.length);
+          const count = header.parentElement.querySelector(".section-count");
+          if (count) count.textContent = parent.children.length;
+        }
+      });
+    }
+  }
+  invalidateRelationIndex();
+  closeModal();
+  if (rebuildForCoParent) renderTree();
+  updateStats();
+  uploadDataToServer();
+});
+function uploadDataToServer() {
+  data.date = (/* @__PURE__ */ new Date()).getTime();
+  document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
+  const jsonStr = JSON.stringify(data, null, 2);
+  serverFetch(familyPath(), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: jsonStr
+  }).then((response) => {
+    if (response.ok) {
+      console.log("Family tree exported successfully!");
+    } else {
+      alert("Error exporting family tree: " + response.statusText);
+    }
+  }).catch((error) => {
+    alert("Error exporting family tree: " + error.message);
+  });
+}
+function deleteMember(path) {
+  invalidateRelationIndex();
+  if (!confirm("Are you sure you want to delete this member and all their descendants?")) {
+    return;
+  }
+  const pathParts = path.split(".");
+  const lastPart = pathParts.pop();
+  const parentPath = pathParts.join(".");
+  const parent = getByPath(parentPath);
+  const match = lastPart.match(/(\w+)\[(\d+)\]/);
+  if (match) {
+    const arrayName = match[1];
+    const index = parseInt(match[2]);
+    if (parent && parent[arrayName]) {
+      parent[arrayName].splice(index, 1);
+      const prefix = `${parentPath}.${arrayName}[`;
+      const shifted = {};
+      Object.keys(expandState).forEach((key) => {
+        const hit = key.startsWith(prefix) && key.slice(prefix.length).match(/^(\d+)\](.*)$/);
+        if (!hit) {
+          shifted[key] = expandState[key];
+          return;
+        }
+        const i = +hit[1];
+        if (i === index) return;
+        shifted[`${prefix}${i > index ? i - 1 : i}]${hit[2]}`] = expandState[key];
+      });
+      expandState = shifted;
+    }
+  }
+  renderTree();
+  if (currentView !== "tree") applyViewVisibility();
+  updateStats();
+  uploadDataToServer();
+}
+function getByPath(path) {
+  if (path === "root") return data.rootPerson;
+  let obj = data.rootPerson;
+  const regex = /(\w+)\[(\d+)\]/g;
+  let match;
+  while ((match = regex.exec(path)) !== null) {
+    const arrayName = match[1];
+    const index = parseInt(match[2]);
+    obj = obj[arrayName][index];
+  }
+  return obj;
+}
+function getNextSerial(obj, max = 0) {
+  if (!obj) return max;
+  if (obj.serial && obj.serial > max) {
+    max = obj.serial;
+  }
+  if (obj.spouses) {
+    obj.spouses.forEach((spouse) => {
+      if (spouse.serial && spouse.serial > max) {
+        max = spouse.serial;
+      }
+      if (spouse.children) {
+        spouse.children.forEach((child) => {
+          max = getNextSerial(child, max);
+        });
+      }
+    });
+  }
+  if (obj.children) {
+    obj.children.forEach((child) => {
+      max = getNextSerial(child, max);
+    });
+  }
+  return max;
+}
+function formatDate(dateString) {
+  if (!dateString || dateString.trim() === "") return null;
+  try {
+    const date = new Date(dateString);
+    return date.toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "long",
+      day: "numeric"
+    });
+  } catch (e) {
+    return dateString;
+  }
+}
+async function exportJSON() {
+  if (!data) {
+    alert("No data to export");
+    return;
+  }
+  const jsonStr = JSON.stringify(data, null, 2);
+  const blob = new Blob([jsonStr], { type: "application/json" });
+  const url2 = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url2;
+  a.download = `${data.familyName || "family_tree"}.json`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url2);
+  }, 100);
+}
+function importJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const imported = JSON.parse(e.target.result);
+      if (imported.familyName && imported.rootPerson) {
+        data = imported;
+        expandState = {};
+        collapseAll();
+        uploadDataToServer();
+        console.log("Family tree imported successfully!");
+      } else {
+        alert("Invalid family tree JSON structure.");
+      }
+    } catch (err) {
+      alert("Error parsing JSON: " + err.message);
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = "";
+}
+document.getElementById("modal").addEventListener("click", function(e) {
+  if (e.target === this) {
+    closeModal();
+  }
+});
+document.addEventListener("keydown", function(e) {
+  if (e.key === "Escape" && document.getElementById("modal").classList.contains("show")) {
+    closeModal();
+  }
+});
+function storeJsonLocally(data2) {
+  localStorage.setItem(localKey(), JSON.stringify(data2));
+}
+function retrieveJsonLocally() {
+  const data2 = localStorage.getItem(localKey());
+  if (!data2) return null;
+  return JSON.parse(data2);
+}
+function isUpdateRequired(data2) {
+  const storedData = retrieveJsonLocally();
+  if (!storedData) return false;
+  if (!storedData.date) return true;
+  return storedData.date !== data2.date;
+}
+function GetDisplayTime(timeSent, includeSeconds = false, Is24Hour = false) {
+  if (timeSent <= 0)
+    return "--";
+  let dateTimeSent = new Date(timeSent);
+  let date = dateTimeSent.getDate();
+  let month = dateTimeSent.getMonth();
+  let day = dateTimeSent.getDay();
+  let dayPart = ["Sun", "Mon", "Tue", "Wed", "Thur", "Fri", "Sat"][day];
+  let fullYear = dateTimeSent.getFullYear();
+  let hours = dateTimeSent.getHours();
+  let hour = hours % 12;
+  hour = Is24Hour ? hour ? hour : 12 : hours;
+  let am_pm = Is24Hour ? hours >= 12 ? "pm" : "am" : "";
+  let minutes = dateTimeSent.getMinutes();
+  let seconds = dateTimeSent.getSeconds();
+  let actualTime = ("00" + hour).slice(-2) + ":" + ("00" + minutes).slice(-2);
+  if (includeSeconds) {
+    actualTime += ":" + ("00" + seconds).slice(-2);
+  }
+  let timePart = Is24Hour ? actualTime + " " + am_pm : actualTime;
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  let monthName = monthNames[month];
+  let dayMonthPart = ("00" + date).slice(-2) + "-" + monthName;
+  let today = /* @__PURE__ */ new Date();
+  let todayFullYear = today.getFullYear();
+  let todayMonth = today.getMonth();
+  let todayDate = today.getDate();
+  let todayDay = today.getDay();
+  let time = date > todayDate ? date - todayDate : todayDate - date;
+  if (fullYear == todayFullYear && month == todayMonth && date == todayDate)
+    return timePart;
+  if (fullYear == todayFullYear && month == todayMonth && todayDate - date == 1)
+    return "Y'day, " + timePart;
+  if (fullYear == todayFullYear && month == todayMonth && day != todayDay && time <= 7)
+    return dayMonthPart + ", " + dayPart + ", " + timePart;
+  if (fullYear == todayFullYear && month == todayMonth && date == todayDate)
+    return timePart;
+  if (fullYear == todayFullYear)
+    return dayMonthPart + ", " + timePart;
+  dayMonthPart += "-" + fullYear;
+  return dayMonthPart + ", " + timePart;
+}
+window.showModal = showModal;
+window.closeModal = closeModal;
+window.deleteMember = deleteMember;
+window.toggleSection = toggleSection;
+window.expandAll = expandAll;
+window.collapseAll = collapseAll;
+window.exportJSON = exportJSON;
+window.setEditMode = setEditMode;
+window.openLinkModal = openLinkModal;
+window.unlinkSpouse = unlinkSpouse;
+window.togglePin = togglePin;
+window.setBranchExpanded = setBranchExpanded;
+window.unlinkCoParent = unlinkCoParent;
+window.closeLinkModal = closeLinkModal;
+window.importJSON = importJSON;
+window.navigateToPath = navigateToPath;
+window.setView = setView;
+let modalPics = { image: "", photos: [] };
+function setStatus(id, text, bad) {
+  const el = document.getElementById(id);
+  el.textContent = text || "";
+  el.style.color = bad ? "var(--danger-color, #b3402f)" : "";
+}
+function renderModalPics() {
+  const pic = document.getElementById("profilePic");
+  const img = pic.querySelector("img");
+  const icon = pic.querySelector("i");
+  img.removeAttribute("data-picture");
+  img.removeAttribute("data-state");
+  img.removeAttribute("src");
+  img.hidden = !modalPics.image;
+  icon.hidden = !!modalPics.image;
+  if (modalPics.image) {
+    img.dataset.picture = modalPics.image;
+    hydratePictures(pic);
+  }
+  document.getElementById("profilePicRemove").hidden = !modalPics.image;
+  document.getElementById("profilePicChoose").lastChild.textContent = modalPics.image ? " Change" : " Choose";
+  const grid = document.getElementById("photoGrid");
+  grid.innerHTML = modalPics.photos.map((id, i) => `
+    <div class="photo-cell" data-i="${i}">
+      <img data-picture="${escAttr(id)}" alt="Picture ${i + 1}" loading="lazy">
+      <div class="photo-cell-tools">
+        <button type="button" class="tool-btn" data-act="profile" title="Use as profile picture"${id === modalPics.image ? " disabled" : ""}><i class="fas fa-user-circle"></i></button>
+        <button type="button" class="tool-btn" data-act="remove" title="Remove from this person"><i class="fas fa-trash"></i></button>
+      </div>
+    </div>`).join("") || '<p class="form-hint">No pictures yet.</p>';
+  hydratePictures(grid);
+  syncModalPreview();
+}
+(function setupPictureControls() {
+  const profileInput = document.getElementById("profilePicInput");
+  const photoInput = document.getElementById("photoInput");
+  document.getElementById("profilePicChoose").addEventListener("click", () => profileInput.click());
+  document.getElementById("profilePicRemove").addEventListener("click", () => {
+    modalPics.image = "";
+    form().elements.image.value = "";
+    renderModalPics();
+  });
+  const form = () => document.getElementById("memberForm");
+  profileInput.addEventListener("change", async () => {
+    const file = profileInput.files[0];
+    profileInput.value = "";
+    if (!file) return;
+    setStatus("profilePicHint", "Uploading…");
+    try {
+      const id = await uploadPicture(file, (sent, total) => setStatus("profilePicHint", `Uploading ${Math.round(sent / total * 100)}%`));
+      modalPics.image = id;
+      form().elements.image.value = id;
+      if (!modalPics.photos.includes(id)) modalPics.photos.push(id);
+      setStatus("profilePicHint", "");
+      renderModalPics();
+    } catch (e) {
+      setStatus("profilePicHint", e.message, true);
+    }
+  });
+  document.getElementById("photoAdd").addEventListener("click", () => photoInput.click());
+  photoInput.addEventListener("change", async () => {
+    const files = [...photoInput.files];
+    photoInput.value = "";
+    let done = 0;
+    const failed = [];
+    for (const file of files) {
+      setStatus("photoStatus", `Uploading ${done + 1} of ${files.length}…`);
+      try {
+        const id = await uploadPicture(file, (sent, total) => setStatus("photoStatus", `Uploading ${done + 1} of ${files.length}… ${Math.round(sent / total * 100)}%`));
+        if (!modalPics.photos.includes(id)) modalPics.photos.push(id);
+      } catch (e) {
+        failed.push(e.message);
+      }
+      done++;
+    }
+    setStatus("photoStatus", failed.length ? failed.join(" · ") : "", !!failed.length);
+    renderModalPics();
+  });
+  document.getElementById("photoGrid").addEventListener("click", (e) => {
+    var _a2;
+    const cell = e.target.closest(".photo-cell");
+    if (!cell) return;
+    const i = Number(cell.dataset.i);
+    const act = (_a2 = e.target.closest("[data-act]")) == null ? void 0 : _a2.dataset.act;
+    if (act === "remove") {
+      const [gone] = modalPics.photos.splice(i, 1);
+      if (gone === modalPics.image) {
+        modalPics.image = "";
+        form().elements.image.value = "";
+      }
+      renderModalPics();
+    } else if (act === "profile") {
+      modalPics.image = modalPics.photos[i];
+      form().elements.image.value = modalPics.image;
+      renderModalPics();
+    } else openPhotoViewer(modalPics.photos, i);
+  });
+})();
+let viewer = { list: [], i: 0, token: 0 };
+function openPhotoViewer(list, i) {
+  viewer = { list, i, token: 0 };
+  document.getElementById("photoViewer").hidden = false;
+  showViewerPhoto();
+}
+async function showViewerPhoto() {
+  const { list, i } = viewer;
+  const my = ++viewer.token;
+  const img = document.getElementById("pvImg");
+  const spin = document.getElementById("pvSpin");
+  document.getElementById("pvCaption").textContent = `${i + 1} / ${list.length}`;
+  document.getElementById("pvPrev").hidden = document.getElementById("pvNext").hidden = list.length < 2;
+  img.removeAttribute("src");
+  spin.hidden = false;
+  pictureUrl(list[i], { thumb: true }).then((u) => {
+    if (my === viewer.token && u && !img.src) img.src = u;
+  }).catch(() => {
+  });
+  try {
+    const u = await pictureUrl(list[i]);
+    if (my === viewer.token) img.src = u;
+  } catch (e) {
+    if (my === viewer.token) document.getElementById("pvCaption").textContent = "Could not load this picture";
+  }
+  if (my === viewer.token) spin.hidden = true;
+}
+function closePhotoViewer() {
+  document.getElementById("photoViewer").hidden = true;
+  viewer.token++;
+}
+function stepViewer(d) {
+  if (viewer.list.length < 2) return;
+  viewer.i = (viewer.i + d + viewer.list.length) % viewer.list.length;
+  showViewerPhoto();
+}
+document.getElementById("pvClose").addEventListener("click", closePhotoViewer);
+document.getElementById("pvPrev").addEventListener("click", () => stepViewer(-1));
+document.getElementById("pvNext").addEventListener("click", () => stepViewer(1));
+document.getElementById("photoViewer").addEventListener("click", (e) => {
+  if (e.target.id === "photoViewer") closePhotoViewer();
+});
+document.addEventListener("keydown", (e) => {
+  if (document.getElementById("photoViewer").hidden) return;
+  if (e.key === "Escape") {
+    e.stopPropagation();
+    closePhotoViewer();
+  } else if (e.key === "ArrowLeft") stepViewer(-1);
+  else if (e.key === "ArrowRight") stepViewer(1);
+}, true);
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-photos-path]");
+  if (!t || getCurrentRole() === "reader") return;
+  const m = safeGetByPath(t.dataset.photosPath);
+  if (!m) return;
+  const list = [...new Set([m.image, ...Array.isArray(m.photos) ? m.photos : []].filter(isPictureId))];
+  if (list.length) openPhotoViewer(list, 0);
+  else if (/^https?:\/\//i.test(m.image || "")) window.open(m.image, "_blank", "noopener");
+});
