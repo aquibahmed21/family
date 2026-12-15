@@ -1,3 +1,4 @@
+import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
 import { ensureLogin, serverFetch, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, openFamilies, getSession } from './session.js';
 
 // Global variables
@@ -25,6 +26,11 @@ document.addEventListener('DOMContentLoaded', async function ()
   document.querySelector(".container").setAttribute("role", uiRole());
   loadFamilyTree();
 });
+
+function escAttr(v)
+{
+  return String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
 
 function getCurrentRole()
 {
@@ -635,7 +641,7 @@ function renderColumnsView()
   ].filter(f => f[2]);
   const profile = `<aside class="col col-profile">
     <div class="profile-head">
-      <span class="result-avatar big ${p.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(p) ? ' deceased' : ''}">${personInitial(p, role)}</span>
+      <span class="result-avatar big ${p.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(p) ? ' deceased' : ''}">${p.image && role !== 'reader' ? `<img class="result-pic" data-picture="${escAttr(p.image)}" alt=""><span hidden>${personInitial(p, role)}</span>` : personInitial(p, role)}</span>
       <div><strong>${role === 'reader' ? 'Private' : (p.name || 'Unnamed')}</strong><small>#${p.serial ?? 'N/A'} · Generation ${(last.match(/\.children\[/g) || []).length + 1}</small></div>
     </div>
     ${facts.map(f => `<div class="profile-fact"><i class="fas ${f[0]}"></i><span><small>${f[1]}</small>${f[2]}</span></div>`).join('')}
@@ -646,6 +652,7 @@ function renderColumnsView()
   const prev = el.querySelector('.columns-scroll');
   el.innerHTML = `<div class="columns-scroll">${columns.join('')}${profile}</div>
     <p class="diagram-hint"><i class="fas fa-hand-pointer"></i> Pick a person to see their spouses and children in the next column</p>`;
+  hydratePictures(el);
   const scroller = el.querySelector('.columns-scroll');
   // Keep the newest column in view as the user drills down
   scroller.scrollLeft = prev && prev.scrollLeft ? scroller.scrollWidth : 0;
@@ -1740,10 +1747,12 @@ function renderMember(member, parent, path, level, cardOnly = false)
   const statusColor = isDeceased ? 'var(--text-muted)' : 'var(--success-color)';
 
   // Avatar HTML
-  const avatarHTML = member.image
-    ? `<img src="${member.image}" alt="${member.name}" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-           <i class="fas fa-user" style="display: none;"></i>`
+  const showPics = getCurrentRole() !== 'reader';
+  const avatarHTML = member.image && showPics
+    ? `<img data-picture="${escAttr(member.image)}" alt="${escAttr(member.name)}">
+           <i class="fas fa-user" hidden></i>`
     : `<i class="fas fa-user"></i>`;
+  const photoCount = showPics && Array.isArray(member.photos) ? member.photos.length : 0;
 
   // Build member details
   const privacy = member.privacy || 'public';
@@ -1783,7 +1792,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
   card.innerHTML = `
         <div class="card-header">
           <div class="avatar-container">
-            <div class="avatar">
+            <div class="avatar"${member.image && showPics || photoCount ? ` data-photos-path="${path}"` : ''}>
               ${avatarHTML}
             </div>
             <div class="status-indicator" style="background: ${statusColor};" title="${isDeceased ? 'Deceased' : 'Alive'}"></div>
@@ -1797,6 +1806,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
             </div>
             <div class="member-details">
               ${detailsHTML}
+              ${photoCount ? `<button type="button" class="photo-chip" data-photos-path="${path}" title="View pictures"><i class="fas fa-images"></i> ${photoCount}</button>` : ''}
             </div>
             ${relativeLinksHTML(member)}
             ${member.address ? `<div class="member-address"><i class="fas fa-map-marker-alt"></i> ${member.address}</div>` : ''}
@@ -1834,6 +1844,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
 
   card.setAttribute("privacy", member.privacy || "public");
   node.appendChild(card);
+  hydratePictures(card);
 
   if (cardOnly) return node;
 
@@ -2094,8 +2105,20 @@ function syncModalPreview()
   const form = document.getElementById('memberForm');
   const avatar = document.getElementById('modalAvatar');
   const name = form.elements.name.value.trim();
-  avatar.textContent = name ? name.charAt(0).toUpperCase() : '';
-  if (!name) avatar.innerHTML = '<i class="fas fa-user"></i>';
+  if (modalPics.image)
+  {
+    // Only rebuild when the picture changed, so typing a name does not make it flicker
+    if (avatar.querySelector('img')?.dataset.picture !== modalPics.image)
+    {
+      avatar.innerHTML = `<img class="modal-pic" data-picture="${escAttr(modalPics.image)}" alt="">`;
+      hydratePictures(avatar);
+    }
+  }
+  else
+  {
+    avatar.textContent = name ? name.charAt(0).toUpperCase() : '';
+    if (!name) avatar.innerHTML = '<i class="fas fa-user"></i>';
+  }
   avatar.classList.toggle('female', form.elements.gender.value === 'Female');
   document.getElementById('privacyHint').textContent = PRIVACY_HINTS[form.elements.privacy.value] || '';
 }
@@ -2148,6 +2171,7 @@ function showModal(type, path)
   // Reset form
   form.reset();
   prepareCoParent(type, path);
+  modalPics = { image: '', photos: [] };
 
   let member = {};
   if (type === 'edit')
@@ -2185,6 +2209,10 @@ function showModal(type, path)
       addressLabel.textContent = 'Address';
     }
   }
+
+  modalPics = { image: typeof member.image === 'string' ? member.image : '', photos: Array.isArray(member.photos) ? [...member.photos] : [] };
+  form.elements.image.value = modalPics.image;
+  renderModalPics();
 
   // Records with a date of death but no explicit status are deceased
   if (member.dod)
@@ -2310,6 +2338,8 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
 
   const type = this.dataset.type;
   const path = this.dataset.path;
+  if (modalPics.image) memberData.image = modalPics.image; else delete memberData.image;
+  if (modalPics.photos.length) memberData.photos = [...modalPics.photos];
   if (memberData.coParent) memberData.coParent = +memberData.coParent;
   let rebuildForCoParent = !!memberData.coParent;
 
@@ -2319,6 +2349,9 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
     const member = getByPath(path);
     rebuildForCoParent = rebuildForCoParent || member.coParent != null;
     Object.assign(member, memberData);
+    // Blank means "none", which the blank-skipping loop above cannot express
+    if (!memberData.image) delete member.image;
+    if (!memberData.photos) delete member.photos;
     // An empty choice means "no other parent", which the blank-skipping loop above cannot express
     if (!memberData.coParent && !document.getElementById('coParentGroup').hidden) delete member.coParent;
 
@@ -2741,3 +2774,170 @@ window.closeLinkModal = closeLinkModal;
 window.importJSON = importJSON;
 window.navigateToPath = navigateToPath;
 window.setView = setView;
+// ---------- Profile picture and photos ----------
+let modalPics = { image: '', photos: [] };
+
+function setStatus(id, text, bad)
+{
+  const el = document.getElementById(id);
+  el.textContent = text || '';
+  el.style.color = bad ? 'var(--danger-color, #b3402f)' : '';
+}
+
+function renderModalPics()
+{
+  const pic = document.getElementById('profilePic');
+  const img = pic.querySelector('img');
+  const icon = pic.querySelector('i');
+  img.removeAttribute('data-picture');
+  img.removeAttribute('data-state');
+  img.removeAttribute('src');
+  img.hidden = !modalPics.image;
+  icon.hidden = !!modalPics.image;
+  if (modalPics.image)
+  {
+    img.dataset.picture = modalPics.image;
+    hydratePictures(pic);
+  }
+  document.getElementById('profilePicRemove').hidden = !modalPics.image;
+  document.getElementById('profilePicChoose').lastChild.textContent = modalPics.image ? ' Change' : ' Choose';
+
+  const grid = document.getElementById('photoGrid');
+  grid.innerHTML = modalPics.photos.map((id, i) => `
+    <div class="photo-cell" data-i="${i}">
+      <img data-picture="${escAttr(id)}" alt="Picture ${i + 1}" loading="lazy">
+      <div class="photo-cell-tools">
+        <button type="button" class="tool-btn" data-act="profile" title="Use as profile picture"${id === modalPics.image ? ' disabled' : ''}><i class="fas fa-user-circle"></i></button>
+        <button type="button" class="tool-btn" data-act="remove" title="Remove from this person"><i class="fas fa-trash"></i></button>
+      </div>
+    </div>`).join('') || '<p class="form-hint">No pictures yet.</p>';
+  hydratePictures(grid);
+  syncModalPreview();
+}
+
+(function setupPictureControls()
+{
+  const profileInput = document.getElementById('profilePicInput');
+  const photoInput = document.getElementById('photoInput');
+  document.getElementById('profilePicChoose').addEventListener('click', () => profileInput.click());
+  document.getElementById('profilePicRemove').addEventListener('click', () => { modalPics.image = ''; form().elements.image.value = ''; renderModalPics(); });
+  const form = () => document.getElementById('memberForm');
+
+  profileInput.addEventListener('change', async () =>
+  {
+    const file = profileInput.files[0];
+    profileInput.value = '';
+    if (!file) return;
+    setStatus('profilePicHint', 'Uploading…');
+    try
+    {
+      const id = await uploadPicture(file, (sent, total) => setStatus('profilePicHint', `Uploading ${Math.round(sent / total * 100)}%`));
+      modalPics.image = id;
+      form().elements.image.value = id;
+      if (!modalPics.photos.includes(id)) modalPics.photos.push(id);
+      setStatus('profilePicHint', '');
+      renderModalPics();
+    } catch (e) { setStatus('profilePicHint', e.message, true); }
+  });
+
+  document.getElementById('photoAdd').addEventListener('click', () => photoInput.click());
+  photoInput.addEventListener('change', async () =>
+  {
+    const files = [...photoInput.files];
+    photoInput.value = '';
+    let done = 0;
+    const failed = [];
+    for (const file of files)
+    {
+      setStatus('photoStatus', `Uploading ${done + 1} of ${files.length}…`);
+      try
+      {
+        const id = await uploadPicture(file, (sent, total) => setStatus('photoStatus', `Uploading ${done + 1} of ${files.length}… ${Math.round(sent / total * 100)}%`));
+        if (!modalPics.photos.includes(id)) modalPics.photos.push(id);
+      } catch (e) { failed.push(e.message); }
+      done++;
+    }
+    setStatus('photoStatus', failed.length ? failed.join(' · ') : '', !!failed.length);
+    renderModalPics();
+  });
+
+  document.getElementById('photoGrid').addEventListener('click', (e) =>
+  {
+    const cell = e.target.closest('.photo-cell');
+    if (!cell) return;
+    const i = Number(cell.dataset.i);
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'remove')
+    {
+      const [gone] = modalPics.photos.splice(i, 1);
+      if (gone === modalPics.image) { modalPics.image = ''; form().elements.image.value = ''; }
+      renderModalPics();
+    }
+    else if (act === 'profile')
+    {
+      modalPics.image = modalPics.photos[i];
+      form().elements.image.value = modalPics.image;
+      renderModalPics();
+    }
+    else openPhotoViewer(modalPics.photos, i);
+  });
+})();
+
+// Viewer: a person's pictures, one at a time, full size (fetched on demand)
+let viewer = { list: [], i: 0, token: 0 };
+function openPhotoViewer(list, i)
+{
+  viewer = { list, i, token: 0 };
+  document.getElementById('photoViewer').hidden = false;
+  showViewerPhoto();
+}
+async function showViewerPhoto()
+{
+  const { list, i } = viewer;
+  const my = ++viewer.token;
+  const img = document.getElementById('pvImg');
+  const spin = document.getElementById('pvSpin');
+  document.getElementById('pvCaption').textContent = `${i + 1} / ${list.length}`;
+  document.getElementById('pvPrev').hidden = document.getElementById('pvNext').hidden = list.length < 2;
+  img.removeAttribute('src');
+  // Show the small preview straight away while the full picture loads
+  spin.hidden = false;
+  pictureUrl(list[i], { thumb: true }).then(u => { if (my === viewer.token && u && !img.src) img.src = u; }).catch(() => {});
+  try
+  {
+    const u = await pictureUrl(list[i]);
+    if (my === viewer.token) img.src = u;
+  }
+  catch (e) { if (my === viewer.token) document.getElementById('pvCaption').textContent = 'Could not load this picture'; }
+  if (my === viewer.token) spin.hidden = true;
+}
+function closePhotoViewer() { document.getElementById('photoViewer').hidden = true; viewer.token++; }
+function stepViewer(d)
+{
+  if (viewer.list.length < 2) return;
+  viewer.i = (viewer.i + d + viewer.list.length) % viewer.list.length;
+  showViewerPhoto();
+}
+document.getElementById('pvClose').addEventListener('click', closePhotoViewer);
+document.getElementById('pvPrev').addEventListener('click', () => stepViewer(-1));
+document.getElementById('pvNext').addEventListener('click', () => stepViewer(1));
+document.getElementById('photoViewer').addEventListener('click', (e) => { if (e.target.id === 'photoViewer') closePhotoViewer(); });
+document.addEventListener('keydown', (e) =>
+{
+  if (document.getElementById('photoViewer').hidden) return;
+  if (e.key === 'Escape') { e.stopPropagation(); closePhotoViewer(); }
+  else if (e.key === 'ArrowLeft') stepViewer(-1);
+  else if (e.key === 'ArrowRight') stepViewer(1);
+}, true);
+
+// Tapping an avatar or the picture count opens that person's pictures
+document.addEventListener('click', (e) =>
+{
+  const t = e.target.closest('[data-photos-path]');
+  if (!t || getCurrentRole() === 'reader') return;
+  const m = safeGetByPath(t.dataset.photosPath);
+  if (!m) return;
+  const list = [...new Set([m.image, ...(Array.isArray(m.photos) ? m.photos : [])].filter(isPictureId))];
+  if (list.length) openPhotoViewer(list, 0);
+  else if (/^https?:\/\//i.test(m.image || '')) window.open(m.image, '_blank', 'noopener');
+});

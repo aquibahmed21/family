@@ -32,6 +32,10 @@ async function resolveServer(force)
   return serverBase;
 }
 
+/** The server address already looked up (null before the first request). */
+export const currentServerBase = () => serverBase;
+export { resolveServer };
+
 // ---- session --------------------------------------------------------------------------------
 export function getSession()
 {

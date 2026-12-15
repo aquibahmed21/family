@@ -16,7 +16,8 @@
     "vite": "^6.3.1"
   },
   "dependencies": {
-    "i": "^0.3.7"
+    "i": "^0.3.7",
+    "socket.io-client": "^4.8.4"
   },
   "allowScripts": {
     "esbuild@0.25.8": true

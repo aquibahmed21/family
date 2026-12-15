@@ -253,6 +253,7 @@
         <button type="button" class="modal-tab active" role="tab" data-tab="basics"><i class="fas fa-id-card"></i> Basics</button>
         <button type="button" class="modal-tab" role="tab" data-tab="life"><i class="fas fa-heart-pulse"></i> Life</button>
         <button type="button" class="modal-tab" role="tab" data-tab="contact"><i class="fas fa-address-book"></i> Contact</button>
+        <button type="button" class="modal-tab" role="tab" data-tab="photos"><i class="fas fa-images"></i> Photos</button>
       </div>
 
       <div class="modal-body">
@@ -305,8 +306,15 @@
                 <input type="text" name="religion" class="form-control" value="Muslim" placeholder="Enter religion">
               </div>
               <div class="form-group">
-                <label class="form-label">Profile image URL</label>
-                <input type="url" name="image" class="form-control" placeholder="https://...">
+                <span class="form-label">Profile picture</span>
+                <input type="hidden" name="image">
+                <div class="profile-pic-row">
+                  <span class="profile-pic" id="profilePic"><img alt="" hidden><i class="fas fa-user"></i></span>
+                  <button type="button" class="btn btn-outline btn-sm" id="profilePicChoose"><i class="fas fa-camera"></i> Choose</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="profilePicRemove" hidden><i class="fas fa-trash"></i> Remove</button>
+                </div>
+                <input type="file" id="profilePicInput" accept="image/*" hidden>
+                <p class="form-hint" id="profilePicHint"></p>
               </div>
             </div>
           </section>
@@ -405,6 +413,19 @@
               <p class="form-hint" id="privacyHint"></p>
             </div>
           </section>
+
+          <section class="form-panel" data-panel="photos">
+            <div class="form-group">
+              <span class="form-label">Pictures of this person</span>
+              <div class="photo-grid" id="photoGrid"></div>
+              <div class="photo-actions">
+                <button type="button" class="btn btn-outline btn-sm" id="photoAdd"><i class="fas fa-plus"></i> Add pictures</button>
+                <span class="form-hint" id="photoStatus"></span>
+              </div>
+              <input type="file" id="photoInput" accept="image/*" multiple hidden>
+              <p class="form-hint">Pictures are stored once on the family server and shown as small previews until opened. Press Save to keep the changes.</p>
+            </div>
+          </section>
         </form>
       </div>
       <div class="modal-footer">
@@ -457,6 +478,13 @@
 
   <button id="backToResultsBtn" class="back-results-btn" style="display:none;" title="Back to results"><i
       class="fas fa-arrow-left"></i> Back to results</button>
+
+  <div id="photoViewer" class="photo-viewer" role="dialog" aria-modal="true" aria-label="Pictures" hidden>
+    <button type="button" class="pv-btn pv-close" id="pvClose" aria-label="Close"><i class="fas fa-times"></i></button>
+    <button type="button" class="pv-btn pv-prev" id="pvPrev" aria-label="Previous"><i class="fas fa-chevron-left"></i></button>
+    <figure class="pv-stage"><img id="pvImg" alt=""><span class="pv-spin" id="pvSpin"><i class="fas fa-spinner fa-spin"></i></span><figcaption id="pvCaption"></figcaption></figure>
+    <button type="button" class="pv-btn pv-next" id="pvNext" aria-label="Next"><i class="fas fa-chevron-right"></i></button>
+  </div>
 
   <script type="module" src="script.js"></script>
 </body>
