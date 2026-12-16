@@ -13,8 +13,8 @@
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <!-- Stylesheet -->
-  <script type="module" crossorigin src="/family/assets/index-eNKRFM-k.js"></script>
-  <link rel="stylesheet" crossorigin href="/family/assets/index-DzMG21ty.css">
+  <script type="module" crossorigin src="/family/assets/index-0M2-irqN.js"></script>
+  <link rel="stylesheet" crossorigin href="/family/assets/index-DHTFpkEi.css">
 </head>
 
 <body>
@@ -57,6 +57,9 @@
         </button>
         <button class="icon-btn view-btn" type="button" data-view="list" onclick="setView('list')" title="People directory" aria-label="Directory" aria-pressed="false">
           <i class="fas fa-list-ul"></i> <span class="btn-label">Directory</span>
+        </button>
+        <button class="icon-btn view-btn" type="button" data-view="overview" onclick="setView('overview')" title="Upcoming dates, statistics and timeline" aria-label="Overview" aria-pressed="false">
+          <i class="fas fa-calendar-days"></i> <span class="btn-label">Overview</span>
         </button>
       </div>
 
@@ -167,7 +170,7 @@
     <div class="filter-panel" id="filterPanel" hidden>
       <div class="search-box">
         <i class="fas fa-search"></i>
-        <input id="searchInput" type="text" placeholder="Search by name or #serial..." autocomplete="off" />
+        <input id="searchInput" type="text" placeholder="Name, #serial, place, year or religion..." autocomplete="off" />
         <button id="clearSearchBtn" class="clear-input" type="button" title="Clear search"><i
             class="fas fa-times"></i></button>
       </div>
@@ -229,6 +232,7 @@
       <div id="diagramContent" class="diagram-view" style="display: none;"></div>
       <div id="relationsContent" class="relations-view" style="display: none;"></div>
       <div id="columnsContent" class="columns-view" style="display: none;"></div>
+      <div id="overviewContent" class="overview-view" style="display: none;"></div>
     </div>
   </div>
 
@@ -371,6 +375,10 @@
                 <label class="form-label">Date of death</label>
                 <input type="date" name="dod" class="form-control">
               </div>
+              <div class="form-group">
+                <label class="form-label">Wedding anniversary</label>
+                <input type="date" name="anniversary" class="form-control">
+              </div>
             </div>
           </section>
 
@@ -394,6 +402,11 @@
             <div class="form-group">
               <label class="form-label">Notes</label>
               <textarea name="notes" class="form-control" rows="2" placeholder="Anything worth remembering..."></textarea>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Life story</label>
+              <textarea name="story" class="form-control" rows="5" placeholder="A few paragraphs about this person: where they lived, what they did, what people remember."></textarea>
             </div>
           </section>
 
