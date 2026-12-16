@@ -4560,6 +4560,7 @@ function showLogin(message) {
       const out = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(out.error || "sign-in failed (" + r.status + ")");
       setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label });
+      if (out.role === "root" && !store.get(ROOT_FAMILY_KEY) && store.get(PUBLIC_FAMILY_KEY)) store.set(ROOT_FAMILY_KEY, store.get(PUBLIC_FAMILY_KEY));
       location.reload();
     } catch (err) {
       say(msg, err.message);
@@ -4600,6 +4601,10 @@ async function openFamilyChooser(blocking = false) {
       store.set(FAMILY_NAME_KEY, f.name);
       location.reload();
     };
+    if (blocking && fams.length === 1) {
+      pick2(fams[0]);
+      return o;
+    }
     list.replaceChildren(...fams.map((f) => action("people-roof", f.name, () => pick2(f))));
   } catch (err) {
     list.replaceChildren();
