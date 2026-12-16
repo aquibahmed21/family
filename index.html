@@ -13,8 +13,8 @@
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <!-- Stylesheet -->
-  <script type="module" crossorigin src="/family/assets/index-DmagpOWD.js"></script>
-  <link rel="stylesheet" crossorigin href="/family/assets/index-DYABdETq.css">
+  <script type="module" crossorigin src="/family/assets/index-eNKRFM-k.js"></script>
+  <link rel="stylesheet" crossorigin href="/family/assets/index-DzMG21ty.css">
 </head>
 
 <body>
@@ -157,7 +157,7 @@
           </button>
         </div>
         <!-- Global edit mode: unlocks inline toggles on member cards -->
-        <button class="insights-btn edit-toggle" id="editModeBtn" type="button" aria-pressed="false" title="Quick edit: change names, gender, marital, life or privacy right on the cards, then press Done to save" onclick="setEditMode(!document.querySelector('.container').hasAttribute('data-edit'))">
+        <button class="insights-btn edit-toggle" id="editModeBtn" type="button" aria-pressed="false" title="Quick edit: change names, gender, marital, life or life right on the cards, then press Done to save" onclick="setEditMode(!document.querySelector('.container').hasAttribute('data-edit'))">
           <i class="fas fa-pen-to-square"></i> <span class="btn-label">Quick edit</span>
         </button>
       </div>
@@ -394,25 +394,6 @@
             <div class="form-group">
               <label class="form-label">Notes</label>
               <textarea name="notes" class="form-control" rows="2" placeholder="Anything worth remembering..."></textarea>
-            </div>
-
-            <div class="form-group">
-              <span class="form-label">Who can see this person</span>
-              <div class="seg">
-                <label class="seg-option" data-value="public">
-                  <input type="radio" name="privacy" value="public" checked>
-                  <span><i class="fas fa-globe"></i> Public</span>
-                </label>
-                <label class="seg-option" data-value="protected">
-                  <input type="radio" name="privacy" value="protected">
-                  <span><i class="fas fa-user-shield"></i> Protected</span>
-                </label>
-                <label class="seg-option" data-value="private">
-                  <input type="radio" name="privacy" value="private">
-                  <span><i class="fas fa-lock"></i> Private</span>
-                </label>
-              </div>
-              <p class="form-hint" id="privacyHint"></p>
             </div>
           </section>
 
