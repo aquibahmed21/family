@@ -4001,3 +4001,7 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
   #acctBtn { order: -2; }
   #familyBtn { order: -1; max-width: 11rem; }
 }
+
+/* Visitors get no marital data, so its insight and filter would only show "unknown" */
+.container[data-public] .stat-marital,
+.container[data-public] .filter-chip:has(#filterMarital) { display: none; }
