@@ -15,3 +15,11 @@ npm run deploy     # build and publish to GitHub Pages (gh-pages)
 ```
 
 Homepage: https://aquibahmed21.github.io/family
+
+## More features
+- **Person profile** (the card icon): details, life story, pictures, relatives, **Share** link (`?family=…&person=<serial>`), and **Suggest a correction** for visitors.
+- **Overview view:** upcoming birthdays and anniversaries, statistics, and a timeline of births, deaths and marriages.
+- **Search** matches name, other name, place, religion and year, and forgives small typos.
+- **Connections** names the relationship ("paternal aunt", "brother-in-law", "mother's side cousin").
+- **Remembers** the last view and person it showed.
+- **Admins and root:** account menu, then *Suggestions & history*: approve or dismiss visitor suggestions, and restore an earlier version of the tree.

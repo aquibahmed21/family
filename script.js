@@ -1,5 +1,6 @@
 import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
-import { serverFetch, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, openFamilyChooser, getSession } from './session.js';
+import { serverFetch, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, openFamilyChooser, getSession, adoptSharedFamily } from './session.js';
+import { initExtras, openPerson, renderOverview } from './extras.js';
 
 // Global variables
 let data = null;
@@ -15,6 +16,8 @@ document.addEventListener('DOMContentLoaded', async function ()
   setupSearchAndFilters();
 
   // Nobody has to sign in: the site opens read-only. A saved sign-in (valid for 3 days) keeps its role.
+  const params = new URLSearchParams(location.search);
+  adoptSharedFamily(params.get('family'));
   const signedIn = !!getSession();
   const container = document.querySelector(".container");
   container.setAttribute("role", uiRole());
@@ -73,7 +76,8 @@ const VIEW_PANES = {
   list: ['listContent', 'block'],
   diagram: ['diagramContent', 'block'],
   relations: ['relationsContent', 'block'],
-  columns: ['columnsContent', 'block']
+  columns: ['columnsContent', 'block'],
+  overview: ['overviewContent', 'block']
 };
 
 let lastShownView = null;
@@ -108,6 +112,7 @@ function applyViewVisibility()
   else if (currentView === 'diagram') renderDiagramView();
   else if (currentView === 'relations') renderRelationsView();
   else if (currentView === 'columns') renderColumnsView();
+  else if (currentView === 'overview') renderOverview();
 }
 
 // Whether the current role may see this member at all
@@ -513,6 +518,12 @@ function describeRelation(nodes, chain)
     return ordered ? bloodTerm(ups, downs, female) : null;
   };
 
+  // In-laws: the spouse's parent, a child's spouse, the spouse's sibling or a sibling's spouse
+  const steps = expand(kinds).join(',');
+  const inLaw = { 'spouse,up': lastFemale ? 'mother-in-law' : 'father-in-law', 'down,spouse': lastFemale ? 'daughter-in-law' : 'son-in-law',
+    'spouse,up,down': lastFemale ? 'sister-in-law' : 'brother-in-law', 'up,down,spouse': lastFemale ? 'sister-in-law' : 'brother-in-law' }[steps];
+  if (inLaw) return `${nameB} is ${nameA}'s ${inLaw}.`;
+
   const spouseSteps = kinds.filter(k => k === 'spouse').length;
   if (kinds.length === 2 && spouseSteps === 2)
   {
@@ -521,8 +532,17 @@ function describeRelation(nodes, chain)
   }
   if (spouseSteps === 0)
   {
-    const term = blood(kinds, lastFemale);
-    if (term) return `${nameB} is ${nameA}'s ${term}.`;
+    let term = blood(kinds, lastFemale);
+    if (term)
+    {
+      // Which side of the family: the first step up goes through the father or the mother
+      if (kinds[0] === 'up' && /uncle|aunt|grand(father|mother)|cousin/.test(term))
+      {
+        const viaMother = nodes.get(chain[1].path).m.gender === 'Female';
+        term = /cousin/.test(term) ? `${term} (${viaMother ? "mother's" : "father's"} side)` : `${viaMother ? 'maternal' : 'paternal'} ${term}`;
+      }
+      return `${nameB} is ${nameA}'s ${term}.`;
+    }
   }
   else if (spouseSteps === 1 && kinds.length === 1)
   {
@@ -785,6 +805,7 @@ function loadFamilyTree()
     applyViewVisibility();
     collapseAll();
     document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
+    afterTreeLoaded();
   }
   serverFetch(familyPath())
     .then(response =>
@@ -813,6 +834,7 @@ function loadFamilyTree()
         applyViewVisibility();
         collapseAll();
         document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
+        afterTreeLoaded();
       }
       else
       {
@@ -830,6 +852,53 @@ function loadFamilyTree()
           `;
     });
 }
+
+// Runs once, when a tree is first on screen: wires up the extras, opens a shared person, or goes back
+// to the person this browser looked at last.
+let bootDone = false;
+const lastPersonKey = () => 'lastPerson:' + (currentFamily() || '');
+const pathBySerial = (serial) => collectMembers().find(m => String(m.serial) === String(serial))?.path || null;
+
+function rememberPerson(path)
+{
+  const serial = safeGetByPath(path)?.serial;
+  if (serial != null) { try { localStorage.setItem(lastPersonKey(), String(serial)); } catch (e) { /* storage blocked */ } }
+}
+
+function afterTreeLoaded()
+{
+  if (bootDone) return;
+  bootDone = true;
+  initExtras({
+    person: safeGetByPath,
+    members: collectMembers,
+    ageOf,
+    relationLines,
+    openPhotoViewer,
+    setView,
+    navigate: navigateToPath,
+    isReader: () => getCurrentRole() === 'reader'
+  });
+  if (currentView === 'overview') renderOverview();
+  const params = new URLSearchParams(location.search);
+  const shared = params.get('person');
+  if (params.has('person') || params.has('family')) history.replaceState(null, '', location.pathname);
+  if (shared)
+  {
+    const path = pathBySerial(shared);
+    if (path) { setView('tree'); navigateToPath(path); hideBackButton(); openPerson(path); }
+    return;
+  }
+  if (currentView === 'tree')
+  {
+    let saved = null;
+    try { saved = localStorage.getItem(lastPersonKey()); } catch (e) { /* storage blocked */ }
+    const path = saved && pathBySerial(saved);
+    if (path && path !== 'root') { navigateToPath(path); hideBackButton(); }
+  }
+}
+
+const hideBackButton = () => { const b = document.getElementById('backToResultsBtn'); if (b) b.style.display = 'none'; };
 
 // Render the complete family tree
 // ---------- Focus view: show one person's branch as the root, with a breadcrumb of ancestors ----------
@@ -954,6 +1023,9 @@ function collectMembers()
       dod: member.dod || '',
       status: member.status || '',
       religion: member.religion || '',
+      address: member.address || '',
+      alternateName: member.alternateName || '',
+      story: member.story || '',
       generation: (path.match(/\.children\[/g) || []).length + 1,
       // Relatives, so a result can be recognised without opening it
       relation,
@@ -997,6 +1069,60 @@ function relationLines(m)
   return lines;
 }
 
+// ---------- Search matching: names, other names, place, religion, years and serials, forgiving small typos ----------
+const foldText = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+// True when a and b differ by at most `max` single-letter edits
+function withinEdits(a, b, max)
+{
+  if (Math.abs(a.length - b.length) > max) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++)
+  {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++)
+    {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < best) best = cur[j];
+    }
+    if (best > max) return false;
+    prev = cur;
+  }
+  return prev[b.length] <= max;
+}
+
+/** null when the person does not match; otherwise { place } telling whether the place text was what matched. */
+function matchQuery(m, q)
+{
+  const tokens = foldText(q).split(/[\s,]+/).filter(Boolean);
+  const nameWords = foldText(`${m.name} ${m.alternateName} ${m.religion}`).split(/[^a-z0-9]+/).filter(Boolean);
+  const placeText = foldText(m.address);
+  const placeWords = placeText.split(/[^a-z0-9]+/).filter(Boolean);
+  const years = [m.dob, m.dod].map(d => (/^(\d{4})/.exec(d || '') || [])[1]).filter(Boolean);
+  let place = false;
+  for (const t of tokens)
+  {
+    const bare = t.replace(/^#/, '');
+    if (t.startsWith('#') || /^\d+$/.test(t))
+    {
+      if (m.serial !== null && String(m.serial) === bare) continue;
+      if (/^\d{4}$/.test(bare) && years.includes(bare)) continue;
+      return null;
+    }
+    if (nameWords.some(w => w.includes(t))) continue;
+    if (placeText.includes(t)) { place = true; continue; }
+    if (t.length >= 4)
+    {
+      const tol = t.length >= 8 ? 2 : 1;
+      if (nameWords.some(w => withinEdits(t, w.slice(0, Math.max(t.length, 1)), tol) || withinEdits(t, w, tol))) continue;
+      if (placeWords.some(w => withinEdits(t, w, tol))) { place = true; continue; }
+    }
+    return null;
+  }
+  return { place };
+}
+
 function setupSearchAndFilters()
 {
   const input = document.getElementById('searchInput');
@@ -1030,14 +1156,12 @@ function setupSearchAndFilters()
       if (children === 'no' && m.childrenCount > 0) return false;
       if (spouses === 'yes' && m.spousesCount <= 0) return false;
       if (spouses === 'no' && m.spousesCount > 0) return false;
-      // query
+      // query: every word must match the name, another name, place, religion, a year or the serial
       if (q)
       {
-        const nameHit = m.name.toLowerCase().includes(q);
-        const serialHit = q.startsWith('#')
-          ? (m.serial !== null && (`#${m.serial}` === q))
-          : (m.serial !== null && (`${m.serial}` === q));
-        if (!nameHit && !serialHit) return false;
+        const info = matchQuery(m, q);
+        if (!info) return false;
+        m._place = info.place;
       }
       return true;
     }).slice(0, 300);
@@ -1061,6 +1185,7 @@ function setupSearchAndFilters()
         .map(t => `<span class="result-tag">${t}</span>`).join('')
         + (`<span class="result-tag life ${isDeceasedMember(m) ? 'deceased' : 'alive'}"><i class="fas fa-${isDeceasedMember(m) ? 'dove' : 'seedling'}"></i> ${isDeceasedMember(m) ? 'Deceased' : 'Alive'}</span>`);
       const lines = relationLines(m);
+      if (q && m._place && m.address) lines.unshift({ icon: 'fa-location-dot', text: esc(m.address.length > 60 ? m.address.slice(0, 60) + '…' : m.address) });
       return `<div class="result-item" data-path="${m.path}" tabindex="0">
          <span class="result-avatar ${String(m.gender).toLowerCase()}">${initial}</span>
          <span class="result-main">
@@ -1236,6 +1361,7 @@ function setupSearchAndFilters()
 async function navigateToPath(path)
 {
   if (!path) return;
+  rememberPerson(path);
   const backBtn = document.getElementById('backToResultsBtn');
   if (backBtn) backBtn.style.display = 'inline-flex';
   if (focusPath && !(path === focusPath || path.startsWith(focusPath + '.'))) focusPath = null;
@@ -1891,6 +2017,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
             ${member.notes ? `<div class="member-notes"><i class="fas fa-quote-left"></i> ${member.notes}</div>` : ''}
           </div>
           <div class="card-corner">
+            <button type="button" class="corner-btn" onclick="openPerson('${path}')" title="Open profile" aria-label="Open profile"><i class="fas fa-id-card"></i></button>
             ${hasBranch || path !== 'root' ? `<button type="button" class="corner-btn" onclick="focusOn('${path}')" title="Focus on this branch" aria-label="Focus on this branch"><i class="fas fa-bullseye"></i></button>` : ''}
             <button type="button" class="corner-btn more-btn" onclick="toggleCardTools(this)" title="More actions" aria-label="More actions" aria-expanded="false"><i class="fas fa-ellipsis"></i></button>
           </div>
@@ -2426,6 +2553,7 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
     // Blank means "none", which the blank-skipping loop above cannot express
     if (!memberData.image) delete member.image;
     if (!memberData.photos) delete member.photos;
+    for (const k of ['story', 'anniversary']) if (!memberData[k]) delete member[k];
     // An empty choice means "no other parent", which the blank-skipping loop above cannot express
     if (!memberData.coParent && !document.getElementById('coParentGroup').hidden) delete member.coParent;
 
@@ -2850,6 +2978,7 @@ window.unlinkCoParent = unlinkCoParent;
 window.closeLinkModal = closeLinkModal;
 window.importJSON = importJSON;
 window.navigateToPath = navigateToPath;
+window.openPerson = openPerson;
 window.setView = setView;
 // ---------- Profile picture and photos ----------
 let modalPics = { image: '', photos: [] };

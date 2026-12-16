@@ -23,10 +23,9 @@ const urls = new Map();   // "thumb:<id>" | "full:<id>" -> Promise<object URL>
 /** Sets the file store up for the current login and server address. */
 async function ready()
 {
-  const s = getSession();
-  if (!s) throw new Error('Please sign in first');
+  const s = getSession();                  // visitors (no sign-in) may look at pictures, not upload
   await resolveServer();
-  const key = s.token + '|' + currentServerBase();
+  const key = (s?.token ?? 'visitor') + '|' + currentServerBase();
   if (configuredFor !== key)
   {
     await configureFiles({ base: () => currentServerBase() || '', token: () => getSession()?.token ?? null, storable: true, project: 'family' });
@@ -37,6 +36,7 @@ async function ready()
 /** Uploads one picture (and its thumbnail) and returns its id. Only images are accepted. */
 export async function uploadPicture(file, onProgress)
 {
+  if (!getSession()) throw new Error('Sign in to add pictures');
   if (!/^image\//.test(file.type)) throw new Error(file.name + ' is not a picture');
   if (file.size > MAX_PICTURE_BYTES) throw new Error(file.name + ' is bigger than 25 MB');
   await ready();

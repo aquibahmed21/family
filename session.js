@@ -81,9 +81,9 @@ export function uiRole()
   return !s ? 'reader' : s.role === 'viewer' ? 'reader' : s.role;
 }
 export const canWrite = () => ['writer', 'admin', 'root'].includes(getSession()?.role);
-/** Signed in: the full tree. Not signed in: the server's redacted public copy. */
+/** Signed in: the full tree. Not signed in: the public copy (same data, read-only). */
 export const familyPath = () => (getSession() ? '/family/' : '/public/family/') + currentFamily();
-/** Browser copy of the tree, one per family; the public (redacted) copy is kept apart from the full one. */
+/** Browser copy of the tree, one per family; the public copy is kept apart from the signed-in one. */
 export const localKey = () => CACHE_PREFIX + (getSession() ? '' : ':public') + ':' + currentFamily();
 
 // ---- talking to the server ------------------------------------------------------------------
@@ -116,7 +116,7 @@ export async function serverFetch(path, options = {}, { auth = true } = {})
 }
 
 /** JSON in, JSON out; throws an Error carrying the server's message. */
-async function api(path, method = 'GET', body)
+export async function api(path, method = 'GET', body)
 {
   const res = await serverFetch(path, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   let out = null;
@@ -126,7 +126,7 @@ async function api(path, method = 'GET', body)
 }
 
 // ---- tiny DOM helper (text is always set as text, never as HTML) -----------------------------
-function h(tag, props, ...kids)
+export function h(tag, props, ...kids)
 {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {}))
@@ -139,7 +139,7 @@ function h(tag, props, ...kids)
   return el;
 }
 
-function overlay(title, body, { closable = true, onClose } = {})
+export function overlay(title, body, { closable = true, onClose } = {})
 {
   const close = () => { box.remove(); onClose?.(); };
   const box = h('div', { class: 'auth-overlay', role: 'dialog', 'aria-modal': 'true' },
@@ -151,8 +151,8 @@ function overlay(title, body, { closable = true, onClose } = {})
   return { box, close };
 }
 
-const status = () => h('p', { class: 'auth-msg', role: 'status' });
-const say = (el, text, bad = true) => { el.textContent = text; el.classList.toggle('ok', !bad); };
+export const status = () => h('p', { class: 'auth-msg', role: 'status' });
+export const say = (el, text, bad = true) => { el.textContent = text; el.classList.toggle('ok', !bad); };
 
 // ---- login ----------------------------------------------------------------------------------
 /** The full-tree copies kept in this browser: gone when somebody signs out, so the next visitor cannot read them. */
@@ -286,6 +286,7 @@ export function openAccount()
   const initial = (s.label || '?').trim().charAt(0).toUpperCase();
 
   const actions = [
+    ['admin', 'root'].includes(s.role) && fam ? action('inbox', 'Suggestions & history', () => { o.close(); import('./extras.js').then(m => m.openManage()); }) : null,
     s.role === 'root' ? action('people-roof', 'Switch family', () => { o.close(); openFamilyChooser(false); }) : null
   ].filter(Boolean);
 
@@ -300,4 +301,13 @@ export function openAccount()
     h('div', { class: 'acct-actions' }, ...actions),
     action('right-from-bracket', 'Log out', logout, 'danger'),
     msg);
+}
+
+/** A shared link names a family (?family=id): open that one, unless somebody is signed in to another. */
+export function adoptSharedFamily(id)
+{
+  if (!id || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) return;
+  const s = getSession();
+  if (!s) { if (store.get(PUBLIC_FAMILY_KEY) !== id) { store.set(PUBLIC_FAMILY_KEY, id); store.set(FAMILY_NAME_KEY, id); } }
+  else if (s.role === 'root') store.set(ROOT_FAMILY_KEY, id);
 }

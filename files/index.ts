@@ -116,7 +116,7 @@ export const Files = {
    * it or cannot be reached. Retry is bounded so the caller can fall back quickly.
    */
   async fetch(id: string, opts: { onProgress?: (received: number, total: number) => void } = {}): Promise<Blob> {
-    if (!cfg?.token()) throw new Error('not signed in');
+    if (!cfg) throw new Error('files not configured');
     await download(getChannel(), store, id, { chunkKb: chunkKb(), onProgress: opts.onProgress, retry: { tries: 2, baseMs: 300 } });
     const d = await store.detail(id);
     if (!d.blob) throw new Error('server returned no bytes');
@@ -128,7 +128,7 @@ export const Files = {
    * be asked (offline, not signed in), so a caller never mistakes "unknown" for "not there".
    */
   async onServer(id: string): Promise<boolean> {
-    if (!cfg?.token()) throw new Error('not signed in');
+    if (!cfg) throw new Error('files not configured');
     try {
       await getChannel().requestRetry({ type: MSG.DOWNLOAD_METADATA, id }, [MSG.DOWNLOAD_METADATA], { tries: 2, baseMs: 300 });
       return true;
@@ -143,7 +143,7 @@ export const Files = {
    * server cannot be asked (offline, not signed in). Kept by the caller, not in the file cache.
    */
   async fetchThumbnail(id: string): Promise<Blob | null> {
-    if (!cfg?.token()) throw new Error('not signed in');
+    if (!cfg) throw new Error('files not configured');
     try {
       const reply = await getChannel().requestRetry({ type: MSG.DOWNLOAD_THUMBNAIL, id }, [MSG.DOWNLOAD_THUMBNAIL], { tries: 2, baseMs: 300 });
       return thumbBlob(await toArrayBuffer(reply.data));
