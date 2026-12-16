@@ -4376,6 +4376,9 @@ const Files = {
 const POINTER_URL = "https://aquibahmed21.github.io/server/server-url.json";
 const SESSION_KEY = "fam_session";
 const ROOT_FAMILY_KEY = "fam_root_family";
+const PUBLIC_FAMILY_KEY = "fam_public_family";
+const FAMILY_NAME_KEY = "fam_family_name";
+const NOTICE_KEY = "fam_notice";
 const CACHE_PREFIX = "familyTreeData";
 const store = {
   get(k) {
@@ -4420,12 +4423,26 @@ async function resolveServer(force) {
   return serverBase;
 }
 const currentServerBase = () => serverBase;
-function getSession() {
+function tokenExpiry(token) {
   try {
-    return JSON.parse(store.get(SESSION_KEY)) || null;
+    const b = String(token).split(".")[0].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(b + "=".repeat((4 - b.length % 4) % 4))).e || 0;
   } catch (e) {
+    return 0;
+  }
+}
+function getSession() {
+  let s = null;
+  try {
+    s = JSON.parse(store.get(SESSION_KEY));
+  } catch (e) {
+  }
+  if (!s || !s.token) return null;
+  if (tokenExpiry(s.token) < Date.now()) {
+    clearSession();
     return null;
   }
+  return s;
 }
 function setSession(s) {
   store.set(SESSION_KEY, JSON.stringify(s));
@@ -4434,9 +4451,15 @@ function clearSession() {
   store.del(SESSION_KEY);
   store.del(ROOT_FAMILY_KEY);
 }
+function leaveNotice(text) {
+  try {
+    sessionStorage.setItem(NOTICE_KEY, text);
+  } catch (e) {
+  }
+}
 function currentFamily() {
   const s = getSession();
-  if (!s) return null;
+  if (!s) return store.get(PUBLIC_FAMILY_KEY);
   return s.role === "root" ? store.get(ROOT_FAMILY_KEY) : s.family;
 }
 function uiRole() {
@@ -4447,8 +4470,8 @@ const canWrite = () => {
   var _a2;
   return ["writer", "admin", "root"].includes((_a2 = getSession()) == null ? void 0 : _a2.role);
 };
-const familyPath = () => "/family/" + currentFamily();
-const localKey = () => CACHE_PREFIX + ":" + currentFamily();
+const familyPath = () => (getSession() ? "/family/" : "/public/family/") + currentFamily();
+const localKey = () => CACHE_PREFIX + (getSession() ? "" : ":public") + ":" + currentFamily();
 async function serverFetch(path, options = {}, { auth = true } = {}) {
   const attempt = async (force) => {
     const base = await resolveServer(force);
@@ -4467,20 +4490,12 @@ async function serverFetch(path, options = {}, { auth = true } = {}) {
   }
   if (res.status === 401 && auth && getSession()) {
     clearSession();
-    showLogin("Your session ended. Please sign in again.");
+    purgePrivateCaches();
+    leaveNotice("Your session ended. Please sign in again.");
+    location.reload();
     throw new Error("login required");
   }
   return res;
-}
-async function api(path, method = "GET", body) {
-  const res = await serverFetch(path, body === void 0 ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  let out = null;
-  try {
-    out = await res.json();
-  } catch (e) {
-  }
-  if (!res.ok) throw new Error((out == null ? void 0 : out.error) || "server answered " + res.status);
-  return out;
 }
 function h(tag, props, ...kids) {
   const el = document.createElement(tag);
@@ -4518,18 +4533,24 @@ const say = (el, text, bad = true) => {
   el.textContent = text;
   el.classList.toggle("ok", !bad);
 };
-let loginWaiters = [];
+function purgePrivateCaches() {
+  try {
+    for (const k of Object.keys(localStorage))
+      if (k.startsWith(CACHE_PREFIX + ":") && !k.startsWith(CACHE_PREFIX + ":public:")) localStorage.removeItem(k);
+  } catch (e) {
+  }
+}
 let loginBox = null;
 function showLogin(message) {
   if (loginBox) {
-    loginBox.msg && say(loginBox.msg, message || "");
+    say(loginBox.msg, message || "");
     return;
   }
   const msg = status();
-  const id = h("input", { class: "auth-input", placeholder: "Family ID, e.g. sc_majid", autocomplete: "username", autocapitalize: "none", spellcheck: "false", required: true });
+  const id = h("input", { class: "auth-input", placeholder: "Family ID, or root", value: store.get(PUBLIC_FAMILY_KEY) || "", autocomplete: "username", autocapitalize: "none", spellcheck: "false", required: true });
   const pin = h("input", { class: "auth-input", type: "password", inputmode: "numeric", placeholder: "PIN", autocomplete: "current-password", required: true });
   const go = h("button", { class: "auth-btn", type: "submit" }, "Sign in");
-  const form = h("form", { class: "auth-form" }, h("p", { class: "auth-hint" }, "Enter your family ID and PIN."), id, pin, go, msg);
+  const form = h("form", { class: "auth-form" }, h("p", { class: "auth-hint" }, "Sign in with your family ID and PIN to see more and make changes. Without signing in, the site is read-only."), id, pin, go, msg);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     go.disabled = true;
@@ -4539,10 +4560,7 @@ function showLogin(message) {
       const out = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(out.error || "sign-in failed (" + r.status + ")");
       setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label });
-      loginBox.close();
-      loginBox = null;
-      loginWaiters.forEach((f) => f());
-      loginWaiters = [];
+      location.reload();
     } catch (err) {
       say(msg, err.message);
       go.disabled = false;
@@ -4550,196 +4568,114 @@ function showLogin(message) {
       pin.focus();
     }
   });
-  const o = overlay("Family tree", form, { closable: false });
+  const o = overlay("Sign in", form, { onClose: () => {
+    loginBox = null;
+  } });
   loginBox = { close: o.close, msg };
   if (message) say(msg, message);
-  setTimeout(() => id.focus(), 50);
+  setTimeout(() => (id.value ? pin : id).focus(), 50);
 }
-function ensureLogin() {
-  if (getSession()) return Promise.resolve();
-  return new Promise((resolve) => {
-    loginWaiters.push(resolve);
-    showLogin();
-  });
-}
-function logout() {
+function logout(notice) {
   clearSession();
+  purgePrivateCaches();
+  if (typeof notice === "string" && notice) leaveNotice(notice);
   location.reload();
+}
+async function openFamilyChooser(blocking = false) {
+  const msg = status();
+  const list = h("div", { class: "acct-actions" }, h("p", { class: "auth-hint" }, "Loading…"));
+  const body = h("div", { class: "auth-form acct" }, h("p", { class: "auth-hint" }, "Pick a family to open its tree. You can look around without signing in."), list, msg);
+  const o = overlay("Choose a family", body, { closable: !blocking });
+  try {
+    const r = await serverFetch("/public/families", {}, { auth: false });
+    if (!r.ok) throw new Error("server answered " + r.status);
+    const fams = await r.json();
+    if (!fams.length) {
+      list.replaceChildren(h("p", { class: "auth-hint" }, "No families are available yet."));
+      return o;
+    }
+    const pick2 = (f) => {
+      const s = getSession();
+      store.set((s == null ? void 0 : s.role) === "root" ? ROOT_FAMILY_KEY : PUBLIC_FAMILY_KEY, f.id);
+      store.set(FAMILY_NAME_KEY, f.name);
+      location.reload();
+    };
+    list.replaceChildren(...fams.map((f) => action("people-roof", f.name, () => pick2(f))));
+  } catch (err) {
+    list.replaceChildren();
+    say(msg, "Could not load the families: " + err.message);
+  }
+  return o;
 }
 function mountAccountUI() {
   const s = getSession();
-  const btn2 = document.getElementById("acctBtn");
-  if (!btn2 || !s) return;
-  const fam = s.role === "root" ? currentFamily() || "all families" : s.familyName || s.family;
-  document.getElementById("acctLabel").textContent = `${s.label} · ${s.role}`;
-  btn2.title = `${fam} — account`;
-  btn2.hidden = false;
-  btn2.onclick = openAccount;
+  const btn = document.getElementById("acctBtn");
+  const famBtn = document.getElementById("familyBtn");
+  if (btn) {
+    document.getElementById("acctLabel").textContent = s ? `${s.label} · ${s.role}` : "Sign in";
+    btn.querySelector("i").className = "fas " + (s ? "fa-user-circle" : "fa-right-to-bracket");
+    btn.title = s ? "Account" : "Sign in with your family ID and PIN";
+    btn.hidden = false;
+    btn.onclick = s ? openAccount : () => showLogin();
+  }
+  if (famBtn && (!s || s.role === "root")) {
+    const fam = currentFamily();
+    document.getElementById("familyLabel").textContent = fam ? store.get(FAMILY_NAME_KEY) || fam : "Choose family";
+    famBtn.hidden = false;
+    famBtn.onclick = () => openFamilyChooser(false);
+  }
+  let notice = null;
+  try {
+    notice = sessionStorage.getItem(NOTICE_KEY);
+    sessionStorage.removeItem(NOTICE_KEY);
+  } catch (e) {
+  }
+  if (notice) showLogin(notice);
 }
-function row(...cells) {
-  return h("div", { class: "auth-row" }, ...cells);
-}
-const btn = (text, fn, cls = "") => h("button", { type: "button", class: "auth-btn small " + cls, onclick: fn }, text);
+const icon = (name) => h("i", { class: "fas fa-" + name });
+const action = (iconName, text, fn, cls = "") => h(
+  "button",
+  { type: "button", class: "acct-action " + cls, onclick: fn },
+  h("span", { class: "acct-action-ico" }, icon(iconName)),
+  h("span", { class: "acct-action-txt" }, text),
+  icon("chevron-right")
+);
 function openAccount() {
   const s = getSession();
   if (!s) return;
   const msg = status();
-  const body = h("div", { class: "auth-form" });
+  const body = h("div", { class: "auth-form acct" });
   const o = overlay("Account", body);
   const fam = s.role === "root" ? currentFamily() : s.family;
+  const famName = s.role === "root" ? fam || "All families" : s.familyName || s.family;
+  const initial = (s.label || "?").trim().charAt(0).toUpperCase();
+  const actions = [
+    s.role === "root" ? action("people-roof", "Switch family", () => {
+      o.close();
+      openFamilyChooser(false);
+    }) : null
+  ].filter(Boolean);
   body.append(
-    h("p", { class: "auth-hint" }, `${s.label} · ${s.role}`, fam ? ` · ${fam}` : ""),
-    s.role === "root" ? btn("Families…", () => {
-      o.close();
-      openFamilies();
-    }) : null,
-    s.role === "admin" || s.role === "root" && fam ? btn("People with access…", () => {
-      o.close();
-      openAccess(fam);
-    }) : null,
-    btn("Change my PIN…", () => {
-      o.close();
-      openChangePin();
-    }),
-    btn("Log out", logout, "danger"),
+    h(
+      "div",
+      { class: "acct-profile" },
+      h("span", { class: "acct-avatar" }, initial),
+      h(
+        "div",
+        { class: "acct-who" },
+        h("strong", {}, s.label || "Signed in"),
+        h(
+          "div",
+          { class: "acct-tags" },
+          h("span", { class: "acct-role " + s.role }, s.role),
+          famName ? h("span", { class: "acct-fam" }, icon("people-roof"), famName) : null
+        )
+      )
+    ),
+    h("div", { class: "acct-actions" }, ...actions),
+    action("right-from-bracket", "Log out", logout, "danger"),
     msg
   );
-}
-function openChangePin() {
-  const msg = status();
-  const cur = h("input", { class: "auth-input", type: "password", inputmode: "numeric", placeholder: "Current PIN", autocomplete: "current-password" });
-  const nw = h("input", { class: "auth-input", type: "password", inputmode: "numeric", placeholder: "New PIN (4-12 digits)", autocomplete: "new-password" });
-  const form = h("form", { class: "auth-form" }, cur, nw, h("button", { class: "auth-btn", type: "submit" }, "Change PIN"), msg);
-  const o = overlay("Change PIN", form);
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try {
-      const out = await api("/auth/change-pin", "POST", { current: cur.value, pin: nw.value });
-      setSession({ ...getSession(), token: out.token });
-      say(msg, "PIN changed.", false);
-      setTimeout(o.close, 900);
-    } catch (err) {
-      say(msg, err.message);
-    }
-  });
-}
-async function openFamilies(blocking = false) {
-  const msg = status();
-  const list = h("div", { class: "auth-list" });
-  const body = h("div", { class: "auth-form" }, list, msg);
-  const o = overlay("Families", body, { closable: !blocking });
-  const refresh = async () => {
-    list.replaceChildren(h("p", { class: "auth-hint" }, "Loading…"));
-    try {
-      const fams = await api("/families");
-      list.replaceChildren(...fams.length ? fams.map((f) => row(
-        h("div", { class: "auth-grow" }, h("strong", {}, f.name), h("small", {}, ` ${f.id} · ${f.users} PIN${f.users === 1 ? "" : "s"} · ${f.photos} photo${f.photos === 1 ? "" : "s"}`)),
-        btn("Open", () => {
-          store.set(ROOT_FAMILY_KEY, f.id);
-          location.reload();
-        }),
-        btn("Delete", async () => {
-          const typed = prompt(`This permanently deletes "${f.name}" with its tree, photos and PINs.
-Type the family id (${f.id}) to confirm:`);
-          if (typed !== f.id) return;
-          try {
-            await api("/family/" + f.id, "DELETE");
-            if (currentFamily() === f.id) store.del(ROOT_FAMILY_KEY);
-            refresh();
-          } catch (err) {
-            say(msg, err.message);
-          }
-        }, "danger")
-      )) : [h("p", { class: "auth-hint" }, "No families yet. Create the first one below.")]);
-    } catch (err) {
-      list.replaceChildren();
-      say(msg, err.message);
-    }
-  };
-  const id = h("input", { class: "auth-input", placeholder: "New family id, e.g. khan_family", autocapitalize: "none", spellcheck: "false" });
-  const name = h("input", { class: "auth-input", placeholder: "Display name (optional)" });
-  const pin = h("input", { class: "auth-input", inputmode: "numeric", placeholder: "Admin PIN for this family (4-12 digits)" });
-  const form = h("form", { class: "auth-form sub" }, h("h3", {}, "Create a family"), id, name, pin, h("button", { class: "auth-btn", type: "submit" }, "Create"));
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try {
-      await api("/families", "POST", { id: id.value.trim(), name: name.value.trim() || void 0, adminPin: pin.value.trim() });
-      id.value = name.value = pin.value = "";
-      say(msg, "Family created.", false);
-      refresh();
-    } catch (err) {
-      say(msg, err.message);
-    }
-  });
-  body.append(form, blocking ? btn("Log out", logout, "danger") : null);
-  refresh();
-  return o;
-}
-async function openAccess(family) {
-  const msg = status();
-  const list = h("div", { class: "auth-list" });
-  const body = h("div", { class: "auth-form" }, h("p", { class: "auth-hint" }, "Each person gets their own PIN and a role: viewer reads, writer edits, admin also manages access."), list, msg);
-  overlay("People with access · " + family, body);
-  const base = `/family/${family}/users`;
-  const refresh = async () => {
-    try {
-      const users = await api(base);
-      list.replaceChildren(...users.map((u) => {
-        const sel = h("select", { class: "auth-input slim", "aria-label": "Role" }, ...["viewer", "writer", "admin"].map((r) => h("option", { value: r, selected: r === u.role }, r)));
-        sel.addEventListener("change", async () => {
-          try {
-            await api(`${base}/${u.id}`, "PATCH", { role: sel.value });
-            say(msg, "Role updated.", false);
-          } catch (err) {
-            say(msg, err.message);
-            refresh();
-          }
-        });
-        return row(
-          h("div", { class: "auth-grow" }, h("strong", {}, u.label)),
-          sel,
-          btn("New PIN", async () => {
-            const p = prompt(`New PIN for ${u.label} (4-12 digits):`);
-            if (!p) return;
-            try {
-              await api(`${base}/${u.id}`, "PATCH", { pin: p.trim() });
-              say(msg, "PIN changed.", false);
-            } catch (err) {
-              say(msg, err.message);
-            }
-          }),
-          btn("Remove", async () => {
-            if (!confirm(`Remove ${u.label}? Their PIN will stop working.`)) return;
-            try {
-              await api(`${base}/${u.id}`, "DELETE");
-              refresh();
-            } catch (err) {
-              say(msg, err.message);
-            }
-          }, "danger")
-        );
-      }));
-    } catch (err) {
-      say(msg, err.message);
-    }
-  };
-  const label = h("input", { class: "auth-input", placeholder: "Name, e.g. Cousin Ali" });
-  const role = h("select", { class: "auth-input", "aria-label": "Role" }, ...["viewer", "writer", "admin"].map((r) => h("option", { value: r }, r)));
-  const pin = h("input", { class: "auth-input", inputmode: "numeric", placeholder: "PIN (4-12 digits)" });
-  const form = h("form", { class: "auth-form sub" }, h("h3", {}, "Add a person"), label, role, pin, h("button", { class: "auth-btn", type: "submit" }, "Add"));
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try {
-      await api(base, "POST", { label: label.value.trim(), role: role.value, pin: pin.value.trim() });
-      label.value = pin.value = "";
-      say(msg, "Added.", false);
-      refresh();
-    } catch (err) {
-      say(msg, err.message);
-    }
-  });
-  body.append(form);
-  refresh();
 }
 const MAX_PICTURE_BYTES = 25 * 1024 * 1024;
 const ID_RE = /^[0-9a-f]{64}_\d+$/;
@@ -4819,14 +4755,16 @@ if (currentView === "families") currentView = "relations";
 document.addEventListener("DOMContentLoaded", async function() {
   document.querySelector(".container").setAttribute("data-view", currentView);
   setupSearchAndFilters();
-  await ensureLogin();
+  const signedIn = !!getSession();
+  const container = document.querySelector(".container");
+  container.setAttribute("role", uiRole());
+  if (!signedIn) container.setAttribute("data-public", "");
   mountAccountUI();
-  if (getSession().role === "root" && !currentFamily()) {
+  if (!currentFamily()) {
     document.getElementById("loadingState").style.display = "none";
-    openFamilies(true);
+    openFamilyChooser(true);
     return;
   }
-  document.querySelector(".container").setAttribute("role", uiRole());
   loadFamilyTree();
 });
 function escAttr(v) {
@@ -4840,10 +4778,10 @@ function setView(view) {
   currentView = view;
   localStorage.setItem("view", view);
   document.querySelector(".container").setAttribute("data-view", view);
-  document.querySelectorAll(".view-btn").forEach((btn2) => {
-    const active = btn2.dataset.view === view;
-    btn2.classList.toggle("active", active);
-    btn2.setAttribute("aria-pressed", active ? "true" : "false");
+  document.querySelectorAll(".view-btn").forEach((btn) => {
+    const active = btn.dataset.view === view;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
   if (data) {
     applyViewVisibility();
@@ -4857,25 +4795,32 @@ const VIEW_PANES = {
   relations: ["relationsContent", "block"],
   columns: ["columnsContent", "block"]
 };
+let lastShownView = null;
 function applyViewVisibility() {
   queueMicrotask(renderPinnedBar);
-  document.querySelectorAll(".view-btn").forEach((btn2) => {
-    const active = btn2.dataset.view === currentView;
-    btn2.classList.toggle("active", active);
-    btn2.setAttribute("aria-pressed", active ? "true" : "false");
+  document.querySelectorAll(".view-btn").forEach((btn) => {
+    const active = btn.dataset.view === currentView;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
+  const changed = lastShownView !== currentView;
   Object.entries(VIEW_PANES).forEach(([view, [id, display]]) => {
     const pane = document.getElementById(id);
-    if (pane) pane.style.display = currentView === view ? display : "none";
+    if (!pane) return;
+    pane.style.display = currentView === view ? display : "none";
+    if (changed && currentView === view && lastShownView !== null) {
+      pane.classList.remove("pane-enter");
+      void pane.offsetWidth;
+      pane.classList.add("pane-enter");
+    }
   });
+  lastShownView = currentView;
   if (currentView === "list") renderListView();
   else if (currentView === "diagram") renderDiagramView();
   else if (currentView === "relations") renderRelationsView();
   else if (currentView === "columns") renderColumnsView();
 }
 function canSee(member, role = getCurrentRole()) {
-  if ((role === "reader" || role === "writer") && (member.privacy === "private" || member.privacy === "protected")) return false;
-  if (role === "admin" && member.privacy === "private") return false;
   return true;
 }
 function safeGetByPath(path) {
@@ -4903,28 +4848,26 @@ function ageOf(m) {
 function renderListView() {
   const listEl = document.getElementById("listContent");
   if (!listEl) return;
-  const role = getCurrentRole();
+  getCurrentRole();
   let members = collectMembers().filter((m) => {
-    if ((role === "reader" || role === "writer") && (m.privacy === "private" || m.privacy === "protected")) return false;
-    if (role === "admin" && m.privacy === "private") return false;
     return true;
   });
   if (listSort === "name") members.sort((a, b) => (a.name || "~").localeCompare(b.name || "~"));
   else if (listSort === "serial") members.sort((a, b) => (a.serial ?? Infinity) - (b.serial ?? Infinity));
   else if (listSort === "generation") members = members.map((m, i) => [m, i]).sort((a, b) => a[0].generation - b[0].generation || a[1] - b[1]).map((p) => p[0]);
   const card = (m) => {
-    const displayName = role === "reader" ? "Private" : m.name || "Unnamed";
-    const initial = role === "reader" ? "?" : displayName.trim().charAt(0).toUpperCase();
-    const age = role === "reader" ? null : ageOf(m);
+    const displayName = m.name || "Unnamed";
+    const initial = displayName.trim().charAt(0).toUpperCase();
+    const age = ageOf(m);
     const chips = [];
-    if (role !== "reader" && m.maritalStatus) chips.push(`<span class="result-tag">${m.maritalStatus}</span>`);
-    if (role !== "reader") {
+    if (m.maritalStatus) chips.push(`<span class="result-tag">${m.maritalStatus}</span>`);
+    {
       const dead = isDeceasedMember(m);
       chips.push(`<span class="result-tag life ${dead ? "deceased" : "alive"}"><i class="fas fa-${dead ? "dove" : "seedling"}"></i> ${dead ? "Deceased" : "Alive"}</span>`);
     }
     if (age !== null) chips.push(`<span class="result-tag">${m.dod ? "Died aged " + age : age + " yrs"}</span>`);
-    if (role !== "reader" && m.religion) chips.push(`<span class="result-tag">${m.religion}</span>`);
-    const lines = role === "reader" ? [] : relationLines(m);
+    if (m.religion) chips.push(`<span class="result-tag">${m.religion}</span>`);
+    const lines = relationLines(m);
     return `<div class="person-card${m.dod ? " deceased" : ""}" data-path="${m.path}" tabindex="0">
       <span class="result-avatar ${String(m.gender).toLowerCase()}">${initial}</span>
       <div class="person-main">
@@ -4977,6 +4920,8 @@ function renderDiagramView() {
   if (!el || !data || !data.rootPerson) return;
   const prev = el.querySelector(".diagram-scroll");
   const scroll = prev ? { left: prev.scrollLeft, top: prev.scrollTop } : { left: 0, top: 0 };
+  const prevRootNode = prev && prev.querySelector(".chart-person");
+  const prevRootX = prevRootNode ? prevRootNode.getBoundingClientRect().left - prev.getBoundingClientRect().left : null;
   const people = collectMembers();
   const generations = people.reduce((n, m) => Math.max(n, m.generation), 0);
   el.innerHTML = `
@@ -5008,8 +4953,14 @@ function renderDiagramView() {
     </div>
     <p class="diagram-hint"><i class="fas fa-hand"></i> Drag to pan · click a person to open them in the tree</p>`;
   const scrollEl = el.querySelector(".diagram-scroll");
-  scrollEl.scrollLeft = scroll.left;
   scrollEl.scrollTop = scroll.top;
+  const rootNode = scrollEl.querySelector(".chart-person");
+  if (rootNode) {
+    const vp = scrollEl.getBoundingClientRect();
+    const rootX = rootNode.getBoundingClientRect().left - vp.left;
+    const wantX = prevRootX !== null ? prevRootX : (vp.width - rootNode.offsetWidth) / 2;
+    scrollEl.scrollLeft = Math.max(0, rootX - wantX + 0);
+  } else scrollEl.scrollLeft = scroll.left;
   let drag = null;
   let moved = false;
   scrollEl.onpointerdown = (e) => {
@@ -5064,16 +5015,16 @@ function renderDiagramView() {
   };
 }
 function personInitial(m, role) {
-  return role === "reader" ? "?" : (m.name || "U").trim().charAt(0).toUpperCase();
+  return (m.name || "U").trim().charAt(0).toUpperCase();
 }
 function isDeceasedMember(m) {
   return !!(m.dod && m.dod.trim()) || (m.status || "").toLowerCase() === "deceased";
 }
 function personChip(m, path, role) {
-  const name = role === "reader" ? "Private" : m.name || "Unnamed";
+  const name = m.name || "Unnamed";
   const cls = `${m.gender === "Female" ? "female" : "male"}${isDeceasedMember(m) ? " deceased" : ""}`;
   return `<button type="button" class="person-chip ${cls}" data-path="${path}" title="Open ${name} in the tree">
-    <span class="mini-avatar">${personInitial(m, role)}</span>${name}<small>#${m.serial ?? "N/A"}</small></button>`;
+    <span class="mini-avatar">${personInitial(m)}</span>${name}<small>#${m.serial ?? "N/A"}</small></button>`;
 }
 let relA = null;
 let relB = null;
@@ -5087,13 +5038,13 @@ function buildRelationGraph(role) {
     if (!member || !canSee(member, role)) return;
     const me = node(member, path);
     (member.spouses || []).forEach((sp, i) => {
-      if (!canSee(sp, role)) return;
+      if (!canSee(sp, role)) ;
       const spPath = `${path}.spouses[${i}]`;
       const s = node(sp, spPath);
       me.spouse.push(spPath);
       s.spouse.push(path);
       (sp.children || []).forEach((ch, k) => {
-        if (!canSee(ch, role)) return;
+        if (!canSee(ch, role)) ;
         const chPath = `${spPath}.children[${k}]`;
         const c = node(ch, chPath);
         c.up.push(spPath, path);
@@ -5103,7 +5054,7 @@ function buildRelationGraph(role) {
       });
     });
     (member.children || []).forEach((ch, i) => {
-      if (!canSee(ch, role)) return;
+      if (!canSee(ch, role)) ;
       const chPath = `${path}.children[${i}]`;
       const c = node(ch, chPath);
       c.up.push(path);
@@ -5210,10 +5161,6 @@ function renderRelationsView() {
   const el = document.getElementById("relationsContent");
   if (!el || !data || !data.rootPerson) return;
   const role = getCurrentRole();
-  if (role === "reader") {
-    el.innerHTML = '<p class="col-empty">The relationship finder is not available for your role.</p>';
-    return;
-  }
   const nodes = buildRelationGraph(role);
   const label = (n) => `${n.m.name || "Unnamed"} #${n.m.serial ?? "N/A"}`;
   const byLabel = new Map([...nodes.values()].map((n) => [label(n), n.path]));
@@ -5225,18 +5172,21 @@ function renderRelationsView() {
   let result = '<p class="col-empty">Pick two people to see how they are connected.</p>';
   if (relA && relB && !chain) result = '<p class="col-empty">No connection was found between these two people.</p>';
   if (chain) {
-    result = `<div class="rel-summary"><i class="fas fa-link"></i> ${describeRelation(nodes, chain)}</div>
-      <ol class="rel-chain">${chain.map((s, i) => `<li>
+    const steps = chain.length - 1;
+    result = `<div class="rel-summary"><span class="rel-badge"><i class="fas fa-link"></i></span>
+        <div class="rel-summary-text"><small>Relationship</small><span>${describeRelation(nodes, chain)}</span></div>
+        <span class="rel-steps">${steps} step${steps === 1 ? "" : "s"}</span></div>
+      <ol class="rel-chain">${chain.map((s, i) => `<li class="rel-step${i === 0 ? " first" : ""}${i === chain.length - 1 ? " last" : ""}">
         ${i ? `<span class="rel-hop"><i class="fas fa-arrow-down-long"></i> ${hop[s.via]}</span>` : ""}
-        ${personChip(nodes.get(s.path).m, s.path, role)}</li>`).join("")}</ol>`;
+        ${personChip(nodes.get(s.path).m, s.path)}</li>`).join("")}</ol>`;
   }
   el.innerHTML = `
     <datalist id="relPeople">${[...byLabel.keys()].map((k) => `<option value="${k.replace(/"/g, "")}"></option>`).join("")}</datalist>
     <div class="rel-form">
-      <label class="field-pill"><i class="fas fa-user"></i>
+      <label class="field-pill"><span class="rel-cap">From</span>
         <input id="relA" list="relPeople" placeholder="First person (name or #serial)" value="${textOf(relA).replace(/"/g, "")}" autocomplete="off"></label>
       <button type="button" class="icon-btn" id="relSwap" title="Swap" aria-label="Swap people"><i class="fas fa-right-left"></i></button>
-      <label class="field-pill"><i class="fas fa-user"></i>
+      <label class="field-pill"><span class="rel-cap">To</span>
         <input id="relB" list="relPeople" placeholder="Second person (name or #serial)" value="${textOf(relB).replace(/"/g, "")}" autocomplete="off"></label>
     </div>
     <div class="rel-result">${result}</div>`;
@@ -5274,23 +5224,23 @@ function renderColumnsView() {
     valid.push(p2);
   }
   columnsSel = valid.length ? valid : ["root"];
-  const row2 = (m, path, selected) => {
+  const row = (m, path, selected) => {
     const hasKin = m.spouses && m.spouses.length || m.children && m.children.length;
-    const meta = role === "reader" ? "" : [m.maritalStatus, isDeceasedMember(m) ? "deceased" : ""].filter(Boolean).join(" · ");
+    const meta = [m.maritalStatus, isDeceasedMember(m) ? "deceased" : ""].filter(Boolean).join(" · ");
     return `<button type="button" class="col-row${selected ? " selected" : ""}" data-path="${path}">
-      <span class="result-avatar ${m.gender === "Female" ? "female" : "male"}${isDeceasedMember(m) ? " deceased" : ""}">${personInitial(m, role)}</span>
-      <span class="col-text"><strong>${role === "reader" ? "Private" : m.name || "Unnamed"}</strong>${meta ? `<small>${meta}</small>` : ""}</span>
+      <span class="result-avatar ${m.gender === "Female" ? "female" : "male"}${isDeceasedMember(m) ? " deceased" : ""}">${personInitial(m)}</span>
+      <span class="col-text"><strong>${m.name || "Unnamed"}</strong>${meta ? `<small>${meta}</small>` : ""}</span>
       <small class="col-serial">#${m.serial ?? "N/A"}</small>
       ${hasKin ? '<i class="fas fa-chevron-right col-caret"></i>' : ""}
     </button>`;
   };
-  const section = (title, icon, parentPath, type, list, selectedPath) => {
+  const section = (title, icon2, parentPath, type, list, selectedPath) => {
     const rows = list.map((m, i) => ({ m, path: `${parentPath}.${type}[${i}]` })).filter((x) => canSee(x.m, role));
     if (!rows.length) return "";
-    return `<h4 class="col-title"><i class="fas ${icon}"></i> ${title} <span>${rows.length}</span></h4>
-      ${rows.map((x) => row2(x.m, x.path, x.path === selectedPath)).join("")}`;
+    return `<h4 class="col-title"><i class="fas ${icon2}"></i> ${title} <span>${rows.length}</span></h4>
+      ${rows.map((x) => row(x.m, x.path, x.path === selectedPath)).join("")}`;
   };
-  const columns = [`<div class="col"><h4 class="col-title"><i class="fas fa-seedling"></i> Family head</h4>${row2(data.rootPerson, "root", columnsSel[0] === "root")}</div>`];
+  const columns = [`<div class="col"><h4 class="col-title"><i class="fas fa-seedling"></i> Family head</h4>${row(data.rootPerson, "root", columnsSel[0] === "root")}</div>`];
   columnsSel.forEach((path, i) => {
     const parent = safeGetByPath(path);
     const next = columnsSel[i + 1];
@@ -5299,8 +5249,8 @@ function renderColumnsView() {
   });
   const last = columnsSel[columnsSel.length - 1];
   const p = safeGetByPath(last);
-  const age = role === "reader" ? null : ageOf({ dob: p.dob || "", dod: p.dod || "" });
-  const facts = role === "reader" ? [] : [
+  const age = ageOf({ dob: p.dob || "", dod: p.dod || "" });
+  const facts = [
     ["fa-venus-mars", "Gender", p.gender],
     ["fa-heart", "Marital status", p.maritalStatus],
     ["fa-pray", "Religion", p.religion],
@@ -5312,11 +5262,11 @@ function renderColumnsView() {
   ].filter((f) => f[2]);
   const profile = `<aside class="col col-profile">
     <div class="profile-head">
-      <span class="result-avatar big ${p.gender === "Female" ? "female" : "male"}${isDeceasedMember(p) ? " deceased" : ""}">${p.image && role !== "reader" ? `<img class="result-pic" data-picture="${escAttr(p.image)}" alt=""><span hidden>${personInitial(p, role)}</span>` : personInitial(p, role)}</span>
-      <div><strong>${role === "reader" ? "Private" : p.name || "Unnamed"}</strong><small>#${p.serial ?? "N/A"} · Generation ${(last.match(/\.children\[/g) || []).length + 1}</small></div>
+      <span class="result-avatar big ${p.gender === "Female" ? "female" : "male"}${isDeceasedMember(p) ? " deceased" : ""}">${p.image ? `<img class="result-pic" data-picture="${escAttr(p.image)}" alt=""><span hidden>${personInitial(p)}</span>` : personInitial(p)}</span>
+      <div><strong>${p.name || "Unnamed"}</strong><small>#${p.serial ?? "N/A"} · Generation ${(last.match(/\.children\[/g) || []).length + 1}</small></div>
     </div>
     ${facts.map((f) => `<div class="profile-fact"><i class="fas ${f[0]}"></i><span><small>${f[1]}</small>${f[2]}</span></div>`).join("")}
-    ${role !== "reader" && p.notes ? `<p class="profile-notes">${p.notes}</p>` : ""}
+    ${p.notes ? `<p class="profile-notes">${p.notes}</p>` : ""}
     <button type="button" class="btn btn-outline" data-open="${last}"><i class="fas fa-sitemap"></i> Open in tree</button>
   </aside>`;
   const prev = el.querySelector(".columns-scroll");
@@ -5347,10 +5297,8 @@ function toggleDiagramSection(sectionPath) {
   renderDiagramView();
 }
 function renderDiagramPerson(member, path) {
-  const role = getCurrentRole();
-  if ((role === "reader" || role === "writer") && (member.privacy === "private" || member.privacy === "protected")) return "";
-  if (role === "admin" && member.privacy === "private") return "";
-  const displayName = role === "reader" ? "Private" : member.name || "Unnamed";
+  getCurrentRole();
+  const displayName = member.name || "Unnamed";
   const genderClass = member.gender === "Female" ? "female" : "male";
   const branches = [];
   if (member.spouses && member.spouses.length > 0) {
@@ -5380,9 +5328,9 @@ function renderDiagramPerson(member, path) {
       </li>`);
   }
   const isDeceased = !!(member.dod && member.dod.trim()) || (member.status || "").toLowerCase() === "deceased";
-  const initial = role === "reader" ? "?" : displayName.trim().charAt(0).toUpperCase();
-  const age = role === "reader" ? null : ageOf({ dob: member.dob || "", dod: member.dod || "" });
-  const meta = role === "reader" ? [] : [
+  const initial = displayName.trim().charAt(0).toUpperCase();
+  const age = ageOf({ dob: member.dob || "", dod: member.dod || "" });
+  const meta = [
     member.maritalStatus,
     age !== null ? isDeceased ? `died aged ${age}` : `${age} yrs` : isDeceased ? "deceased" : ""
   ].filter(Boolean);
@@ -5408,7 +5356,7 @@ function loadFamilyTree() {
     document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
   }
   serverFetch(familyPath()).then((response) => {
-    if (!response.ok) throw new Error(response.status === 404 ? 'family "' + FAMILY_ID + '" does not exist on the server yet' : "server answered " + response.status);
+    if (!response.ok) throw new Error(response.status === 404 ? 'family "' + currentFamily() + '" does not exist on the server yet' : "server answered " + response.status);
     return response.json();
   }).then((json) => {
     if (!json || !json.rootPerson) {
@@ -5443,6 +5391,39 @@ function loadFamilyTree() {
           `;
   });
 }
+let focusPath = null;
+function focusOn(path) {
+  focusPath = path && path !== "root" ? path : null;
+  renderTree();
+  const c = document.getElementById("treeContent");
+  if (c) c.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function buildFocusBar(path) {
+  const prefixes = ["root"];
+  const re2 = /\.(?:spouses|children)\[\d+\]/g;
+  let m, acc = "root";
+  while ((m = re2.exec(path.slice(4))) !== null) {
+    acc += m[0];
+    prefixes.push(acc);
+  }
+  const bar = document.createElement("nav");
+  bar.className = "focus-bar";
+  bar.setAttribute("aria-label", "Branch path");
+  const crumbs = prefixes.map((p, i) => {
+    const mem = safeGetByPath(p);
+    const nm = (mem && mem.name ? mem.name : "Unnamed").split(" ")[0];
+    const last = i === prefixes.length - 1;
+    return last ? `<span class="crumb current" aria-current="page">${nm}</span>` : `<button type="button" class="crumb" onclick="focusOn('${p}')">${nm}</button><i class="fas fa-chevron-right crumb-sep"></i>`;
+  }).join("");
+  bar.innerHTML = `<button type="button" class="focus-exit" onclick="focusOn(null)" title="Show the full tree"><i class="fas fa-arrow-left"></i><span>Full tree</span></button>
+    <div class="crumbs">${crumbs}</div>`;
+  return bar;
+}
+function toggleCardTools(btn) {
+  const card = btn.closest(".member-card");
+  const open = card.classList.toggle("tools-open");
+  btn.setAttribute("aria-expanded", open);
+}
 function renderTree() {
   invalidateRelationIndex();
   queueMicrotask(renderPinnedBar);
@@ -5450,7 +5431,17 @@ function renderTree() {
   document.getElementById("familyName").textContent = data.familyName || "Family Tree";
   const container = document.getElementById("treeContent");
   container.innerHTML = "";
-  container.appendChild(renderMember(data.rootPerson, null, "root"));
+  let startPath = "root";
+  let startMember = data.rootPerson;
+  if (focusPath && focusPath !== "root") {
+    const fm = safeGetByPath(focusPath);
+    if (fm) {
+      startPath = focusPath;
+      startMember = fm;
+    } else focusPath = null;
+  }
+  if (startPath !== "root") container.appendChild(buildFocusBar(startPath));
+  container.appendChild(renderMember(startMember, null, startPath));
   updateStats();
 }
 function updateStats() {
@@ -5490,7 +5481,7 @@ function updateStats() {
 function collectMembers() {
   const results = [];
   const role = getCurrentRole();
-  const visible = (p) => p && !((role === "reader" || role === "writer") && (p.privacy === "private" || p.privacy === "protected") || role === "admin" && p.privacy === "private");
+  const visible = (p) => !!p;
   const names = (list) => (list || []).filter(visible).map((p) => p.name).filter(Boolean);
   function walk(member, path, owner, relation) {
     if (!member) return;
@@ -5573,22 +5564,30 @@ function setupSearchAndFilters() {
       }
       return true;
     }).slice(0, 300);
-    const role = getCurrentRole();
+    getCurrentRole();
+    const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const needle = q && !q.startsWith("#") ? q : "";
+    const mark = (name) => {
+      const safe = esc(name);
+      if (!needle) return safe;
+      const at = name.toLowerCase().indexOf(needle);
+      return at < 0 ? safe : `${esc(name.slice(0, at))}<mark>${esc(name.slice(at, at + needle.length))}</mark>${esc(name.slice(at + needle.length))}`;
+    };
     unifiedList.innerHTML = filtered.length ? filtered.map((m) => {
-      const displayName = role === "reader" ? "Private" : m.name || "Unnamed";
-      const initial = role === "reader" ? "?" : displayName.trim().charAt(0).toUpperCase();
-      const tags = [m.gender, role === "reader" ? "" : m.maritalStatus].filter(Boolean).map((t) => `<span class="result-tag">${t}</span>`).join("") + (role === "reader" ? "" : `<span class="result-tag life ${isDeceasedMember(m) ? "deceased" : "alive"}"><i class="fas fa-${isDeceasedMember(m) ? "dove" : "seedling"}"></i> ${isDeceasedMember(m) ? "Deceased" : "Alive"}</span>`);
-      const lines = role === "reader" ? [] : relationLines(m);
+      const displayName = m.name || "Unnamed";
+      const initial = displayName.trim().charAt(0).toUpperCase();
+      const tags = [m.gender, m.maritalStatus].filter(Boolean).map((t) => `<span class="result-tag">${t}</span>`).join("") + `<span class="result-tag life ${isDeceasedMember(m) ? "deceased" : "alive"}"><i class="fas fa-${isDeceasedMember(m) ? "dove" : "seedling"}"></i> ${isDeceasedMember(m) ? "Deceased" : "Alive"}</span>`;
+      const lines = relationLines(m);
       return `<div class="result-item" data-path="${m.path}" tabindex="0">
          <span class="result-avatar ${String(m.gender).toLowerCase()}">${initial}</span>
          <span class="result-main">
-           <strong>${displayName}</strong>
+           <strong>${mark(displayName)}</strong>
            <small>#${m.serial ?? "N/A"}</small>
            ${lines.map((l) => `<small class="result-rel"><i class="fas ${l.icon}"></i>${l.text}</small>`).join("")}
          </span>
          <span class="result-tags">${tags}</span>
        </div>`;
-    }).join("") : '<div class="text-muted">No results</div>';
+    }).join("") : '<div class="no-results"><i class="fas fa-magnifying-glass"></i><strong>No one found</strong><span>Try a different name, a #serial, or reset the filters.</span></div>';
     unifiedList.onclick = (e) => {
       const item = e.target.closest(".result-item");
       if (!item) return;
@@ -5620,16 +5619,16 @@ function setupSearchAndFilters() {
   const insightsBtn = document.getElementById("insightsBtn");
   const dataPanel = document.getElementById("dataPanel");
   const dataBtn = document.getElementById("dataBtn");
-  const menus = [[insightsBtn, statsPanel], [dataBtn, dataPanel]].filter(([btn2, panel]) => btn2 && panel);
-  const closeMenus = () => menus.forEach(([btn2, panel]) => {
+  const menus = [[insightsBtn, statsPanel], [dataBtn, dataPanel]].filter(([btn, panel]) => btn && panel);
+  const closeMenus = () => menus.forEach(([btn, panel]) => {
     panel.hidden = true;
-    btn2.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-expanded", "false");
   });
-  menus.forEach(([btn2, panel]) => btn2.addEventListener("click", () => {
+  menus.forEach(([btn, panel]) => btn.addEventListener("click", () => {
     const open = panel.hidden;
     closeMenus();
     panel.hidden = !open;
-    btn2.setAttribute("aria-expanded", String(open));
+    btn.setAttribute("aria-expanded", String(open));
   }));
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".insights")) closeMenus();
@@ -5712,6 +5711,7 @@ async function navigateToPath(path) {
   if (!path) return;
   const backBtn = document.getElementById("backToResultsBtn");
   if (backBtn) backBtn.style.display = "inline-flex";
+  if (focusPath && !(path === focusPath || path.startsWith(focusPath + "."))) focusPath = null;
   const sectionPaths = [];
   let prefix = "root";
   const regex = /(?:^|\.)((?:spouses|children))\[(\d+)\]/g;
@@ -5813,7 +5813,6 @@ function coParentOf(member, role = getCurrentRole()) {
   return hit && hit.member !== member && canSee(hit.member, role) ? { serial: member.coParent, name: hit.member.name || "", path: hit.path } : null;
 }
 function relativeLinksHTML(member) {
-  if (getCurrentRole() === "reader") return "";
   const other = coParentOf(member);
   const otherParentRow = other ? `<div class="member-links other-parent"><i class="fas fa-user-group"></i><span class="link-label">Other parent</span>
         <button type="button" class="link-chip" data-serial="${other.serial}">${other.name || "Unnamed"}</button></div>` : "";
@@ -5916,8 +5915,8 @@ document.getElementById("linkPerson").addEventListener("keydown", (e) => {
   }
 });
 document.getElementById("linkList").addEventListener("click", (e) => {
-  const btn2 = e.target.closest(".link-remove");
-  if (btn2) removeLink(+btn2.dataset.owner, +btn2.dataset.other, btn2.dataset.type);
+  const btn = e.target.closest(".link-remove");
+  if (btn) removeLink(+btn.dataset.owner, +btn.dataset.other, btn.dataset.type);
 });
 document.getElementById("linkModal").addEventListener("mousedown", (e) => {
   if (e.target.id === "linkModal") closeLinkModal();
@@ -5956,7 +5955,7 @@ function renderPinnedBar() {
   if (!bar) return;
   const role = getCurrentRole();
   const idx = data && data.rootPerson ? getRelationIndex() : null;
-  const people = role === "reader" || !idx ? [] : readPins().map((serial) => ({ serial, ...idx.bySerial.get(serial) })).filter((p) => p.member && canSee(p.member, role));
+  const people = !idx ? [] : readPins().map((serial) => ({ serial, ...idx.bySerial.get(serial) })).filter((p) => p.member && canSee(p.member, role));
   bar.hidden = !people.length;
   bar.innerHTML = people.length ? `<span class="pinned-label"><i class="fas fa-thumbtack"></i> Pinned</span>
     ${people.map((p) => `<span class="pin-chip ${p.member.gender === "Female" ? "female" : "male"}">
@@ -6008,17 +6007,17 @@ function inlineEditOptions(field) {
   }
 }
 function canEditInline() {
-  return ["root", "admin", "writer"].includes(getCurrentRole());
+  return ["root", "admin"].includes(getCurrentRole());
 }
 let pendingEdits = 0;
 function syncEditButton() {
-  const btn2 = document.getElementById("editModeBtn");
-  if (!btn2) return;
+  const btn = document.getElementById("editModeBtn");
+  if (!btn) return;
   const editing = document.querySelector(".container").hasAttribute("data-edit");
-  btn2.setAttribute("aria-pressed", String(editing));
-  btn2.classList.toggle("active", editing);
-  btn2.querySelector("i").className = `fas ${editing ? "fa-check" : "fa-pen-to-square"}`;
-  btn2.querySelector(".btn-label").textContent = editing ? pendingEdits ? `Done (${pendingEdits})` : "Done" : "Quick edit";
+  btn.setAttribute("aria-pressed", String(editing));
+  btn.classList.toggle("active", editing);
+  btn.querySelector("i").className = `fas ${editing ? "fa-check" : "fa-pen-to-square"}`;
+  btn.querySelector(".btn-label").textContent = editing ? pendingEdits ? `Done (${pendingEdits})` : "Done" : "Quick edit";
 }
 function setEditMode(on2) {
   const container = document.querySelector(".container");
@@ -6157,10 +6156,10 @@ function renderMember(member, parent, path, level, cardOnly = false) {
   const isDeceased = member.dod && member.dod.trim() !== "" || member.status && member.status.toLowerCase() === "deceased";
   if (isDeceased) card.classList.add("deceased");
   const statusColor = isDeceased ? "var(--text-muted)" : "var(--success-color)";
-  const showPics = getCurrentRole() !== "reader";
+  const showPics = true;
   const avatarHTML = member.image && showPics ? `<img data-picture="${escAttr(member.image)}" alt="${escAttr(member.name)}">
            <i class="fas fa-user" hidden></i>` : `<i class="fas fa-user"></i>`;
-  const photoCount = showPics && Array.isArray(member.photos) ? member.photos.length : 0;
+  const photoCount = Array.isArray(member.photos) ? member.photos.length : 0;
   const privacy = member.privacy || "public";
   const details = [
     { icon: member.gender === "Female" ? "venus" : "mars", label: "Gender", value: member.gender || "Not specified", field: "gender", raw: member.gender || "" },
@@ -6208,6 +6207,10 @@ function renderMember(member, parent, path, level, cardOnly = false) {
             ${relativeLinksHTML(member)}
             ${member.address ? `<div class="member-address"><i class="fas fa-map-marker-alt"></i> ${member.address}</div>` : ""}
             ${member.notes ? `<div class="member-notes"><i class="fas fa-quote-left"></i> ${member.notes}</div>` : ""}
+          </div>
+          <div class="card-corner">
+            ${hasBranch || path !== "root" ? `<button type="button" class="corner-btn" onclick="focusOn('${path}')" title="Focus on this branch" aria-label="Focus on this branch"><i class="fas fa-bullseye"></i></button>` : ""}
+            <button type="button" class="corner-btn more-btn" onclick="toggleCardTools(this)" title="More actions" aria-label="More actions" aria-expanded="false"><i class="fas fa-ellipsis"></i></button>
           </div>
           <div class="card-tools">
           <div class="branch-actions">
@@ -6284,7 +6287,7 @@ function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle) {
   const otherParentRow = card.querySelector(".other-parent");
   if (otherParentRow) {
     const real = safeGetByPath(rel.path.replace(/\.(children|spouses)\[\d+\]$/, ""));
-    if (real && real.serial != null && canSee(real)) {
+    if (real && real.serial != null && canSee()) {
       otherParentRow.querySelector(".link-label").textContent = "Parent";
       const chip = otherParentRow.querySelector(".link-chip");
       chip.dataset.serial = real.serial;
@@ -6326,7 +6329,7 @@ function unlinkSpouse(a, b) {
   updateStats();
   uploadDataToServer();
 }
-function createSection(type, path, member, title, icon, level) {
+function createSection(type, path, member, title, icon2, level) {
   const section = document.createElement("div");
   section.className = "tree-connections";
   const sectionPath = `${path}.${type}`;
@@ -6337,7 +6340,7 @@ function createSection(type, path, member, title, icon, level) {
         <button type="button" class="toggle-btn ${isExp ? "expanded" : ""}" aria-expanded="${isExp}" aria-label="Toggle ${title}">
           <i class="fas fa-chevron-right"></i>
         </button>
-        <i class="fas fa-${icon}"></i>
+        <i class="fas fa-${icon2}"></i>
         <span class="section-title" mValue="${sectionCount(member, type)}">${title}</span>
         <span class="section-count">${sectionCount(member, type)}</span>
       `;
@@ -6670,6 +6673,7 @@ document.getElementById("memberForm").addEventListener("submit", function(e) {
   uploadDataToServer();
 });
 function uploadDataToServer() {
+  if (!canWrite()) return;
   data.date = (/* @__PURE__ */ new Date()).getTime();
   document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
   const jsonStr = JSON.stringify(data, null, 2);
@@ -6891,6 +6895,8 @@ window.setEditMode = setEditMode;
 window.openLinkModal = openLinkModal;
 window.unlinkSpouse = unlinkSpouse;
 window.togglePin = togglePin;
+window.focusOn = focusOn;
+window.toggleCardTools = toggleCardTools;
 window.setBranchExpanded = setBranchExpanded;
 window.unlinkCoParent = unlinkCoParent;
 window.closeLinkModal = closeLinkModal;
@@ -6906,12 +6912,12 @@ function setStatus(id, text, bad) {
 function renderModalPics() {
   const pic = document.getElementById("profilePic");
   const img = pic.querySelector("img");
-  const icon = pic.querySelector("i");
+  const icon2 = pic.querySelector("i");
   img.removeAttribute("data-picture");
   img.removeAttribute("data-state");
   img.removeAttribute("src");
   img.hidden = !modalPics.image;
-  icon.hidden = !!modalPics.image;
+  icon2.hidden = !!modalPics.image;
   if (modalPics.image) {
     img.dataset.picture = modalPics.image;
     hydratePictures(pic);
@@ -7047,7 +7053,7 @@ document.addEventListener("keydown", (e) => {
 }, true);
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-photos-path]");
-  if (!t || getCurrentRole() === "reader") return;
+  if (!t) return;
   const m = safeGetByPath(t.dataset.photosPath);
   if (!m) return;
   const list = [...new Set([m.image, ...Array.isArray(m.photos) ? m.photos : []].filter(isPictureId))];
