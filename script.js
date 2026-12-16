@@ -950,7 +950,6 @@ function collectMembers()
       maritalStatus: member.maritalStatus || '',
       spousesCount: ((member.spouses && member.spouses.length) || 0) + linkedRelatives(member, 'spouse', role).length,
       childrenCount: ((member.children && member.children.length) || 0) + linkedChildren(member, role).length,
-      privacy: member.privacy || 'public',
       dob: member.dob || '',
       dod: member.dod || '',
       status: member.status || '',
@@ -1618,8 +1617,6 @@ function setBranchExpanded(path, open)
 }
 
 // ---------- Edit mode: change status chips in place ----------
-const PRIVACY_LABELS = { public: 'Public', protected: 'Protected', private: 'Private' };
-const PRIVACY_ICONS = { public: 'globe', protected: 'user-shield', private: 'lock' };
 
 // Who may flip which chip, and the choices each offers
 function inlineEditOptions(field)
@@ -1630,9 +1627,6 @@ function inlineEditOptions(field)
     case 'gender': return [['Male', 'Male'], ['Female', 'Female']];
     case 'maritalStatus': return ['Single', 'Married', 'Divorced', 'Widowed', 'Separated'].map(v => [v, v]);
     case 'status': return [['alive', 'Alive'], ['deceased', 'Deceased']];
-    case 'privacy':
-      // Only root can see private members, so nobody else can park someone there
-      return [['public', 'Public'], ['protected', 'Protected'], ...(role === 'root' ? [['private', 'Private']] : [])];
     default: return [];
   }
 }
@@ -1841,14 +1835,12 @@ function renderMember(member, parent, path, level, cardOnly = false)
   const photoCount = showPics && Array.isArray(member.photos) ? member.photos.length : 0;
 
   // Build member details
-  const privacy = member.privacy || 'public';
   const details = [
     { icon: member.gender === 'Female' ? 'venus' : 'mars', label: 'Gender', value: member.gender || 'Not specified', field: 'gender', raw: member.gender || '' },
     { icon: 'heart', label: 'Status', value: member.maritalStatus || 'Not specified', field: 'maritalStatus', raw: member.maritalStatus || '' },
     { icon: 'pray', label: 'Religion', value: member.religion || 'Not specified' },
     // Alive is the default, so it only shows while editing; deceased is always shown
-    { icon: isDeceased ? 'dove' : 'seedling', label: 'Life', value: isDeceased ? 'Deceased' : 'Alive', field: 'status', raw: isDeceased ? 'deceased' : 'alive', cls: isDeceased ? '' : 'edit-only' },
-    { icon: PRIVACY_ICONS[privacy] || 'globe', label: 'Privacy', value: PRIVACY_LABELS[privacy] || 'Public', field: 'privacy', raw: privacy, cls: 'edit-only' }
+    { icon: isDeceased ? 'dove' : 'seedling', label: 'Life', value: isDeceased ? 'Deceased' : 'Alive', field: 'status', raw: isDeceased ? 'deceased' : 'alive', cls: isDeceased ? '' : 'edit-only' }
   ];
 
   if (formatDate(member.dob))
@@ -1932,7 +1924,6 @@ function renderMember(member, parent, path, level, cardOnly = false)
     if (isPinned(member.serial)) card.classList.add('pinned');
   }
 
-  card.setAttribute("privacy", member.privacy || "public");
   node.appendChild(card);
   hydratePictures(card);
 
@@ -2177,19 +2168,13 @@ function collapseAll()
 }
 
 // Show modal for adding/editing members
-const PRIVACY_HINTS = {
-  public: 'Visible to everyone, including readers.',
-  protected: 'Hidden from readers and writers; admins can see it.',
-  private: 'Only the root account can see this person.'
-};
-
 function setModalTab(name)
 {
   document.querySelectorAll('.modal-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.form-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === name));
 }
 
-// Keep the header avatar and the privacy explanation in step with the form
+// Keep the header avatar in step with the form
 function syncModalPreview()
 {
   const form = document.getElementById('memberForm');
@@ -2210,7 +2195,6 @@ function syncModalPreview()
     if (!name) avatar.innerHTML = '<i class="fas fa-user"></i>';
   }
   avatar.classList.toggle('female', form.elements.gender.value === 'Female');
-  document.getElementById('privacyHint').textContent = PRIVACY_HINTS[form.elements.privacy.value] || '';
 }
 
 (function setupModalForm()
@@ -2277,7 +2261,7 @@ function showModal(type, path)
     Object.keys(member).forEach(key =>
     {
       const input = form.querySelector(`[name="${key}"]`);
-      if (["gender", "privacy", "status", "maritalStatus"].includes(key))
+      if (["gender", "status", "maritalStatus"].includes(key))
         form.querySelector(`[value="${member[key]}"]`).checked = true;
       else if (input && member[key] !== null && member[key] !== undefined)
         input.value = member[key];
