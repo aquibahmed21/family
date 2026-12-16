@@ -1,5 +1,5 @@
 import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
-import { ensureLogin, serverFetch, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, openFamilies, getSession } from './session.js';
+import { serverFetch, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, openFamilyChooser, getSession } from './session.js';
 
 // Global variables
 let data = null;
@@ -14,22 +14,31 @@ document.addEventListener('DOMContentLoaded', async function ()
   // Wire up search and filters once DOM is ready
   setupSearchAndFilters();
 
-  await ensureLogin();           // shows the sign-in dialog until somebody is signed in
+  // Nobody has to sign in: the site opens read-only. A saved sign-in (valid for 3 days) keeps its role.
+  const signedIn = !!getSession();
+  const container = document.querySelector(".container");
+  container.setAttribute("role", uiRole());
+  if (!signedIn) container.setAttribute("data-public", "");
   mountAccountUI();
-  if (getSession().role === 'root' && !currentFamily())
+  if (!currentFamily())
   {
-    // Root has no family of its own: pick one (or create the first)
+    // No family chosen yet (a first-time visitor, or root): pick one
     document.getElementById('loadingState').style.display = 'none';
-    openFamilies(true);
+    openFamilyChooser(true);
     return;
   }
-  document.querySelector(".container").setAttribute("role", uiRole());
   loadFamilyTree();
 });
 
 function escAttr(v)
 {
   return String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+// Signed-in viewers see people as "Private"; the public read-only view (names and gender only) shows names
+function maskNames(role)
+{
+  return false;
 }
 
 function getCurrentRole()
@@ -67,6 +76,8 @@ const VIEW_PANES = {
   columns: ['columnsContent', 'block']
 };
 
+let lastShownView = null;
+
 function applyViewVisibility()
 {
   queueMicrotask(renderPinnedBar);
@@ -77,11 +88,21 @@ function applyViewVisibility()
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
 
+  const changed = lastShownView !== currentView;
   Object.entries(VIEW_PANES).forEach(([view, [id, display]]) =>
   {
     const pane = document.getElementById(id);
-    if (pane) pane.style.display = currentView === view ? display : 'none';
+    if (!pane) return;
+    pane.style.display = currentView === view ? display : 'none';
+    // Short fade-and-rise when a different view comes in (not on every refresh of the same view)
+    if (changed && currentView === view && lastShownView !== null)
+    {
+      pane.classList.remove('pane-enter');
+      void pane.offsetWidth;
+      pane.classList.add('pane-enter');
+    }
   });
+  lastShownView = currentView;
 
   if (currentView === 'list') renderListView();
   else if (currentView === 'diagram') renderDiagramView();
@@ -92,8 +113,6 @@ function applyViewVisibility()
 // Whether the current role may see this member at all
 function canSee(member, role = getCurrentRole())
 {
-  if ((role === 'reader' || role === 'writer') && (member.privacy === 'private' || member.privacy === 'protected')) return false;
-  if (role === 'admin' && member.privacy === 'private') return false;
   return true;
 }
 
@@ -131,8 +150,6 @@ function renderListView()
   const role = getCurrentRole();
   let members = collectMembers().filter(m =>
   {
-    if ((role === 'reader' || role === 'writer') && (m.privacy === 'private' || m.privacy === 'protected')) return false;
-    if (role === 'admin' && m.privacy === 'private') return false;
     return true;
   });
 
@@ -142,19 +159,19 @@ function renderListView()
 
   const card = (m) =>
   {
-    const displayName = role === 'reader' ? 'Private' : (m.name || 'Unnamed');
-    const initial = role === 'reader' ? '?' : displayName.trim().charAt(0).toUpperCase();
-    const age = role === 'reader' ? null : ageOf(m);
+    const displayName = maskNames(role) ? 'Private' : (m.name || 'Unnamed');
+    const initial = maskNames(role) ? '?' : displayName.trim().charAt(0).toUpperCase();
+    const age = ageOf(m);
     const chips = [];
-    if (role !== 'reader' && m.maritalStatus) chips.push(`<span class="result-tag">${m.maritalStatus}</span>`);
-    if (role !== 'reader')
+    if (m.maritalStatus) chips.push(`<span class="result-tag">${m.maritalStatus}</span>`);
+    if (true)
     {
       const dead = isDeceasedMember(m);
       chips.push(`<span class="result-tag life ${dead ? 'deceased' : 'alive'}"><i class="fas fa-${dead ? 'dove' : 'seedling'}"></i> ${dead ? 'Deceased' : 'Alive'}</span>`);
     }
     if (age !== null) chips.push(`<span class="result-tag">${m.dod ? 'Died aged ' + age : age + ' yrs'}</span>`);
-    if (role !== 'reader' && m.religion) chips.push(`<span class="result-tag">${m.religion}</span>`);
-    const lines = role === 'reader' ? [] : relationLines(m);
+    if (m.religion) chips.push(`<span class="result-tag">${m.religion}</span>`);
+    const lines = relationLines(m);
     return `<div class="person-card${m.dod ? ' deceased' : ''}" data-path="${m.path}" tabindex="0">
       <span class="result-avatar ${String(m.gender).toLowerCase()}">${initial}</span>
       <div class="person-main">
@@ -221,6 +238,9 @@ function renderDiagramView()
   const prev = el.querySelector('.diagram-scroll');
   const scroll = prev ? { left: prev.scrollLeft, top: prev.scrollTop } : { left: 0, top: 0 };
 
+  const prevRootNode = prev && prev.querySelector('.chart-person');
+  const prevRootX = prevRootNode ? prevRootNode.getBoundingClientRect().left - prev.getBoundingClientRect().left : null;
+
   const people = collectMembers();
   const generations = people.reduce((n, m) => Math.max(n, m.generation), 0);
 
@@ -254,8 +274,18 @@ function renderDiagramView()
     <p class="diagram-hint"><i class="fas fa-hand"></i> Drag to pan · click a person to open them in the tree</p>`;
 
   const scrollEl = el.querySelector('.diagram-scroll');
-  scrollEl.scrollLeft = scroll.left;
   scrollEl.scrollTop = scroll.top;
+  // Keep the root person where it was on screen as branches open (a wider tree would otherwise push it
+  // off to one side); on first open, centre it
+  const rootNode = scrollEl.querySelector('.chart-person');
+  if (rootNode)
+  {
+    const vp = scrollEl.getBoundingClientRect();
+    const rootX = rootNode.getBoundingClientRect().left - vp.left;
+    const wantX = prevRootX !== null ? prevRootX : (vp.width - rootNode.offsetWidth) / 2;
+    scrollEl.scrollLeft = Math.max(0, rootX - wantX + 0);
+  }
+  else scrollEl.scrollLeft = scroll.left;
 
   // Drag-to-pan on empty chart space; a drag must not count as a click on a node
   let drag = null;
@@ -325,7 +355,7 @@ function renderDiagramView()
 // ---------- Shared helpers for the Relations and Columns views ----------
 function personInitial(m, role)
 {
-  return role === 'reader' ? '?' : (m.name || 'U').trim().charAt(0).toUpperCase();
+  return maskNames(role) ? '?' : (m.name || 'U').trim().charAt(0).toUpperCase();
 }
 
 function isDeceasedMember(m)
@@ -336,7 +366,7 @@ function isDeceasedMember(m)
 // Clickable name pill used by the Relations view
 function personChip(m, path, role)
 {
-  const name = role === 'reader' ? 'Private' : (m.name || 'Unnamed');
+  const name = maskNames(role) ? 'Private' : (m.name || 'Unnamed');
   const cls = `${m.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(m) ? ' deceased' : ''}`;
   return `<button type="button" class="person-chip ${cls}" data-path="${path}" title="Open ${name} in the tree">
     <span class="mini-avatar">${personInitial(m, role)}</span>${name}<small>#${m.serial ?? 'N/A'}</small></button>`;
@@ -520,11 +550,6 @@ function renderRelationsView()
   const el = document.getElementById('relationsContent');
   if (!el || !data || !data.rootPerson) return;
   const role = getCurrentRole();
-  if (role === 'reader')
-  {
-    el.innerHTML = '<p class="col-empty">The relationship finder is not available for your role.</p>';
-    return;
-  }
 
   const nodes = buildRelationGraph(role);
   const label = (n) => `${n.m.name || 'Unnamed'} #${n.m.serial ?? 'N/A'}`;
@@ -540,8 +565,11 @@ function renderRelationsView()
   if (relA && relB && !chain) result = '<p class="col-empty">No connection was found between these two people.</p>';
   if (chain)
   {
-    result = `<div class="rel-summary"><i class="fas fa-link"></i> ${describeRelation(nodes, chain)}</div>
-      <ol class="rel-chain">${chain.map((s, i) => `<li>
+    const steps = chain.length - 1;
+    result = `<div class="rel-summary"><span class="rel-badge"><i class="fas fa-link"></i></span>
+        <div class="rel-summary-text"><small>Relationship</small><span>${describeRelation(nodes, chain)}</span></div>
+        <span class="rel-steps">${steps} step${steps === 1 ? '' : 's'}</span></div>
+      <ol class="rel-chain">${chain.map((s, i) => `<li class="rel-step${i === 0 ? ' first' : ''}${i === chain.length - 1 ? ' last' : ''}">
         ${i ? `<span class="rel-hop"><i class="fas fa-arrow-down-long"></i> ${hop[s.via]}</span>` : ''}
         ${personChip(nodes.get(s.path).m, s.path, role)}</li>`).join('')}</ol>`;
   }
@@ -549,10 +577,10 @@ function renderRelationsView()
   el.innerHTML = `
     <datalist id="relPeople">${[...byLabel.keys()].map(k => `<option value="${k.replace(/"/g, '')}"></option>`).join('')}</datalist>
     <div class="rel-form">
-      <label class="field-pill"><i class="fas fa-user"></i>
+      <label class="field-pill"><span class="rel-cap">From</span>
         <input id="relA" list="relPeople" placeholder="First person (name or #serial)" value="${textOf(relA).replace(/"/g, '')}" autocomplete="off"></label>
       <button type="button" class="icon-btn" id="relSwap" title="Swap" aria-label="Swap people"><i class="fas fa-right-left"></i></button>
-      <label class="field-pill"><i class="fas fa-user"></i>
+      <label class="field-pill"><span class="rel-cap">To</span>
         <input id="relB" list="relPeople" placeholder="Second person (name or #serial)" value="${textOf(relB).replace(/"/g, '')}" autocomplete="off"></label>
     </div>
     <div class="rel-result">${result}</div>`;
@@ -598,10 +626,10 @@ function renderColumnsView()
   const row = (m, path, selected) =>
   {
     const hasKin = (m.spouses && m.spouses.length) || (m.children && m.children.length);
-    const meta = role === 'reader' ? '' : [m.maritalStatus, isDeceasedMember(m) ? 'deceased' : ''].filter(Boolean).join(' · ');
+    const meta = [m.maritalStatus, isDeceasedMember(m) ? 'deceased' : ''].filter(Boolean).join(' · ');
     return `<button type="button" class="col-row${selected ? ' selected' : ''}" data-path="${path}">
       <span class="result-avatar ${m.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(m) ? ' deceased' : ''}">${personInitial(m, role)}</span>
-      <span class="col-text"><strong>${role === 'reader' ? 'Private' : (m.name || 'Unnamed')}</strong>${meta ? `<small>${meta}</small>` : ''}</span>
+      <span class="col-text"><strong>${maskNames(role) ? 'Private' : (m.name || 'Unnamed')}</strong>${meta ? `<small>${meta}</small>` : ''}</span>
       <small class="col-serial">#${m.serial ?? 'N/A'}</small>
       ${hasKin ? '<i class="fas fa-chevron-right col-caret"></i>' : ''}
     </button>`;
@@ -628,8 +656,8 @@ function renderColumnsView()
   // Profile of the person selected in the last column
   const last = columnsSel[columnsSel.length - 1];
   const p = safeGetByPath(last);
-  const age = role === 'reader' ? null : ageOf({ dob: p.dob || '', dod: p.dod || '' });
-  const facts = role === 'reader' ? [] : [
+  const age = ageOf({ dob: p.dob || '', dod: p.dod || '' });
+  const facts = [
     ['fa-venus-mars', 'Gender', p.gender],
     ['fa-heart', 'Marital status', p.maritalStatus],
     ['fa-pray', 'Religion', p.religion],
@@ -641,11 +669,11 @@ function renderColumnsView()
   ].filter(f => f[2]);
   const profile = `<aside class="col col-profile">
     <div class="profile-head">
-      <span class="result-avatar big ${p.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(p) ? ' deceased' : ''}">${p.image && role !== 'reader' ? `<img class="result-pic" data-picture="${escAttr(p.image)}" alt=""><span hidden>${personInitial(p, role)}</span>` : personInitial(p, role)}</span>
-      <div><strong>${role === 'reader' ? 'Private' : (p.name || 'Unnamed')}</strong><small>#${p.serial ?? 'N/A'} · Generation ${(last.match(/\.children\[/g) || []).length + 1}</small></div>
+      <span class="result-avatar big ${p.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(p) ? ' deceased' : ''}">${p.image ? `<img class="result-pic" data-picture="${escAttr(p.image)}" alt=""><span hidden>${personInitial(p, role)}</span>` : personInitial(p, role)}</span>
+      <div><strong>${maskNames(role) ? 'Private' : (p.name || 'Unnamed')}</strong><small>#${p.serial ?? 'N/A'} · Generation ${(last.match(/\.children\[/g) || []).length + 1}</small></div>
     </div>
     ${facts.map(f => `<div class="profile-fact"><i class="fas ${f[0]}"></i><span><small>${f[1]}</small>${f[2]}</span></div>`).join('')}
-    ${role !== 'reader' && p.notes ? `<p class="profile-notes">${p.notes}</p>` : ''}
+    ${p.notes ? `<p class="profile-notes">${p.notes}</p>` : ''}
     <button type="button" class="btn btn-outline" data-open="${last}"><i class="fas fa-sitemap"></i> Open in tree</button>
   </aside>`;
 
@@ -689,10 +717,8 @@ function toggleDiagramSection(sectionPath)
 function renderDiagramPerson(member, path)
 {
   const role = getCurrentRole();
-  if ((role === 'reader' || role === 'writer') && (member.privacy === 'private' || member.privacy === 'protected')) return '';
-  if (role === 'admin' && member.privacy === 'private') return '';
 
-  const displayName = role === 'reader' ? 'Private' : (member.name || 'Unnamed');
+  const displayName = maskNames(role) ? 'Private' : (member.name || 'Unnamed');
   const genderClass = member.gender === 'Female' ? 'female' : 'male';
 
   const branches = [];
@@ -728,9 +754,9 @@ function renderDiagramPerson(member, path)
   }
 
   const isDeceased = !!(member.dod && member.dod.trim()) || (member.status || '').toLowerCase() === 'deceased';
-  const initial = role === 'reader' ? '?' : displayName.trim().charAt(0).toUpperCase();
-  const age = role === 'reader' ? null : ageOf({ dob: member.dob || '', dod: member.dod || '' });
-  const meta = role === 'reader' ? [] : [
+  const initial = maskNames(role) ? '?' : displayName.trim().charAt(0).toUpperCase();
+  const age = ageOf({ dob: member.dob || '', dod: member.dod || '' });
+  const meta = [
     member.maritalStatus,
     age !== null ? (isDeceased ? `died aged ${age}` : `${age} yrs`) : (isDeceased ? 'deceased' : '')
   ].filter(Boolean);
@@ -763,7 +789,7 @@ function loadFamilyTree()
   serverFetch(familyPath())
     .then(response =>
     {
-      if (!response.ok) throw new Error(response.status === 404 ? 'family "' + FAMILY_ID + '" does not exist on the server yet' : 'server answered ' + response.status);
+      if (!response.ok) throw new Error(response.status === 404 ? 'family "' + currentFamily() + '" does not exist on the server yet' : 'server answered ' + response.status);
       return response.json();
     })
     .then(json =>
@@ -806,6 +832,48 @@ function loadFamilyTree()
 }
 
 // Render the complete family tree
+// ---------- Focus view: show one person's branch as the root, with a breadcrumb of ancestors ----------
+let focusPath = null;
+
+function focusOn(path)
+{
+  focusPath = path && path !== 'root' ? path : null;
+  renderTree();
+  const c = document.getElementById('treeContent');
+  if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// root -> ... -> focused person, each ancestor clickable
+function buildFocusBar(path)
+{
+  const prefixes = ['root'];
+  const re = /\.(?:spouses|children)\[\d+\]/g;
+  let m, acc = 'root';
+  while ((m = re.exec(path.slice(4))) !== null) { acc += m[0]; prefixes.push(acc); }
+  const bar = document.createElement('nav');
+  bar.className = 'focus-bar';
+  bar.setAttribute('aria-label', 'Branch path');
+  const crumbs = prefixes.map((p, i) =>
+  {
+    const mem = safeGetByPath(p);
+    const nm = (mem && mem.name ? mem.name : 'Unnamed').split(' ')[0];
+    const last = i === prefixes.length - 1;
+    return last
+      ? `<span class="crumb current" aria-current="page">${nm}</span>`
+      : `<button type="button" class="crumb" onclick="focusOn('${p}')">${nm}</button><i class="fas fa-chevron-right crumb-sep"></i>`;
+  }).join('');
+  bar.innerHTML = `<button type="button" class="focus-exit" onclick="focusOn(null)" title="Show the full tree"><i class="fas fa-arrow-left"></i><span>Full tree</span></button>
+    <div class="crumbs">${crumbs}</div>`;
+  return bar;
+}
+
+function toggleCardTools(btn)
+{
+  const card = btn.closest('.member-card');
+  const open = card.classList.toggle('tools-open');
+  btn.setAttribute('aria-expanded', open);
+}
+
 function renderTree()
 {
   invalidateRelationIndex();
@@ -815,7 +883,16 @@ function renderTree()
   document.getElementById('familyName').textContent = data.familyName || 'Family Tree';
   const container = document.getElementById('treeContent');
   container.innerHTML = '';
-  container.appendChild(renderMember(data.rootPerson, null, 'root', 0));
+  let startPath = 'root';
+  let startMember = data.rootPerson;
+  if (focusPath && focusPath !== 'root')
+  {
+    const fm = safeGetByPath(focusPath);
+    if (fm) { startPath = focusPath; startMember = fm; }
+    else focusPath = null;
+  }
+  if (startPath !== 'root') container.appendChild(buildFocusBar(startPath));
+  container.appendChild(renderMember(startMember, null, startPath, 0));
 
   updateStats();
 }
@@ -861,8 +938,7 @@ function collectMembers()
   const results = [];
   const role = getCurrentRole();
   // Relatives hidden from this role in the tree must not leak through their names here
-  const visible = (p) => p && !(((role === 'reader' || role === 'writer') && (p.privacy === 'private' || p.privacy === 'protected'))
-    || (role === 'admin' && p.privacy === 'private'));
+  const visible = (p) => !!p;
   const names = (list) => (list || []).filter(visible).map(p => p.name).filter(Boolean);
   function walk(member, path, owner, relation)
   {
@@ -968,24 +1044,34 @@ function setupSearchAndFilters()
     }).slice(0, 300);
 
     const role = getCurrentRole();
+    // Highlight the matched part of a name (plain text only; the name is escaped first)
+    const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const needle = q && !q.startsWith('#') ? q : '';
+    const mark = (name) =>
+    {
+      const safe = esc(name);
+      if (!needle) return safe;
+      const at = name.toLowerCase().indexOf(needle);
+      return at < 0 ? safe : `${esc(name.slice(0, at))}<mark>${esc(name.slice(at, at + needle.length))}</mark>${esc(name.slice(at + needle.length))}`;
+    };
     unifiedList.innerHTML = filtered.length ? filtered.map(m =>
     {
-      const displayName = role === 'reader' ? 'Private' : (m.name || 'Unnamed');
-      const initial = role === 'reader' ? '?' : displayName.trim().charAt(0).toUpperCase();
-      const tags = [m.gender, role === 'reader' ? '' : m.maritalStatus].filter(Boolean)
+      const displayName = maskNames(role) ? 'Private' : (m.name || 'Unnamed');
+      const initial = maskNames(role) ? '?' : displayName.trim().charAt(0).toUpperCase();
+      const tags = [m.gender, m.maritalStatus].filter(Boolean)
         .map(t => `<span class="result-tag">${t}</span>`).join('')
-        + (role === 'reader' ? '' : `<span class="result-tag life ${isDeceasedMember(m) ? 'deceased' : 'alive'}"><i class="fas fa-${isDeceasedMember(m) ? 'dove' : 'seedling'}"></i> ${isDeceasedMember(m) ? 'Deceased' : 'Alive'}</span>`);
-      const lines = role === 'reader' ? [] : relationLines(m);
+        + (`<span class="result-tag life ${isDeceasedMember(m) ? 'deceased' : 'alive'}"><i class="fas fa-${isDeceasedMember(m) ? 'dove' : 'seedling'}"></i> ${isDeceasedMember(m) ? 'Deceased' : 'Alive'}</span>`);
+      const lines = relationLines(m);
       return `<div class="result-item" data-path="${m.path}" tabindex="0">
          <span class="result-avatar ${String(m.gender).toLowerCase()}">${initial}</span>
          <span class="result-main">
-           <strong>${displayName}</strong>
+           <strong>${maskNames(role) ? displayName : mark(displayName)}</strong>
            <small>#${m.serial ?? 'N/A'}</small>
            ${lines.map(l => `<small class="result-rel"><i class="fas ${l.icon}"></i>${l.text}</small>`).join('')}
          </span>
          <span class="result-tags">${tags}</span>
        </div>`;
-    }).join('') : '<div class="text-muted">No results</div>';
+    }).join('') : '<div class="no-results"><i class="fas fa-magnifying-glass"></i><strong>No one found</strong><span>Try a different name, a #serial, or reset the filters.</span></div>';
 
     unifiedList.onclick = (e) =>
     {
@@ -1153,6 +1239,7 @@ async function navigateToPath(path)
   if (!path) return;
   const backBtn = document.getElementById('backToResultsBtn');
   if (backBtn) backBtn.style.display = 'inline-flex';
+  if (focusPath && !(path === focusPath || path.startsWith(focusPath + '.'))) focusPath = null;
   // Expand required sections for the path by walking ancestor arrays
   const sectionPaths = [];
   let prefix = 'root';
@@ -1297,7 +1384,6 @@ function coParentOf(member, role = getCurrentRole())
 
 function relativeLinksHTML(member)
 {
-  if (getCurrentRole() === 'reader') return '';
   const other = coParentOf(member);
   const otherParentRow = other
     ? `<div class="member-links other-parent"><i class="fas fa-user-group"></i><span class="link-label">Other parent</span>
@@ -1484,7 +1570,7 @@ function renderPinnedBar()
   if (!bar) return;
   const role = getCurrentRole();
   const idx = data && data.rootPerson ? getRelationIndex() : null;
-  const people = role === 'reader' || !idx ? [] : readPins()
+  const people = !idx ? [] : readPins()
     .map(serial => ({ serial, ...idx.bySerial.get(serial) }))
     .filter(p => p.member && canSee(p.member, role));
 
@@ -1553,7 +1639,7 @@ function inlineEditOptions(field)
 
 function canEditInline()
 {
-  return ['root', 'admin', 'writer'].includes(getCurrentRole());
+  return ['root', 'admin'].includes(getCurrentRole());
 }
 
 // Inline changes stay in memory until the user presses Done
@@ -1747,7 +1833,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
   const statusColor = isDeceased ? 'var(--text-muted)' : 'var(--success-color)';
 
   // Avatar HTML
-  const showPics = getCurrentRole() !== 'reader';
+  const showPics = true;
   const avatarHTML = member.image && showPics
     ? `<img data-picture="${escAttr(member.image)}" alt="${escAttr(member.name)}">
            <i class="fas fa-user" hidden></i>`
@@ -1811,6 +1897,10 @@ function renderMember(member, parent, path, level, cardOnly = false)
             ${relativeLinksHTML(member)}
             ${member.address ? `<div class="member-address"><i class="fas fa-map-marker-alt"></i> ${member.address}</div>` : ''}
             ${member.notes ? `<div class="member-notes"><i class="fas fa-quote-left"></i> ${member.notes}</div>` : ''}
+          </div>
+          <div class="card-corner">
+            ${hasBranch || path !== 'root' ? `<button type="button" class="corner-btn" onclick="focusOn('${path}')" title="Focus on this branch" aria-label="Focus on this branch"><i class="fas fa-bullseye"></i></button>` : ''}
+            <button type="button" class="corner-btn more-btn" onclick="toggleCardTools(this)" title="More actions" aria-label="More actions" aria-expanded="false"><i class="fas fa-ellipsis"></i></button>
           </div>
           <div class="card-tools">
           <div class="branch-actions">
@@ -2452,6 +2542,7 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
 
 function uploadDataToServer()
 {
+  if (!canWrite()) return;      // read-only visitors and viewers never write
   data.date = new Date().getTime();
   document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
   const jsonStr = JSON.stringify(data, null, 2);
@@ -2768,6 +2859,8 @@ window.setEditMode = setEditMode;
 window.openLinkModal = openLinkModal;
 window.unlinkSpouse = unlinkSpouse;
 window.togglePin = togglePin;
+window.focusOn = focusOn;
+window.toggleCardTools = toggleCardTools;
 window.setBranchExpanded = setBranchExpanded;
 window.unlinkCoParent = unlinkCoParent;
 window.closeLinkModal = closeLinkModal;
@@ -2934,7 +3027,7 @@ document.addEventListener('keydown', (e) =>
 document.addEventListener('click', (e) =>
 {
   const t = e.target.closest('[data-photos-path]');
-  if (!t || getCurrentRole() === 'reader') return;
+  if (!t) return;
   const m = safeGetByPath(t.dataset.photosPath);
   if (!m) return;
   const list = [...new Set([m.image, ...(Array.isArray(m.photos) ? m.photos : [])].filter(isPictureId))];

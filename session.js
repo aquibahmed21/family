@@ -4,6 +4,9 @@
 const POINTER_URL = 'https://aquibahmed21.github.io/server/server-url.json';
 const SESSION_KEY = 'fam_session';
 const ROOT_FAMILY_KEY = 'fam_root_family';
+const PUBLIC_FAMILY_KEY = 'fam_public_family';
+const FAMILY_NAME_KEY = 'fam_family_name';
+const NOTICE_KEY = 'fam_notice';
 const CACHE_PREFIX = 'familyTreeData';
 
 const store = {
@@ -37,30 +40,51 @@ export const currentServerBase = () => serverBase;
 export { resolveServer };
 
 // ---- session --------------------------------------------------------------------------------
+// Nobody has to sign in: without a session the site is read-only. A signed-in session lasts as long
+// as its token (3 days, set by the server) and survives page refreshes.
+function tokenExpiry(token)
+{
+  try
+  {
+    const b = String(token).split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(b + '='.repeat((4 - b.length % 4) % 4))).e || 0;
+  }
+  catch (e) { return 0; }
+}
+
 export function getSession()
 {
-  try { return JSON.parse(store.get(SESSION_KEY)) || null; } catch (e) { return null; }
+  let s = null;
+  try { s = JSON.parse(store.get(SESSION_KEY)); } catch (e) { /* none */ }
+  if (!s || !s.token) return null;
+  if (tokenExpiry(s.token) < Date.now()) { clearSession(); return null; }   // 3 days are up: back to read-only
+  return s;
 }
 function setSession(s) { store.set(SESSION_KEY, JSON.stringify(s)); }
 function clearSession() { store.del(SESSION_KEY); store.del(ROOT_FAMILY_KEY); }
 
-/** The family whose tree is open: the account's own family, or the one root picked. */
+/** Leave a one-line message for the next page load (shown with the sign-in dialog). */
+function leaveNotice(text) { try { sessionStorage.setItem(NOTICE_KEY, text); } catch (e) { /* ignore */ } }
+
+/** The family whose tree is open: the account's own family, the one root picked, or the visitor's choice. */
 export function currentFamily()
 {
   const s = getSession();
-  if (!s) return null;
+  if (!s) return store.get(PUBLIC_FAMILY_KEY);
   return s.role === 'root' ? store.get(ROOT_FAMILY_KEY) : s.family;
 }
-/** Role names used by the page's CSS: viewer is called "reader" there. */
+export const isSignedIn = () => !!getSession();
+/** Role names used by the page's CSS: viewer is called "reader" there; nobody signed in is a reader too. */
 export function uiRole()
 {
   const s = getSession();
   return !s ? 'reader' : s.role === 'viewer' ? 'reader' : s.role;
 }
 export const canWrite = () => ['writer', 'admin', 'root'].includes(getSession()?.role);
-export const familyPath = () => '/family/' + currentFamily();
-/** Browser copy of the tree, one per family. */
-export const localKey = () => CACHE_PREFIX + ':' + currentFamily();
+/** Signed in: the full tree. Not signed in: the server's redacted public copy. */
+export const familyPath = () => (getSession() ? '/family/' : '/public/family/') + currentFamily();
+/** Browser copy of the tree, one per family; the public (redacted) copy is kept apart from the full one. */
+export const localKey = () => CACHE_PREFIX + (getSession() ? '' : ':public') + ':' + currentFamily();
 
 // ---- talking to the server ------------------------------------------------------------------
 /** fetch() against the current server with the login token; re-resolves the address once if it moved. */
@@ -81,8 +105,11 @@ export async function serverFetch(path, options = {}, { auth = true } = {})
   try { res = await attempt(false); } catch (e) { res = await attempt(true); }
   if (res.status === 401 && auth && getSession())
   {
+    // PIN or role changed, user removed, or the token ran out: fall back to read-only and ask to sign in again
     clearSession();
-    showLogin('Your session ended. Please sign in again.');
+    purgePrivateCaches();
+    leaveNotice('Your session ended. Please sign in again.');
+    location.reload();
     throw new Error('login required');
   }
   return res;
@@ -128,17 +155,28 @@ const status = () => h('p', { class: 'auth-msg', role: 'status' });
 const say = (el, text, bad = true) => { el.textContent = text; el.classList.toggle('ok', !bad); };
 
 // ---- login ----------------------------------------------------------------------------------
-let loginWaiters = [];
+/** The full-tree copies kept in this browser: gone when somebody signs out, so the next visitor cannot read them. */
+function purgePrivateCaches()
+{
+  try
+  {
+    for (const k of Object.keys(localStorage))
+      if (k.startsWith(CACHE_PREFIX + ':') && !k.startsWith(CACHE_PREFIX + ':public:')) localStorage.removeItem(k);
+  }
+  catch (e) { /* storage blocked */ }
+}
+
 let loginBox = null;
 
-function showLogin(message)
+/** The sign-in dialog. Optional: closing it leaves the site read-only. */
+export function showLogin(message)
 {
-  if (loginBox) { loginBox.msg && say(loginBox.msg, message || ''); return; }
+  if (loginBox) { say(loginBox.msg, message || ''); return; }
   const msg = status();
-  const id = h('input', { class: 'auth-input', placeholder: 'Family ID, e.g. sc_majid', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true });
+  const id = h('input', { class: 'auth-input', placeholder: 'Family ID, or root', value: store.get(PUBLIC_FAMILY_KEY) || '', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true });
   const pin = h('input', { class: 'auth-input', type: 'password', inputmode: 'numeric', placeholder: 'PIN', autocomplete: 'current-password', required: true });
   const go = h('button', { class: 'auth-btn', type: 'submit' }, 'Sign in');
-  const form = h('form', { class: 'auth-form' }, h('p', { class: 'auth-hint' }, 'Enter your family ID and PIN.'), id, pin, go, msg);
+  const form = h('form', { class: 'auth-form' }, h('p', { class: 'auth-hint' }, 'Sign in with your family ID and PIN to see more and make changes. Without signing in, the site is read-only.'), id, pin, go, msg);
   form.addEventListener('submit', async e =>
   {
     e.preventDefault();
@@ -149,192 +187,113 @@ function showLogin(message)
       const out = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(out.error || 'sign-in failed (' + r.status + ')');
       setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label });
-      loginBox.close(); loginBox = null;
-      loginWaiters.forEach(f => f()); loginWaiters = [];
+      location.reload();            // start fresh in the new role
     }
     catch (err) { say(msg, err.message); go.disabled = false; pin.value = ''; pin.focus(); }
   });
-  const o = overlay('Family tree', form, { closable: false });
+  const o = overlay('Sign in', form, { onClose: () => { loginBox = null; } });
   loginBox = { close: o.close, msg };
   if (message) say(msg, message);
-  setTimeout(() => id.focus(), 50);
+  setTimeout(() => (id.value ? pin : id).focus(), 50);
 }
 
-/** Resolves once somebody is signed in (shows the sign-in dialog if not). */
-export function ensureLogin()
-{
-  if (getSession()) return Promise.resolve();
-  return new Promise(resolve => { loginWaiters.push(resolve); showLogin(); });
-}
-
-export function logout()
+export function logout(notice)
 {
   clearSession();
+  purgePrivateCaches();
+  if (typeof notice === "string" && notice) leaveNotice(notice);
   location.reload();
 }
 
-// ---- header chip + dialogs ------------------------------------------------------------------
+// ---- family chooser (read-only visitors and root) -------------------------------------------
+/** Everybody may see the list of family names; picking one opens that family. */
+export async function openFamilyChooser(blocking = false)
+{
+  const msg = status();
+  const list = h('div', { class: 'acct-actions' }, h('p', { class: 'auth-hint' }, 'Loading…'));
+  const body = h('div', { class: 'auth-form acct' }, h('p', { class: 'auth-hint' }, 'Pick a family to open its tree. You can look around without signing in.'), list, msg);
+  const o = overlay('Choose a family', body, { closable: !blocking });
+  try
+  {
+    const r = await serverFetch('/public/families', {}, { auth: false });
+    if (!r.ok) throw new Error('server answered ' + r.status);
+    const fams = await r.json();
+    if (!fams.length) { list.replaceChildren(h('p', { class: 'auth-hint' }, 'No families are available yet.')); return o; }
+    const pick = (f) =>
+    {
+      const s = getSession();
+      store.set(s?.role === 'root' ? ROOT_FAMILY_KEY : PUBLIC_FAMILY_KEY, f.id);
+      store.set(FAMILY_NAME_KEY, f.name);
+      location.reload();
+    };
+    list.replaceChildren(...fams.map(f => action('people-roof', f.name, () => pick(f))));
+  }
+  catch (err) { list.replaceChildren(); say(msg, 'Could not load the families: ' + err.message); }
+  return o;
+}
+
+// ---- header chips + dialogs -----------------------------------------------------------------
 export function mountAccountUI()
 {
   const s = getSession();
   const btn = document.getElementById('acctBtn');
-  if (!btn || !s) return;
-  const fam = s.role === 'root' ? (currentFamily() || 'all families') : (s.familyName || s.family);
-  document.getElementById('acctLabel').textContent = `${s.label} · ${s.role}`;
-  btn.title = `${fam} — account`;
-  btn.hidden = false;
-  btn.onclick = openAccount;
+  const famBtn = document.getElementById('familyBtn');
+  if (btn)
+  {
+    document.getElementById('acctLabel').textContent = s ? `${s.label} · ${s.role}` : 'Sign in';
+    btn.querySelector('i').className = 'fas ' + (s ? 'fa-user-circle' : 'fa-right-to-bracket');
+    btn.title = s ? 'Account' : 'Sign in with your family ID and PIN';
+    btn.hidden = false;
+    btn.onclick = s ? openAccount : () => showLogin();
+  }
+  // read-only visitors and root choose which family they are looking at
+  if (famBtn && (!s || s.role === 'root'))
+  {
+    const fam = currentFamily();
+    document.getElementById('familyLabel').textContent = fam ? (store.get(FAMILY_NAME_KEY) || fam) : 'Choose family';
+    famBtn.hidden = false;
+    famBtn.onclick = () => openFamilyChooser(false);
+  }
+  let notice = null;
+  try { notice = sessionStorage.getItem(NOTICE_KEY); sessionStorage.removeItem(NOTICE_KEY); } catch (e) { /* ignore */ }
+  if (notice) showLogin(notice);
 }
 
 function row(...cells) { return h('div', { class: 'auth-row' }, ...cells); }
 const btn = (text, fn, cls = '') => h('button', { type: 'button', class: 'auth-btn small ' + cls, onclick: fn }, text);
+
+const icon = (name) => h('i', { class: 'fas fa-' + name });
+// A full-width action row: icon, label, chevron
+const action = (iconName, text, fn, cls = '') =>
+  h('button', { type: 'button', class: 'acct-action ' + cls, onclick: fn },
+    h('span', { class: 'acct-action-ico' }, icon(iconName)),
+    h('span', { class: 'acct-action-txt' }, text),
+    icon('chevron-right'));
 
 export function openAccount()
 {
   const s = getSession();
   if (!s) return;
   const msg = status();
-  const body = h('div', { class: 'auth-form' });
+  const body = h('div', { class: 'auth-form acct' });
   const o = overlay('Account', body);
   const fam = s.role === 'root' ? currentFamily() : s.family;
+  const famName = s.role === 'root' ? (fam || 'All families') : (s.familyName || s.family);
+  const initial = (s.label || '?').trim().charAt(0).toUpperCase();
+
+  const actions = [
+    s.role === 'root' ? action('people-roof', 'Switch family', () => { o.close(); openFamilyChooser(false); }) : null
+  ].filter(Boolean);
 
   body.append(
-    h('p', { class: 'auth-hint' }, `${s.label} · ${s.role}`, fam ? ` · ${fam}` : ''),
-    s.role === 'root' ? btn('Families…', () => { o.close(); openFamilies(); }) : null,
-    (s.role === 'admin' || (s.role === 'root' && fam)) ? btn('People with access…', () => { o.close(); openAccess(fam); }) : null,
-    btn('Change my PIN…', () => { o.close(); openChangePin(); }),
-    btn('Log out', logout, 'danger'),
+    h('div', { class: 'acct-profile' },
+      h('span', { class: 'acct-avatar' }, initial),
+      h('div', { class: 'acct-who' },
+        h('strong', {}, s.label || 'Signed in'),
+        h('div', { class: 'acct-tags' },
+          h('span', { class: 'acct-role ' + s.role }, s.role),
+          famName ? h('span', { class: 'acct-fam' }, icon('people-roof'), famName) : null))),
+    h('div', { class: 'acct-actions' }, ...actions),
+    action('right-from-bracket', 'Log out', logout, 'danger'),
     msg);
-}
-
-function openChangePin()
-{
-  const msg = status();
-  const cur = h('input', { class: 'auth-input', type: 'password', inputmode: 'numeric', placeholder: 'Current PIN', autocomplete: 'current-password' });
-  const nw = h('input', { class: 'auth-input', type: 'password', inputmode: 'numeric', placeholder: 'New PIN (4-12 digits)', autocomplete: 'new-password' });
-  const form = h('form', { class: 'auth-form' }, cur, nw, h('button', { class: 'auth-btn', type: 'submit' }, 'Change PIN'), msg);
-  const o = overlay('Change PIN', form);
-  form.addEventListener('submit', async e =>
-  {
-    e.preventDefault();
-    try
-    {
-      const out = await api('/auth/change-pin', 'POST', { current: cur.value, pin: nw.value });
-      setSession({ ...getSession(), token: out.token });
-      say(msg, 'PIN changed.', false);
-      setTimeout(o.close, 900);
-    }
-    catch (err) { say(msg, err.message); }
-  });
-}
-
-/** Root: all families. */
-export async function openFamilies(blocking = false)
-{
-  const msg = status();
-  const list = h('div', { class: 'auth-list' });
-  const body = h('div', { class: 'auth-form' }, list, msg);
-  const o = overlay('Families', body, { closable: !blocking });
-
-  const refresh = async () =>
-  {
-    list.replaceChildren(h('p', { class: 'auth-hint' }, 'Loading…'));
-    try
-    {
-      const fams = await api('/families');
-      list.replaceChildren(...(fams.length ? fams.map(f => row(
-        h('div', { class: 'auth-grow' }, h('strong', {}, f.name), h('small', {}, ` ${f.id} · ${f.users} PIN${f.users === 1 ? '' : 's'} · ${f.photos} photo${f.photos === 1 ? '' : 's'}`)),
-        btn('Open', () => { store.set(ROOT_FAMILY_KEY, f.id); location.reload(); }),
-        btn('Delete', async () =>
-        {
-          const typed = prompt(`This permanently deletes "${f.name}" with its tree, photos and PINs.\nType the family id (${f.id}) to confirm:`);
-          if (typed !== f.id) return;
-          try { await api('/family/' + f.id, 'DELETE'); if (currentFamily() === f.id) store.del(ROOT_FAMILY_KEY); refresh(); }
-          catch (err) { say(msg, err.message); }
-        }, 'danger'))) : [h('p', { class: 'auth-hint' }, 'No families yet. Create the first one below.')]));
-    }
-    catch (err) { list.replaceChildren(); say(msg, err.message); }
-  };
-
-  const id = h('input', { class: 'auth-input', placeholder: 'New family id, e.g. khan_family', autocapitalize: 'none', spellcheck: 'false' });
-  const name = h('input', { class: 'auth-input', placeholder: 'Display name (optional)' });
-  const pin = h('input', { class: 'auth-input', inputmode: 'numeric', placeholder: 'Admin PIN for this family (4-12 digits)' });
-  const form = h('form', { class: 'auth-form sub' }, h('h3', {}, 'Create a family'), id, name, pin, h('button', { class: 'auth-btn', type: 'submit' }, 'Create'));
-  form.addEventListener('submit', async e =>
-  {
-    e.preventDefault();
-    try
-    {
-      await api('/families', 'POST', { id: id.value.trim(), name: name.value.trim() || undefined, adminPin: pin.value.trim() });
-      id.value = name.value = pin.value = '';
-      say(msg, 'Family created.', false);
-      refresh();
-    }
-    catch (err) { say(msg, err.message); }
-  });
-  body.append(form, blocking ? btn('Log out', logout, 'danger') : null);
-  refresh();
-  return o;
-}
-
-/** Admin (or root inside a family): the PINs that may open this family. */
-async function openAccess(family)
-{
-  const msg = status();
-  const list = h('div', { class: 'auth-list' });
-  const body = h('div', { class: 'auth-form' }, h('p', { class: 'auth-hint' }, 'Each person gets their own PIN and a role: viewer reads, writer edits, admin also manages access.'), list, msg);
-  overlay('People with access · ' + family, body);
-  const base = `/family/${family}/users`;
-
-  const refresh = async () =>
-  {
-    try
-    {
-      const users = await api(base);
-      list.replaceChildren(...users.map(u =>
-      {
-        const sel = h('select', { class: 'auth-input slim', 'aria-label': 'Role' }, ...['viewer', 'writer', 'admin'].map(r => h('option', { value: r, selected: r === u.role }, r)));
-        sel.addEventListener('change', async () =>
-        {
-          try { await api(`${base}/${u.id}`, 'PATCH', { role: sel.value }); say(msg, 'Role updated.', false); }
-          catch (err) { say(msg, err.message); refresh(); }
-        });
-        return row(
-          h('div', { class: 'auth-grow' }, h('strong', {}, u.label)), sel,
-          btn('New PIN', async () =>
-          {
-            const p = prompt(`New PIN for ${u.label} (4-12 digits):`);
-            if (!p) return;
-            try { await api(`${base}/${u.id}`, 'PATCH', { pin: p.trim() }); say(msg, 'PIN changed.', false); }
-            catch (err) { say(msg, err.message); }
-          }),
-          btn('Remove', async () =>
-          {
-            if (!confirm(`Remove ${u.label}? Their PIN will stop working.`)) return;
-            try { await api(`${base}/${u.id}`, 'DELETE'); refresh(); }
-            catch (err) { say(msg, err.message); }
-          }, 'danger'));
-      }));
-    }
-    catch (err) { say(msg, err.message); }
-  };
-
-  const label = h('input', { class: 'auth-input', placeholder: 'Name, e.g. Cousin Ali' });
-  const role = h('select', { class: 'auth-input', 'aria-label': 'Role' }, ...['viewer', 'writer', 'admin'].map(r => h('option', { value: r }, r)));
-  const pin = h('input', { class: 'auth-input', inputmode: 'numeric', placeholder: 'PIN (4-12 digits)' });
-  const form = h('form', { class: 'auth-form sub' }, h('h3', {}, 'Add a person'), label, role, pin, h('button', { class: 'auth-btn', type: 'submit' }, 'Add'));
-  form.addEventListener('submit', async e =>
-  {
-    e.preventDefault();
-    try
-    {
-      await api(base, 'POST', { label: label.value.trim(), role: role.value, pin: pin.value.trim() });
-      label.value = pin.value = '';
-      say(msg, 'Added.', false);
-      refresh();
-    }
-    catch (err) { say(msg, err.message); }
-  });
-  body.append(form);
-  refresh();
 }
