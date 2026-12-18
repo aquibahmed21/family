@@ -23,3 +23,9 @@ Homepage: https://aquibahmed21.github.io/family
 - **Connections** names the relationship ("paternal aunt", "brother-in-law", "mother's side cousin").
 - **Remembers** the last view and person it showed.
 - **Admins and root:** account menu, then *Suggestions & history*: approve or dismiss visitor suggestions, and restore an earlier version of the tree.
+- **Display** chip: light, dark or match-the-phone theme, and normal, large or extra-large text (kept on that device).
+- **Events** tab in Overview: weddings, reunions and gatherings with date, place and who is coming (admin and root add them). They also show under *Upcoming*.
+- **Where the family lives**: counts per town in *Stats*; tap one to search it.
+- **Add pictures** on a profile (writer and up) and **Link a relative** for sisters, cousins or a spouse from another branch.
+- **Duplicate guard:** adding a spouse or child whose name already exists asks first, and can link the existing person instead of making a copy.
+- **Data menu (admin and root):** *Bulk add people* from a pasted list, and *Check data & duplicates* (dates that do not add up, missing spouses, same name twice).

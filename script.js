@@ -1,6 +1,6 @@
 import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
 import { serverFetch, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, openFamilyChooser, getSession, adoptSharedFamily } from './session.js';
-import { initExtras, openPerson, renderOverview } from './extras.js';
+import { initExtras, openPerson, renderOverview, openDisplay, openBulkAdd, openChecks, askDuplicate } from './extras.js';
 
 // Global variables
 let data = null;
@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', async function ()
   document.querySelector(".container").setAttribute("data-view", currentView);
   // Wire up search and filters once DOM is ready
   setupSearchAndFilters();
+  document.getElementById('displayBtn')?.addEventListener('click', openDisplay);
 
   // Nobody has to sign in: the site opens read-only. A saved sign-in (valid for 3 days) keeps its role.
   const params = new URLSearchParams(location.search);
@@ -877,7 +878,12 @@ function afterTreeLoaded()
     openPhotoViewer,
     setView,
     navigate: navigateToPath,
-    isReader: () => getCurrentRole() === 'reader'
+    isReader: () => getCurrentRole() === 'reader',
+    canWrite,
+    doc: () => data,
+    save: uploadDataToServer,
+    changed: () => { invalidateRelationIndex(); renderTree(); updateStats(); uploadDataToServer(); },
+    bulkAdd: bulkAddPeople
   });
   if (currentView === 'overview') renderOverview();
   const params = new URLSearchParams(location.search);
@@ -2440,6 +2446,7 @@ function showModal(type, path)
 // Close modal
 function closeModal()
 {
+  document.getElementById('memberForm').dataset.dupOk = '';
   document.getElementById('modal').classList.remove('show');
 }
 
@@ -2509,6 +2516,38 @@ function addExistingSpouse(path)
   uploadDataToServer();
 }
 
+// People already in the tree with this name (or a one-letter typo of it with the same birth date)
+function findSameName(name, dob)
+{
+  const fold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const want = fold(name);
+  if (want.length < 3) return [];
+  return collectMembers().filter(m =>
+  {
+    const have = fold(m.name);
+    return have === want || (dob && m.dob === dob && withinEdits(want, have, 2));
+  }).slice(0, 4);
+}
+
+// Joins an existing person to this one as spouse, without creating anyone new
+function linkExistingSpouse(path, serial)
+{
+  const me = getByPath(path);
+  if (!me || me.serial == null) return;
+  const already = directLinks(me.serial).some(l => l.type === 'spouse' && l.other === serial);
+  if (!already)
+  {
+    me.links = me.links || [];
+    me.links.push({ type: 'spouse', serial });
+  }
+  invalidateRelationIndex();
+  closeModal();
+  renderTree();
+  if (currentView !== 'tree') applyViewVisibility();
+  updateStats();
+  uploadDataToServer();
+}
+
 document.getElementById('spouseSource').addEventListener('change', (e) =>
 {
   if (e.target.name === 'spouseSource') setSpouseSource(e.target.value);
@@ -2524,6 +2563,24 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
     addExistingSpouse(this.dataset.path);
     return;
   }
+
+  // A new spouse or child with a name that is already in the tree: ask before making a copy
+  if ((this.dataset.type === 'spouse' || this.dataset.type === 'child') && !this.dataset.dupOk)
+  {
+    const typed = this.elements.name.value;
+    const matches = findSameName(typed, this.elements.dob.value);
+    if (matches.length)
+    {
+      const form = this;
+      askDuplicate(this.dataset.type, typed.trim(), matches).then(choice =>
+      {
+        if (choice === 'new') { form.dataset.dupOk = '1'; form.requestSubmit(); }
+        else if (choice && choice.use != null) linkExistingSpouse(form.dataset.path, choice.use);
+      });
+      return;
+    }
+  }
+  delete this.dataset.dupOk;
 
   const formData = new FormData(this);
   const memberData = {};
@@ -2651,6 +2708,45 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
   updateStats();
   uploadDataToServer();
 });
+
+// Adds parsed people (see extras.js parseBulk) under a member, giving each a new serial number
+function bulkAddPeople(parentPath, people)
+{
+  const parent = getByPath(parentPath);
+  let next = getNextSerial(data.rootPerson);
+  let added = 0;
+  const stamp = (n) =>
+  {
+    n.serial = ++next; added++;
+    delete n.asSpouse;
+    n.spouses = (n.spouses || []).map(stamp);
+    n.children = (n.children || []).map(stamp);
+    return n;
+  };
+  people.forEach(n =>
+  {
+    const asSpouse = n.asSpouse;
+    stamp(n);
+    if (asSpouse)
+    {
+      parent.spouses = parent.spouses || [];
+      parent.spouses.push(n);
+      if (!parent.maritalStatus || parent.maritalStatus === 'Single') parent.maritalStatus = 'Married';
+    }
+    else
+    {
+      parent.children = parent.children || [];
+      parent.children.push(n);
+    }
+  });
+  expandState[`${parentPath}.children`] = true;
+  expandState[`${parentPath}.spouses`] = true;
+  invalidateRelationIndex();
+  renderTree();
+  updateStats();
+  uploadDataToServer();
+  return added;
+}
 
 function uploadDataToServer()
 {
@@ -2979,6 +3075,8 @@ window.closeLinkModal = closeLinkModal;
 window.importJSON = importJSON;
 window.navigateToPath = navigateToPath;
 window.openPerson = openPerson;
+window.openBulkAdd = openBulkAdd;
+window.openChecks = openChecks;
 window.setView = setView;
 // ---------- Profile picture and photos ----------
 let modalPics = { image: '', photos: [] };

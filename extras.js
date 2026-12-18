@@ -2,7 +2,7 @@
 // view (upcoming dates, statistics, timeline), suggestions from visitors, and the admin inbox with
 // version history. script.js hands this module what it needs through initExtras().
 import { serverFetch, currentFamily, getSession, h, overlay, say, status, api } from './session.js';
-import { hydratePictures, isPictureId } from './photos.js';
+import { hydratePictures, isPictureId, uploadPicture } from './photos.js';
 
 let X = null;
 export function initExtras(hooks)
@@ -141,6 +141,38 @@ export function openPerson(path)
   const treeBtn = h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-sitemap' }), ' Show in tree');
   treeBtn.onclick = () => { o.close(); X.setView('tree'); X.navigate(path); };
   const actions = [treeBtn, shareBtn];
+  if (X.canWrite())
+  {
+    const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+    const add = h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-camera' }), ' Add pictures');
+    add.onclick = () => file.click();
+    file.onchange = async () =>
+    {
+      const files = [...file.files];
+      if (!files.length) return;
+      add.disabled = true;
+      const ids = [];
+      try
+      {
+        for (let i = 0; i < files.length; i++)
+        {
+          add.textContent = `Uploading ${i + 1} of ${files.length}…`;
+          ids.push(await uploadPicture(files[i]));
+        }
+        const have = Array.isArray(m.photos) ? m.photos : [];
+        m.photos = [...new Set([...have, ...ids])];
+        if (!m.image) m.image = ids[0];
+        X.changed();
+        o.close();
+        openPerson(path);
+      }
+      catch (err) { add.disabled = false; add.textContent = err.message || 'Upload failed'; }
+    };
+    actions.push(add, file);
+    const link = h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-people-arrows' }), ' Link a relative');
+    link.onclick = () => { o.close(); window.openLinkModal?.(path); };
+    actions.push(link);
+  }
   if (X.isReader())
   {
     const sg = h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-pen' }), ' Suggest a correction');
@@ -153,6 +185,7 @@ export function openPerson(path)
       h('div', { class: 'ps-id' }, h('h2', {}, m.name || 'Unnamed'), m.alternateName ? h('small', {}, '(' + m.alternateName + ')') : null,
         h('div', { class: 'ps-tags' }, ...tags))),
     h('div', { class: 'ps-actions' }, ...actions),
+    X.canWrite() ? h('p', { class: 'ps-tip' }, h('i', { class: 'fas fa-circle-info' }), ' Sisters, cousins, or a spouse who belongs to another branch? Use ', h('b', {}, 'Link a relative'), '. It joins the same person in both places, so nobody is added twice.') : null,
     facts.length ? h('div', { class: 'ps-facts' }, ...facts) : null,
     relBox.children.length ? h('section', { class: 'ps-section' }, h('h3', {}, 'Family'), relBox) : null,
     storyBox, notesBox, grid);
@@ -299,16 +332,18 @@ export function renderOverview()
 {
   const el = document.getElementById('overviewContent');
   if (!el || !X) return;
-  const tabs = [['upcoming', 'calendar-day', 'Upcoming'], ['stats', 'chart-column', 'Statistics'], ['timeline', 'timeline', 'Timeline']];
+  const tabs = [['upcoming', 'calendar-day', 'Upcoming'], ['events', 'champagne-glasses', 'Events'], ['stats', 'chart-column', 'Stats'], ['timeline', 'timeline', 'Timeline']];
   el.replaceChildren(
     h('div', { class: 'ov-tabs', role: 'tablist' }, ...tabs.map(([k, ic, label]) =>
       h('button', { type: 'button', role: 'tab', class: 'ov-tab' + (overviewTab === k ? ' on' : ''), 'aria-selected': overviewTab === k ? 'true' : 'false',
         onclick: () => { overviewTab = k; renderOverview(); } }, h('i', { class: 'fas fa-' + ic }), ' ', label))),
-    overviewTab === 'upcoming' ? upcomingPane() : overviewTab === 'stats' ? statsPane() : timelinePane());
+    overviewTab === 'upcoming' ? upcomingPane() : overviewTab === 'events' ? eventsPane() : overviewTab === 'stats' ? statsPane() : timelinePane());
   el.onclick = (e) =>
   {
     const row = e.target.closest('[data-open]');
-    if (row) openPerson(row.dataset.open);
+    if (row && row.dataset.open) openPerson(row.dataset.open);
+    const place = e.target.closest('[data-place]');
+    if (place) searchFor(place.dataset.place);
   };
 }
 
@@ -336,6 +371,14 @@ function upcomingPane()
       if (at) items.push({ at, days: daysBetween(today, at), icon: 'ring', title: owner ? `${p.name || 'Unnamed'} & ${owner}` : (p.name || 'Unnamed'), sub: `${ordinal(at.getFullYear() - a.y)} anniversary`, path: m.path });
     }
   }
+  for (const ev of getEvents())
+  {
+    const d = parseDate(ev.date);
+    if (!d) continue;
+    const at = new Date(d.y, d.m - 1, d.d);
+    const days = daysBetween(today, at);
+    if (days >= 0) items.push({ at, days, icon: 'champagne-glasses', title: ev.title, sub: [ev.time, ev.place].filter(Boolean).join(' · ') || 'Family event', path: null, event: true });
+  }
   items.sort((x, y) => x.days - y.days);
   const shown = items.filter(i => i.days <= 90);
   if (!shown.length)
@@ -348,7 +391,7 @@ function upcomingPane()
     const g = shown.filter(test);
     if (!g.length) continue;
     out.append(h('h3', { class: 'ov-h' }, label),
-      ...g.map(i => personRow('ov-row', i.path,
+      ...g.map(i => personRow('ov-row', i.path || '',
         h('span', { class: 'ov-date' }, h('b', {}, String(i.at.getDate())), h('small', {}, MONTHS[i.at.getMonth()])),
         h('span', { class: 'ov-main' }, h('strong', {}, i.title), h('small', {}, h('i', { class: 'fas fa-' + i.icon }), ' ', i.sub)),
         h('span', { class: 'ov-when' }, i.days === 0 ? 'Today' : i.days === 1 ? 'Tomorrow' : `in ${i.days} days`))));
@@ -387,6 +430,10 @@ function statsPane()
   rows.forEach(r => { const k = (r.p.religion || '').trim(); if (k) relCount.set(k, (relCount.get(k) || 0) + 1); });
   const rels = [...relCount.entries()].sort((a, b) => b[1] - a[1]);
 
+  const placeCount = new Map();
+  rows.filter(r => !isGone(r.p)).forEach(r => { const k = placeOf(r.p.address); if (k) placeCount.set(k, (placeCount.get(k) || 0) + 1); });
+  const places = [...placeCount.entries()].sort((a, b) => b[1] - a[1]);
+
   const withPhotos = rows.filter(r => r.p.image || (Array.isArray(r.p.photos) && r.p.photos.length)).length;
   const withStory = rows.filter(r => String(r.p.story || '').trim()).length;
   const male = rows.filter(r => r.m.gender === 'Male').length;
@@ -414,6 +461,9 @@ function statsPane()
       longest ? personRow('ov-row', longest.m.path, h('span', { class: 'ov-ico' }, h('i', { class: 'fas fa-hourglass-end' })), h('span', { class: 'ov-main' }, h('strong', {}, longest.p.name || 'Unnamed'), h('small', {}, `Longest life, ${longest.age} years`))) : null) : null,
     h('section', { class: 'ov-card' }, h('h3', {}, 'People per generation'), ...gens.map(([g, n]) => bar('Gen ' + g, n, maxGen))),
     rels.length ? h('section', { class: 'ov-card' }, h('h3', {}, 'Religion'), ...rels.slice(0, 6).map(([k, n]) => bar(k, n, rels[0][1]))) : null,
+    places.length ? h('section', { class: 'ov-card' }, h('h3', {}, 'Where the family lives'), ...places.slice(0, 8).map(([k, n]) =>
+      h('button', { type: 'button', class: 'ov-bar ov-bar-btn', 'data-place': k, title: 'Show everyone from ' + k }, h('span', { class: 'ov-bar-l' }, k),
+        h('span', { class: 'ov-bar-t' }, h('span', { class: 'ov-bar-f', style: `width:${Math.max(4, n / places[0][1] * 100)}%` })), h('span', { class: 'ov-bar-n' }, String(n))))) : null,
     topNames.length ? h('section', { class: 'ov-card' }, h('h3', {}, 'Most common first names'), ...topNames.map(([k, n]) => bar(k.charAt(0).toUpperCase() + k.slice(1), n, topNames[0][1]))) : null);
 }
 
@@ -446,4 +496,392 @@ function timelinePane()
   });
   if (list.length > MAX) out.append(h('p', { class: 'auth-hint' }, `Showing the first ${MAX} of ${list.length} events. Use the filters to narrow it down.`));
   return out;
+}
+
+
+// ===================================================================================================
+// 5. Places: no map (that would mean sending addresses to an outside service), just counts per place
+// ===================================================================================================
+/** The town out of an address: the part before the last comma ("Street, Hubli, Karnataka" gives "Hubli"). */
+function placeOf(addr)
+{
+  const parts = String(addr || '').split(/[,\n]/).map(x => x.trim()).filter(Boolean);
+  if (!parts.length) return '';
+  return parts.length === 1 ? parts[0] : parts[parts.length - 2];
+}
+
+/** Opens the search panel with some text in it. */
+export function searchFor(text)
+{
+  const panel = document.getElementById('filterPanel');
+  if (panel?.hidden) document.getElementById('searchToggleBtn')?.click();
+  const input = document.getElementById('searchInput');
+  if (!input) return;
+  input.value = text;
+  input.dispatchEvent(new Event('input'));
+  panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ===================================================================================================
+// 6. Family events (stored in the tree file as `events`, so history and backups cover them)
+// ===================================================================================================
+const getEvents = () => (X && X.doc() && Array.isArray(X.doc().events)) ? X.doc().events : [];
+const canEditEvents = () => ['admin', 'root'].includes(getSession()?.role);
+
+function eventsPane()
+{
+  const today = startOfToday();
+  const list = getEvents().map(ev => ({ ev, d: parseDate(ev.date) })).filter(x => x.d)
+    .map(x => ({ ...x, at: new Date(x.d.y, x.d.m - 1, x.d.d) }));
+  const coming = list.filter(x => x.at >= today).sort((a, b) => a.at - b.at);
+  const past = list.filter(x => x.at < today).sort((a, b) => b.at - a.at).slice(0, 12);
+  const card = ({ ev, at }) =>
+  {
+    const days = daysBetween(today, at);
+    return h('div', { class: 'ov-event' },
+      h('span', { class: 'ov-date' }, h('b', {}, String(at.getDate())), h('small', {}, MONTHS[at.getMonth()] + ' ' + String(at.getFullYear()).slice(2))),
+      h('div', { class: 'ov-main' },
+        h('strong', {}, ev.title),
+        h('small', {}, [ev.time, ev.place].filter(Boolean).join(' · ') || ' '),
+        ev.notes ? h('p', { class: 'ov-note' }, ev.notes) : null,
+        ev.going ? h('small', { class: 'ov-going' }, h('i', { class: 'fas fa-user-check' }), ' Coming: ' + ev.going) : null),
+      h('div', { class: 'ov-side' },
+        h('span', { class: 'ov-when' }, days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 0 ? `in ${days} days` : ''),
+        canEditEvents() ? h('span', { class: 'ov-edit' },
+          h('button', { type: 'button', class: 'acct-icon-btn', 'aria-label': 'Edit event', onclick: () => openEventForm(ev) }, h('i', { class: 'fas fa-pen' })),
+          h('button', { type: 'button', class: 'acct-icon-btn', 'aria-label': 'Delete event', onclick: (e) =>
+          {
+            const b = e.currentTarget;
+            if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.classList.add('sure'); setTimeout(() => { b.dataset.sure = ''; b.classList.remove('sure'); }, 2500); return; }
+            X.doc().events = getEvents().filter(x => x.id !== ev.id);
+            X.save(); renderOverview();
+          } }, h('i', { class: 'fas fa-trash' }))) : null));
+  };
+  return h('div', { class: 'ov-pane' },
+    canEditEvents() ? h('button', { type: 'button', class: 'ps-btn ok ov-add', onclick: () => openEventForm(null) }, h('i', { class: 'fas fa-plus' }), ' Add an event') : null,
+    coming.length ? h('h3', { class: 'ov-h' }, 'Coming up') : null, ...coming.map(card),
+    past.length ? h('h3', { class: 'ov-h' }, 'Earlier') : null, ...past.map(card),
+    !coming.length && !past.length ? h('div', { class: 'ov-empty' }, h('i', { class: 'fas fa-champagne-glasses' }), h('strong', {}, 'No events yet'),
+      h('span', {}, canEditEvents() ? 'Add a wedding, reunion or Eid gathering with its date and place.' : 'Weddings, reunions and gatherings will be listed here.')) : null);
+}
+
+function openEventForm(ev)
+{
+  const msg = status();
+  const f = (props) => h('input', { class: 'auth-input', ...props });
+  const title = f({ type: 'text', placeholder: 'Event, e.g. Eid milan', maxlength: 80, required: true, value: ev?.title || '' });
+  const date = f({ type: 'date', required: true, value: ev?.date || '' });
+  const time = f({ type: 'time', value: ev?.time || '' });
+  const place = f({ type: 'text', placeholder: 'Place', maxlength: 120, value: ev?.place || '' });
+  const notes = h('textarea', { class: 'auth-input', rows: 3, maxlength: 500, placeholder: 'Notes' }); notes.value = ev?.notes || '';
+  const going = f({ type: 'text', placeholder: 'Who is coming (names, comma separated)', maxlength: 300, value: ev?.going || '' });
+  const form = h('form', { class: 'auth-form' }, title, h('div', { class: 'ov-two' }, date, time), place, notes, going,
+    h('button', { class: 'auth-btn', type: 'submit' }, ev ? 'Save event' : 'Add event'), msg);
+  const o = overlay(ev ? 'Edit event' : 'New event', form);
+  form.addEventListener('submit', (e) =>
+  {
+    e.preventDefault();
+    const rec = { id: ev?.id || Math.random().toString(36).slice(2, 10), title: title.value.trim(), date: date.value, time: time.value, place: place.value.trim(), notes: notes.value.trim(), going: going.value.trim() };
+    if (!rec.title || !rec.date) { say(msg, 'A title and a date are needed'); return; }
+    const doc = X.doc();
+    const rest = getEvents().filter(x => x.id !== rec.id);
+    doc.events = [...rest, rec];
+    X.save();
+    o.close();
+    renderOverview();
+  });
+}
+
+// ===================================================================================================
+// 7. Display settings: theme and text size (kept in this browser only)
+// ===================================================================================================
+const DISPLAY_KEY = 'fam_display';
+const readDisplay = () => { try { return JSON.parse(localStorage.getItem(DISPLAY_KEY) || '{}'); } catch (e) { return {}; } };
+function applyDisplay(d)
+{
+  const root = document.documentElement;
+  if (d.theme === 'light' || d.theme === 'dark') root.dataset.theme = d.theme; else delete root.dataset.theme;
+  if (d.text === 'large' || d.text === 'xlarge') root.dataset.text = d.text; else delete root.dataset.text;
+  try { localStorage.setItem(DISPLAY_KEY, JSON.stringify(d)); } catch (e) { /* storage blocked */ }
+}
+
+export function openDisplay()
+{
+  const cur = readDisplay();
+  const group = (key, title, opts) =>
+  {
+    const box = h('div', { class: 'seg disp-seg' });
+    const draw = () => box.replaceChildren(...opts.map(([v, label, icon]) =>
+      h('button', { type: 'button', class: 'seg-option' + ((cur[key] || opts[0][0]) === v ? ' on' : ''), onclick: () => { cur[key] = v; applyDisplay(cur); draw(); } },
+        h('span', {}, icon ? h('i', { class: 'fas fa-' + icon }) : null, icon ? ' ' : '', label))));
+    draw();
+    return h('div', { class: 'form-group' }, h('span', { class: 'form-label' }, title), box);
+  };
+  const body = h('div', { class: 'auth-form' },
+    group('theme', 'Theme', [['auto', 'Match phone', 'circle-half-stroke'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']]),
+    group('text', 'Text size', [['normal', 'Normal'], ['large', 'Large'], ['xlarge', 'Extra large']]),
+    h('p', { class: 'auth-hint' }, 'These settings stay on this device.'));
+  return overlay('Display', body);
+}
+
+// ===================================================================================================
+// 8. Bulk add: paste a list, get a branch of the tree
+// ===================================================================================================
+const BULK_HELP = `One person per line:  Name, M or F, birth date (optional)
+Indent 2 spaces for children. Start a line with + for a spouse.
+
+Ahmed, M, 1950-03-02
++ Sara, F, 1954-07-19
+  Imran, M, 1978-01-10
+  + Nida, F
+    Zoya, F, 2005-05-05
+  Rubina, F`;
+
+/** Turns the pasted text into people. Returns { people: [top-level nodes], count, errors[] }. */
+export function parseBulk(text, targetGender)
+{
+  const errors = [];
+  const top = [];
+  const lastAt = [];          // lastAt[depth] = latest non-spouse person on that level
+  let count = 0;
+  String(text || '').split(/\r?\n/).forEach((raw, idx) =>
+  {
+    if (!raw.trim()) return;
+    const line = idx + 1;
+    const lead = /^[ \t]*/.exec(raw)[0].replace(/\t/g, '  ').length;
+    const depth = Math.floor(lead / 2);
+    let body = raw.trim();
+    const spouse = body.startsWith('+');
+    if (spouse) body = body.slice(1).trim();
+    const [nameRaw, genRaw, dobRaw] = body.split(',').map(x => x.trim());
+    if (!nameRaw) { errors.push(`Line ${line}: no name`); return; }
+    const g = String(genRaw || '').toLowerCase();
+    let gender = g.startsWith('f') ? 'Female' : g.startsWith('m') ? 'Male' : '';
+    if (dobRaw && !/^\d{4}-\d{2}-\d{2}$/.test(dobRaw)) { errors.push(`Line ${line}: birth date must look like 1950-03-02`); return; }
+    const node = { name: nameRaw, gender, maritalStatus: spouse ? 'Married' : 'Single', status: 'alive', spouses: [], children: [] };
+    if (dobRaw) node.dob = dobRaw;
+    let owner = null;
+    if (spouse)
+    {
+      owner = lastAt[depth] || null;
+      if (!owner && depth === 0) owner = { target: true, spouses: top, gender: targetGender, isTarget: true };
+      if (!owner) { errors.push(`Line ${line}: a + line must come right after the person it belongs to`); return; }
+      if (!gender) gender = owner.gender === 'Female' ? 'Male' : owner.gender === 'Male' ? 'Female' : 'Male';
+      node.gender = gender;
+      if (owner.isTarget) top.push({ ...node, asSpouse: true });
+      else { owner.spouses.push(node); owner.maritalStatus = 'Married'; }
+    }
+    else
+    {
+      if (!gender) { errors.push(`Line ${line}: write M or F after the name`); return; }
+      node.gender = gender;
+      if (depth === 0) top.push(node);
+      else
+      {
+        const parent = lastAt[depth - 1];
+        if (!parent) { errors.push(`Line ${line}: indented too far, there is no parent above it`); return; }
+        parent.children.push(node);
+      }
+      lastAt[depth] = node;
+      lastAt.length = depth + 1;
+    }
+    count++;
+  });
+  return { people: top, count, errors };
+}
+
+export function openBulkAdd()
+{
+  if (!['admin', 'root'].includes(getSession()?.role)) return;
+  const members = X.members();
+  const msg = status();
+  const where = h('select', { class: 'auth-input' }, ...members.map(m => h('option', { value: m.path }, `${'· '.repeat(Math.max(0, m.generation - 1))}${m.name || 'Unnamed'} #${m.serial}`)));
+  const area = h('textarea', { class: 'auth-input bulk-area', rows: 9, spellcheck: 'false', placeholder: BULK_HELP });
+  const preview = h('div', { class: 'bulk-preview' });
+  const go = h('button', { class: 'auth-btn', type: 'submit', disabled: true }, 'Add people');
+  const form = h('form', { class: 'auth-form' },
+    h('label', { class: 'form-label' }, 'Add under'), where,
+    h('label', { class: 'form-label' }, 'People (one per line)'), area, preview, go, msg);
+  const o = overlay('Bulk add people', form);
+  const parsed = () => parseBulk(area.value, X.person(where.value)?.gender);
+  const refresh = () =>
+  {
+    const r = parsed();
+    go.disabled = !r.count || r.errors.length > 0;
+    go.textContent = r.count ? `Add ${pluralize(r.count, 'person')}` : 'Add people';
+    preview.replaceChildren(...(r.errors.length ? r.errors.slice(0, 6).map(t => h('div', { class: 'bulk-err' }, h('i', { class: 'fas fa-triangle-exclamation' }), ' ' + t))
+      : r.count ? [h('div', { class: 'bulk-ok' }, h('i', { class: 'fas fa-circle-check' }), ` ${pluralize(r.count, 'person')} ready to add under ${X.person(where.value)?.name || 'this person'}`)] : []));
+  };
+  area.addEventListener('input', refresh);
+  where.addEventListener('change', refresh);
+  form.addEventListener('submit', (e) =>
+  {
+    e.preventDefault();
+    const r = parsed();
+    if (!r.count || r.errors.length) return;
+    const added = X.bulkAdd(where.value, r.people);
+    say(msg, `Added ${pluralize(added, 'person')}.`, false);
+    setTimeout(o.close, 900);
+  });
+  return o;
+}
+
+// ===================================================================================================
+// 9. Data check and duplicates
+// ===================================================================================================
+const toTime = (s) => { const d = parseDate(s); return d ? Date.UTC(d.y, d.m - 1, d.d) : null; };
+const fold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+function closeNames(a, b)
+{
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 2 || a.length < 5) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++)
+  {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length] <= 2;
+}
+
+export function findProblems()
+{
+  const ms = X.members();
+  const rows = ms.map(m => ({ m, p: X.person(m.path) })).filter(r => r.p);
+  const out = [];
+  const add = (sev, text, path) => out.push({ sev, text, path });
+  const today = Date.now();
+  const serials = new Map();
+  rows.forEach(r => { if (r.m.serial != null) serials.set(r.m.serial, (serials.get(r.m.serial) || 0) + 1); });
+  for (const [s, n] of serials) if (n > 1) add('error', `Serial #${s} is used by ${n} people`, rows.find(r => r.m.serial === s).m.path);
+
+  let noDob = 0;
+  rows.forEach(({ m, p }) =>
+  {
+    const nm = p.name || 'Unnamed';
+    const b = toTime(p.dob), d = toTime(p.dod);
+    if (!p.name) add('warn', `Person #${m.serial} has no name`, m.path);
+    if (!p.gender) add('warn', `${nm} has no gender`, m.path);
+    if (b && d && d < b) add('error', `${nm} died before being born`, m.path);
+    if (b && b > today) add('warn', `${nm} has a birth date in the future`, m.path);
+    if (b && !d && !isGone(p) && (today - b) / 31557600000 > 110) add('warn', `${nm} would be over 110 years old, but is not marked deceased`, m.path);
+    if (!b && !isGone(p)) noDob++;
+    if (m.relation !== 'spouse' && p.maritalStatus === 'Married' && !m.spousesCount) add('warn', `${nm} is marked Married but has no spouse recorded`, m.path);
+    if (m.relation === 'spouse' && p.maritalStatus === 'Single') add('warn', `${nm} is a spouse but marked Single`, m.path);
+    // parents of this person: the person above, and the owner of that person when it is a spouse
+    if (m.relation === 'child' && b)
+    {
+      const parentPaths = [];
+      const up = m.path.replace(/\.children\[\d+\]$/, '');
+      parentPaths.push(up);
+      const asSpouse = up.replace(/\.spouses\[\d+\]$/, '');
+      if (asSpouse !== up) parentPaths.push(asSpouse);
+      parentPaths.forEach(pp =>
+      {
+        const par = X.person(pp);
+        if (!par) return;
+        const pb = toTime(par.dob), pd = toTime(par.dod);
+        const pn = par.name || 'Unnamed';
+        if (pb && b < pb) add('error', `${nm} was born before their parent ${pn}`, m.path);
+        else if (pb && (b - pb) / 31557600000 < 12) add('warn', `${pn} would be under 12 when ${nm} was born`, m.path);
+        if (pd && b - pd > 300 * 86400000) add('warn', `${nm} was born more than 9 months after ${pn} died`, m.path);
+      });
+    }
+    (Array.isArray(p.links) ? p.links : []).forEach(l => { if (l && !serials.has(l.serial)) add('warn', `${nm} is linked to #${l.serial}, who is not in the tree`, m.path); });
+    if (p.coParent != null && !serials.has(p.coParent)) add('warn', `${nm}'s other parent #${p.coParent} is not in the tree`, m.path);
+  });
+  if (noDob) out.push({ sev: 'info', text: `${pluralize(noDob, 'living person')} ${noDob === 1 ? 'has' : 'have'} no date of birth`, path: null });
+  const rank = { error: 0, warn: 1, info: 2 };
+  return out.sort((a, b) => rank[a.sev] - rank[b.sev]);
+}
+
+export function findDuplicates()
+{
+  const rows = X.members().map(m => ({ m, p: X.person(m.path) })).filter(r => r.p && r.p.name);
+  const groups = [];
+  const used = new Set();
+  rows.forEach((a, i) =>
+  {
+    if (used.has(i)) return;
+    const na = fold(a.p.name);
+    const same = [a];
+    rows.forEach((b, j) =>
+    {
+      if (j <= i || used.has(j)) return;
+      const nb = fold(b.p.name);
+      const sameBirth = a.p.dob && a.p.dob === b.p.dob;
+      if (na === nb || (sameBirth && closeNames(na, nb))) { same.push(b); used.add(j); }
+    });
+    if (same.length > 1)
+    {
+      used.add(i);
+      const births = new Set(same.map(r => r.p.dob).filter(Boolean));
+      const sure = same.length > births.size && births.size === 1 && same.every(r => r.p.dob);
+      groups.push({ rows: same, why: sure ? 'Same name and same birth date' : 'Same name', strong: sure });
+    }
+  });
+  return groups.sort((a, b) => Number(b.strong) - Number(a.strong));
+}
+
+export function openChecks()
+{
+  if (!['admin', 'root'].includes(getSession()?.role)) return;
+  const problems = findProblems();
+  const dups = findDuplicates();
+  let tab = 'problems';
+  const list = h('div', { class: 'mg-list' });
+  const tabs = h('div', { class: 'mg-tabs' });
+  const body = h('div', { class: 'auth-form acct' }, tabs, list);
+  const o = overlay('Check data', body);
+  const icon = { error: 'circle-xmark', warn: 'triangle-exclamation', info: 'circle-info' };
+  const draw = () =>
+  {
+    tabs.replaceChildren(
+      h('button', { type: 'button', class: 'mg-tab' + (tab === 'problems' ? ' on' : ''), onclick: () => { tab = 'problems'; draw(); } }, `Problems (${problems.length})`),
+      h('button', { type: 'button', class: 'mg-tab' + (tab === 'dups' ? ' on' : ''), onclick: () => { tab = 'dups'; draw(); } }, `Duplicates (${dups.length})`));
+    if (tab === 'problems')
+    {
+      list.replaceChildren(...(problems.length ? problems.slice(0, 200).map(p => h('button', { type: 'button', class: 'chk-row ' + p.sev, disabled: !p.path, onclick: () => p.path && openPerson(p.path) },
+        h('i', { class: 'fas fa-' + icon[p.sev] }), h('span', {}, p.text)))
+        : [h('p', { class: 'auth-hint' }, 'No problems found. The dates and links all make sense.')]));
+    }
+    else
+    {
+      list.replaceChildren(...(dups.length ? dups.slice(0, 100).map(g => h('div', { class: 'mg-card' },
+        h('div', { class: 'mg-title' }, h('strong', {}, g.rows[0].p.name), h('span', { class: 'mg-field' }, g.why + (g.strong ? ' (likely the same person)' : ''))),
+        ...g.rows.map(r => h('button', { type: 'button', class: 'chk-row info', onclick: () => openPerson(r.m.path) },
+          h('i', { class: 'fas fa-user' }), h('span', {}, `#${r.m.serial} ${r.p.name}` + (r.p.dob ? `, born ${fmt(parseDate(r.p.dob))}` : '') + (r.m.ownerName ? `, ${r.m.relation === 'child' ? 'child' : 'spouse'} of ${r.m.ownerName}` : ''))))))
+        : [h('p', { class: 'auth-hint' }, 'No duplicate names found.')]));
+    }
+  };
+  draw();
+  return o;
+}
+
+
+// ===================================================================================================
+// 10. "Does this person already exist?" asked before a new spouse or child is added
+// ===================================================================================================
+/** Resolves to 'use' (link the existing person as spouse), 'new' (add anyway) or 'cancel'. */
+export function askDuplicate(type, name, matches)
+{
+  return new Promise((resolve) =>
+  {
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; o.close(); resolve(v); };
+    const who = (m) => `#${m.serial}${m.dob ? ', born ' + fmt(parseDate(m.dob)) : ''}${m.ownerName ? `, ${m.relation === 'child' ? 'child' : 'spouse'} of ${m.ownerName}` : ''}`;
+    const body = h('div', { class: 'auth-form acct' },
+      h('p', { class: 'auth-hint' }, `${matches.length === 1 ? 'Someone' : 'People'} called "${name}" ${matches.length === 1 ? 'is' : 'are'} already in the tree. If it is the same person, do not add a copy.`),
+      ...matches.map(m => h('div', { class: 'mg-card' },
+        h('div', { class: 'mg-title' }, h('strong', {}, m.name), h('span', { class: 'mg-field' }, who(m))),
+        type === 'spouse'
+          ? h('button', { type: 'button', class: 'ps-btn ok', onclick: () => finish({ use: m.serial }) }, h('i', { class: 'fas fa-link' }), ' Yes, this is the person: link as spouse')
+          : h('button', { type: 'button', class: 'ps-btn', onclick: () => { finish('cancel'); openPerson(m.path); } }, 'Look at this person'))),
+      h('div', { class: 'mg-btns' },
+        h('button', { type: 'button', class: 'ps-btn', onclick: () => finish('new') }, 'No, add a new person'),
+        h('button', { type: 'button', class: 'ps-btn', onclick: () => finish('cancel') }, 'Cancel')));
+    const o = overlay('Already in the tree?', body, { onClose: () => finish('cancel') });
+  });
 }
