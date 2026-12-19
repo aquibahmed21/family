@@ -4643,7 +4643,7 @@ function showLogin(message) {
       const r = await serverFetch("/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id.value, pin: pin.value }) }, { auth: false });
       const out = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(out.error || "sign-in failed (" + r.status + ")");
-      setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label });
+      setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label, branch: out.branch ?? null });
       if (out.role === "root" && !store.get(ROOT_FAMILY_KEY) && store.get(PUBLIC_FAMILY_KEY)) store.set(ROOT_FAMILY_KEY, store.get(PUBLIC_FAMILY_KEY));
       location.reload();
     } catch (err) {
@@ -4855,6 +4855,7 @@ let X = null;
 function initExtras(hooks) {
   X = hooks;
   refreshInboxBadge();
+  markNewDot();
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const parseDate = (s) => {
@@ -4872,6 +4873,20 @@ const ordinal = (n) => {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
 const isGone = (m) => !!(m && (m.dod && String(m.dod).trim() || String(m.status || "").toLowerCase() === "deceased"));
+function phoneRow(phone) {
+  const raw = String(phone || "").trim();
+  const digits = raw.replace(/\D/g, "");
+  if (!raw) return null;
+  const box = h("span", { class: "ps-phone" }, h("span", {}, raw));
+  if (digits.length >= 7) {
+    const intl = digits.length === 10 ? "91" + digits : digits.replace(/^00/, "").replace(/^0(?=\d{10}$)/, "91");
+    box.append(
+      h("a", { class: "ps-call", href: "tel:+" + intl, "aria-label": "Call" }, h("i", { class: "fas fa-phone" }), " Call"),
+      h("a", { class: "ps-call wa", href: "https://wa.me/" + intl, target: "_blank", rel: "noopener", "aria-label": "WhatsApp" }, h("i", { class: "fab fa-whatsapp" }), " WhatsApp")
+    );
+  }
+  return box;
+}
 const pluralize = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 function nextOccurrence(p, from = startOfToday()) {
   for (let y = from.getFullYear(); y <= from.getFullYear() + 1; y++) {
@@ -4943,7 +4958,7 @@ function openPerson(path) {
   fact("cake-candles", "Born", fmt(born) + (age != null && !gone ? ` (age ${age})` : ""));
   fact("dove", "Died", fmt(died) + (age != null && gone ? ` (aged ${age})` : ""));
   fact("ring", "Anniversary", fmt(parseDate(m.anniversary)));
-  fact("phone", "Phone", m.phone);
+  fact("phone", "Phone", phoneRow(m.phone));
   fact("envelope", "Email", m.email);
   fact("location-dot", "Place", m.address);
   fact("hashtag", "Serial", m.serial != null ? String(m.serial) : "");
@@ -4976,8 +4991,10 @@ function openPerson(path) {
     X.setView("tree");
     X.navigate(path);
   };
-  const actions = [treeBtn, shareBtn];
-  if (X.canWrite()) {
+  const cmpBtn = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-code-compare" }), " Compare");
+  cmpBtn.onclick = () => openCompare(path);
+  const actions = [treeBtn, shareBtn, cmpBtn];
+  if (X.canEditPerson(m)) {
     const file = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
     const add = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-camera" }), " Add pictures");
     add.onclick = () => file.click();
@@ -5032,9 +5049,10 @@ function openPerson(path) {
       )
     ),
     h("div", { class: "ps-actions" }, ...actions),
-    X.canWrite() ? h("p", { class: "ps-tip" }, h("i", { class: "fas fa-circle-info" }), " Sisters, cousins, or a spouse who belongs to another branch? Use ", h("b", {}, "Link a relative"), ". It joins the same person in both places, so nobody is added twice.") : null,
+    X.canEditPerson(m) ? h("p", { class: "ps-tip" }, h("i", { class: "fas fa-circle-info" }), " Sisters, cousins, or a spouse who belongs to another branch? Use ", h("b", {}, "Link a relative"), ". It joins the same person in both places, so nobody is added twice.") : null,
     facts.length ? h("div", { class: "ps-facts" }, ...facts) : null,
     relBox.children.length ? h("section", { class: "ps-section" }, h("h3", {}, "Family"), relBox) : null,
+    lineageSection(path),
     storyBox,
     notesBox,
     grid
@@ -5220,7 +5238,7 @@ let timelineKind = "all";
 function renderOverview() {
   const el = document.getElementById("overviewContent");
   if (!el || !X) return;
-  const tabs = [["upcoming", "calendar-day", "Upcoming"], ["events", "champagne-glasses", "Events"], ["stats", "chart-column", "Stats"], ["timeline", "timeline", "Timeline"]];
+  const tabs = [["upcoming", "calendar-day", "Upcoming"], ["events", "champagne-glasses", "Events"], ["stats", "chart-column", "Stats"], ["timeline", "timeline", "Timeline"], ["news", "bell", "New"]];
   el.replaceChildren(
     h("div", { class: "ov-tabs", role: "tablist" }, ...tabs.map(([k, ic, label]) => h("button", {
       type: "button",
@@ -5231,8 +5249,8 @@ function renderOverview() {
         overviewTab = k;
         renderOverview();
       }
-    }, h("i", { class: "fas fa-" + ic }), " ", label))),
-    overviewTab === "upcoming" ? upcomingPane() : overviewTab === "events" ? eventsPane() : overviewTab === "stats" ? statsPane() : timelinePane()
+    }, h("i", { class: "fas fa-" + ic }), h("span", { class: "ov-tab-l" }, " " + label)))),
+    overviewTab === "upcoming" ? upcomingPane() : overviewTab === "events" ? eventsPane() : overviewTab === "stats" ? statsPane() : overviewTab === "news" ? newsPane() : timelinePane()
   );
   el.onclick = (e) => {
     const row = e.target.closest("[data-open]");
@@ -5870,6 +5888,176 @@ function askDuplicate(type, name, matches) {
     const o = overlay("Already in the tree?", body, { onClose: () => finish("cancel") });
   });
 }
+function ancestry(path) {
+  const chain = [{ path: "root", kind: "person" }];
+  const re2 = /(spouses|children)\[(\d+)\]/g;
+  let prefix = "root", m;
+  while ((m = re2.exec(path)) !== null) {
+    prefix += `.${m[1]}[${m[2]}]`;
+    chain.push({ path: prefix, kind: m[1] === "spouses" ? "spouse" : "child" });
+  }
+  return chain;
+}
+function shajraEntries(path) {
+  const chain = ancestry(path);
+  const out = [];
+  chain.forEach((c, i) => {
+    if (c.kind === "spouse") return;
+    const prev = chain[i - 1];
+    const co = prev && prev.kind === "spouse" ? X.person(prev.path) : null;
+    out.push({ path: c.path, m: X.person(c.path), co });
+  });
+  return out.filter((x) => x.m);
+}
+function lineageSection(path) {
+  const m = X.person(path);
+  if (!m) return null;
+  const line = shajraEntries(path);
+  if (line.length < 2 || ancestry(path).slice(-1)[0].kind === "spouse") return null;
+  const son = (p) => p.gender === "Female" ? "daughter" : "son";
+  const text = line.slice().reverse().map((x, i, arr) => i === arr.length - 1 ? x.m.name || "Unnamed" : `${x.m.name || "Unnamed"}, ${son(x.m)} of`).join(" ");
+  const copy = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-copy" }), " Copy");
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.textContent = "Copied";
+    } catch (e) {
+      copy.textContent = "Could not copy";
+    }
+    setTimeout(() => {
+      copy.innerHTML = '<i class="fas fa-copy"></i> Copy';
+    }, 1600);
+  };
+  return h(
+    "section",
+    { class: "ps-section" },
+    h("h3", {}, "Lineage (shajra)"),
+    h("ol", { class: "ps-shajra" }, ...line.map((x, i) => {
+      var _a2, _b, _c, _d;
+      return h(
+        "li",
+        { class: i === line.length - 1 ? "me" : "" },
+        h(
+          "button",
+          { type: "button", "data-goto": x.path, onclick: () => {
+            var _a3;
+            (_a3 = document.querySelector(".ps-overlay .auth-x")) == null ? void 0 : _a3.click();
+            openPerson(x.path);
+          } },
+          h("b", {}, x.m.name || "Unnamed"),
+          x.co ? h("small", {}, " & " + (x.co.name || "Unnamed")) : null,
+          h("small", {}, [(_a2 = parseDate(x.m.dob)) == null ? void 0 : _a2.y, (_b = parseDate(x.m.dod)) == null ? void 0 : _b.y].some(Boolean) ? ` ${((_c = parseDate(x.m.dob)) == null ? void 0 : _c.y) || "?"}–${((_d = parseDate(x.m.dod)) == null ? void 0 : _d.y) || ""}` : "")
+        )
+      );
+    })),
+    h("div", { class: "ps-actions" }, copy)
+  );
+}
+function openCompare(pathA) {
+  var _a2;
+  const people = X.members();
+  const select = h(
+    "select",
+    { class: "auth-input" },
+    h("option", { value: "" }, "Choose a person…"),
+    ...people.filter((p) => p.path !== pathA).map((p) => h("option", { value: p.path }, `${p.name || "Unnamed"} #${p.serial}`))
+  );
+  const out = h("div", { class: "cmp" });
+  const body = h("div", { class: "auth-form" }, h("p", { class: "auth-hint" }, `Compare ${((_a2 = X.person(pathA)) == null ? void 0 : _a2.name) || "this person"} with:`), select, out);
+  const o = overlay("Compare", body);
+  const facts = (path) => {
+    const p = X.person(path), info = people.find((x) => x.path === path) || {};
+    const gone = isGone(p), b = parseDate(p.dob), d = parseDate(p.dod), age = X.ageOf(p);
+    return {
+      Name: p.name || "Unnamed",
+      Gender: p.gender || "—",
+      Born: b ? fmt(b) : "—",
+      [gone ? "Died" : "Age"]: gone ? d ? fmt(d) + (age != null ? `, aged ${age}` : "") : "Deceased" : age != null ? String(age) : "—",
+      Religion: p.religion || "—",
+      Place: placeOf(p.address) || "—",
+      Generation: String(info.generation || "—"),
+      Spouses: String(info.spousesCount ?? 0),
+      Children: String(info.childrenCount ?? 0)
+    };
+  };
+  const draw = () => {
+    out.replaceChildren();
+    if (!select.value) return;
+    const A = facts(pathA), B = facts(select.value);
+    const keys2 = [.../* @__PURE__ */ new Set([...Object.keys(A), ...Object.keys(B)])];
+    const rel = X.relation(pathA, select.value);
+    const ca = ancestry(pathA).filter((c) => c.kind !== "spouse").map((c) => c.path);
+    const cb = new Set(ancestry(select.value).filter((c) => c.kind !== "spouse").map((c) => c.path));
+    const common = ca.filter((p) => cb.has(p)).pop();
+    const lca = common ? X.person(common) : null;
+    out.append(
+      rel ? h("p", { class: "cmp-rel" }, h("i", { class: "fas fa-link" }), " " + rel) : h("p", { class: "auth-hint" }, "No family connection was found between them."),
+      lca ? h("p", { class: "cmp-rel" }, h("i", { class: "fas fa-sitemap" }), " Closest shared ancestor on the tree: " + (lca.name || "Unnamed")) : null,
+      h("table", { class: "cmp-table" }, ...keys2.map((k) => h("tr", { class: A[k] === B[k] ? "same" : "" }, h("th", {}, k), h("td", {}, A[k] ?? "—"), h("td", {}, B[k] ?? "—"))))
+    );
+  };
+  select.onchange = draw;
+  return o;
+}
+const seenKey = () => "lastSeen:" + (currentFamily() || "");
+async function loadChanges() {
+  try {
+    const res = await serverFetch(`/public/family/${encodeURIComponent(currentFamily())}/changes`, {}, { auth: false });
+    return res.ok ? await res.json() : [];
+  } catch (e) {
+    return [];
+  }
+}
+async function markNewDot() {
+  var _a2;
+  const btn = document.querySelector('.view-btn[data-view="overview"]');
+  if (!btn || !currentFamily()) return;
+  (_a2 = btn.querySelector(".new-dot")) == null ? void 0 : _a2.remove();
+  let seen2 = Number(localStorage.getItem(seenKey()) || 0);
+  if (!seen2) {
+    try {
+      localStorage.setItem(seenKey(), String(Date.now()));
+    } catch (e) {
+    }
+    return;
+  }
+  const fresh = (await loadChanges()).filter((c) => c.at > seen2).length;
+  if (fresh) btn.append(h("span", { class: "new-dot", title: fresh + " recent changes" }, String(Math.min(fresh, 9))));
+}
+function newsPane() {
+  const box = h("div", { class: "ov-pane" }, h("p", { class: "auth-hint" }, "Loading…"));
+  const seen2 = Number(localStorage.getItem(seenKey()) || 0);
+  loadChanges().then((list) => {
+    var _a2;
+    if (!list.length) {
+      box.replaceChildren(h("div", { class: "ov-empty" }, h("i", { class: "fas fa-bell" }), h("strong", {}, "Nothing new yet"), h("span", {}, "New people, stories and corrections will be listed here.")));
+      return;
+    }
+    const day = (t) => new Date(t).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+    const nodes = [];
+    let last = "";
+    list.forEach((c) => {
+      const d = day(c.at);
+      if (d !== last) {
+        nodes.push(h("h3", { class: "ov-h" }, d));
+        last = d;
+      }
+      nodes.push(h(
+        "div",
+        { class: "ov-row news" + (c.at > seen2 ? " fresh" : "") },
+        h("span", { class: "ov-ico" }, h("i", { class: "fas fa-pen-nib" })),
+        h("span", { class: "ov-main" }, h("strong", {}, c.text), h("small", {}, new Date(c.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })))
+      ));
+    });
+    box.replaceChildren(...nodes);
+    try {
+      localStorage.setItem(seenKey(), String(Date.now()));
+    } catch (e) {
+    }
+    (_a2 = document.querySelector('.view-btn[data-view="overview"] .new-dot')) == null ? void 0 : _a2.remove();
+  });
+  return box;
+}
 const extras = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   askDuplicate,
@@ -5878,6 +6066,7 @@ const extras = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProper
   initExtras,
   openBulkAdd,
   openChecks,
+  openCompare,
   openDisplay,
   openManage,
   openPerson,
@@ -6583,6 +6772,12 @@ function afterTreeLoaded() {
     navigate: navigateToPath,
     isReader: () => getCurrentRole() === "reader",
     canWrite,
+    canEditPerson: (m) => canWrite() && !isLockedPerson(m),
+    relation: (a, b) => {
+      const nodes = buildRelationGraph(getCurrentRole());
+      const chain = findRelationPath(nodes, a, b);
+      return chain ? describeRelation(nodes, chain) : null;
+    },
     doc: () => data,
     save: uploadDataToServer,
     changed: () => {
@@ -7033,7 +7228,28 @@ const LINK_ICONS = { spouse: "fa-ring", sibling: "fa-people-arrows", cousin: "fa
 let relationIndexCache = null;
 function invalidateRelationIndex() {
   relationIndexCache = null;
+  branchSerials = null;
 }
+let branchSerials = null;
+function branchSet() {
+  const s = getSession();
+  if ((s == null ? void 0 : s.role) !== "writer" || s.branch == null || !(data == null ? void 0 : data.rootPerson)) return null;
+  if (branchSerials) return branchSerials;
+  const set = /* @__PURE__ */ new Set();
+  const walk = (p, inside) => {
+    if (!p) return;
+    const here = inside || Number(p.serial) === Number(s.branch);
+    if (here && p.serial != null) set.add(Number(p.serial));
+    (p.spouses || []).forEach((x) => walk(x, here));
+    (p.children || []).forEach((x) => walk(x, here));
+  };
+  walk(data.rootPerson, false);
+  return branchSerials = set;
+}
+const isLockedPerson = (member) => {
+  const set = branchSet();
+  return !!set && !set.has(Number(member == null ? void 0 : member.serial));
+};
 function getRelationIndex() {
   if (relationIndexCache) return relationIndexCache;
   const bySerial = /* @__PURE__ */ new Map();
@@ -7433,6 +7649,7 @@ function renderMember(member, parent, path, level, cardOnly = false) {
   const card = document.createElement("div");
   card.className = "member-card" + (member.gender == "Female" ? " female" : " male");
   card.setAttribute("data-path", path);
+  if (isLockedPerson(member)) card.setAttribute("data-locked", "");
   const isDeceased = member.dod && member.dod.trim() !== "" || member.status && member.status.toLowerCase() === "deceased";
   if (isDeceased) card.classList.add("deceased");
   const statusColor = isDeceased ? "var(--text-muted)" : "var(--success-color)";

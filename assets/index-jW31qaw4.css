@@ -4176,3 +4176,30 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
 .chk-row.warn i { color: var(--warning-color); }
 .chk-row.info i { color: var(--primary-light); }
 .chk-row span { min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
+
+/* ---- call buttons, lineage, compare, what's new, branch editors ---- */
+.member-card[data-locked] .card-actions { display: none; }
+.ps-phone { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.ps-call { display: inline-flex; align-items: center; gap: .3rem; padding: .25rem .65rem; border-radius: 999px; font-size: .78rem; font-weight: 600; text-decoration: none; color: var(--primary-color); border: 1px solid color-mix(in srgb, var(--primary-color) 45%, transparent); }
+.ps-call.wa { color: #1f9d55; border-color: color-mix(in srgb, #1f9d55 45%, transparent); }
+.ps-call:active { transform: scale(.95); }
+.ps-shajra { list-style: none; margin: 0 0 .6rem; padding: 0 0 0 .2rem; display: grid; gap: 0; }
+.ps-shajra li { position: relative; padding: 0 0 .1rem 1.3rem; }
+.ps-shajra li::before { content: ''; position: absolute; left: .32rem; top: .55rem; width: .6rem; height: .6rem; border-radius: 50%; background: var(--primary-light); }
+.ps-shajra li:not(:last-child)::after { content: ''; position: absolute; left: .58rem; top: 1.2rem; bottom: -.4rem; width: 2px; background: color-mix(in srgb, var(--primary-light) 45%, transparent); }
+.ps-shajra li.me::before { background: var(--accent-color); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-color) 30%, transparent); }
+.ps-shajra button { display: block; width: 100%; text-align: left; font: inherit; color: inherit; border: 0; background: transparent; padding: .4rem .2rem; cursor: pointer; border-radius: 8px; }
+.ps-shajra button:hover { background: color-mix(in srgb, var(--primary-light) 15%, transparent); }
+.ps-shajra small { color: var(--text-muted); }
+.cmp-rel { margin: .3rem 0; font-size: .92rem; line-height: 1.5; }
+.cmp-rel i { color: var(--primary-light); }
+.cmp-table { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .88rem; }
+.cmp-table th { text-align: left; color: var(--text-muted); font-weight: 600; width: 28%; padding: .45rem .3rem; }
+.cmp-table td { padding: .45rem .3rem; overflow-wrap: anywhere; }
+.cmp-table tr { border-bottom: 1px dashed var(--border-color); }
+.cmp-table tr.same td { color: var(--text-muted); }
+.cmp-table tr:not(.same) td { font-weight: 600; }
+.new-dot { display: inline-grid; place-items: center; min-width: 1rem; height: 1rem; padding: 0 .25rem; margin-left: .2rem; border-radius: 999px; background: var(--danger-color); color: #fff; font-size: .62rem; font-weight: 700; line-height: 1; }
+.ov-row.news { cursor: default; }
+.ov-row.news.fresh { border-color: var(--primary-light); background: color-mix(in srgb, var(--primary-color) 8%, var(--surface-color)); }
+@media (max-width: 520px) { .ov-tab:not(.on) .ov-tab-l { display: none; } .ov-tab.on { flex: 2; } }
