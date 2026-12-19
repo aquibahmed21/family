@@ -186,7 +186,7 @@ export function showLogin(message)
       const r = await serverFetch('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id.value, pin: pin.value }) }, { auth: false });
       const out = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(out.error || 'sign-in failed (' + r.status + ')');
-      setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label });
+      setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label, branch: out.branch ?? null });
       // root keeps looking at the family that was already open
       if (out.role === 'root' && !store.get(ROOT_FAMILY_KEY) && store.get(PUBLIC_FAMILY_KEY)) store.set(ROOT_FAMILY_KEY, store.get(PUBLIC_FAMILY_KEY));
       location.reload();            // start fresh in the new role

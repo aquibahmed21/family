@@ -880,6 +880,13 @@ function afterTreeLoaded()
     navigate: navigateToPath,
     isReader: () => getCurrentRole() === 'reader',
     canWrite,
+    canEditPerson: (m) => canWrite() && !isLockedPerson(m),
+    relation: (a, b) =>
+    {
+      const nodes = buildRelationGraph(getCurrentRole());
+      const chain = findRelationPath(nodes, a, b);
+      return chain ? describeRelation(nodes, chain) : null;
+    },
     doc: () => data,
     save: uploadDataToServer,
     changed: () => { invalidateRelationIndex(); renderTree(); updateStats(); uploadDataToServer(); },
@@ -1423,7 +1430,30 @@ let relationIndexCache = null;
 function invalidateRelationIndex()
 {
   relationIndexCache = null;
+  branchSerials = null;
 }
+
+// ---------- Branch editors: a writer limited to one person's descendants (the server enforces it too) ----------
+let branchSerials = null;
+
+function branchSet()
+{
+  const s = getSession();
+  if (s?.role !== 'writer' || s.branch == null || !data?.rootPerson) return null;
+  if (branchSerials) return branchSerials;
+  const set = new Set();
+  const walk = (p, inside) =>
+  {
+    if (!p) return;
+    const here = inside || Number(p.serial) === Number(s.branch);
+    if (here && p.serial != null) set.add(Number(p.serial));
+    (p.spouses || []).forEach(x => walk(x, here));
+    (p.children || []).forEach(x => walk(x, here));
+  };
+  walk(data.rootPerson, false);
+  return (branchSerials = set);
+}
+const isLockedPerson = (member) => { const set = branchSet(); return !!set && !set.has(Number(member?.serial)); };
 
 function getRelationIndex()
 {
@@ -1952,6 +1982,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
   const card = document.createElement('div');
   card.className = 'member-card' + (member.gender == "Female" ? " female" : " male");
   card.setAttribute('data-path', path);
+  if (isLockedPerson(member)) card.setAttribute('data-locked', '');
 
   // Determine if member is deceased
   const isDeceased = (member.dod && member.dod.trim() !== '') || (member.status && member.status.toLowerCase() === 'deceased');

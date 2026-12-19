@@ -29,3 +29,8 @@ Homepage: https://aquibahmed21.github.io/family
 - **Add pictures** on a profile (writer and up) and **Link a relative** for sisters, cousins or a spouse from another branch.
 - **Duplicate guard:** adding a spouse or child whose name already exists asks first, and can link the existing person instead of making a copy.
 - **Data menu (admin and root):** *Bulk add people* from a pasted list, and *Check data & duplicates* (dates that do not add up, missing spouses, same name twice).
+- **Lineage (shajra)** on every profile: the line of ancestors from the root down, with a Copy button.
+- **Call and WhatsApp** buttons next to a phone number (a 10-digit number is treated as +91).
+- **Compare** two people: facts side by side, how they are related, and their closest shared ancestor.
+- **What's new** (Overview, *New* tab): recent changes for everybody, with a red dot on Overview when something changed since your last visit.
+- **Branch editors:** a writer can be limited to one person's descendants. Other cards lose their edit buttons, and the server refuses changes outside the branch.
