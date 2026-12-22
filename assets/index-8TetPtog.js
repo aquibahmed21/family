@@ -7077,7 +7077,7 @@ function loadFamilyTree() {
       if (data && data.rootPerson) return;
       document.getElementById("loadingState").innerHTML = `
             <i class="fas fa-circle-info" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
-            No family tree has been saved for this family yet.
+            No tree yet
           `;
       return;
     }
