@@ -1,5 +1,5 @@
 import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
-import { serverFetch, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, openFamilyChooser, getSession, adoptSharedFamily } from './session.js';
+import { serverFetch, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, getSession, adoptSharedFamily, forgetMissingFamily, CHOOSE_FAMILY } from './session.js';
 import { setFamilyDoc, applySettings, effective, formatYMD } from './settings.js';
 import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate } from './extras.js';
 
@@ -29,12 +29,20 @@ document.addEventListener('DOMContentLoaded', async function ()
   if (!currentFamily())
   {
     // No family chosen yet (a first-time visitor, or root): pick one
-    document.getElementById('loadingState').style.display = 'none';
-    openFamilyChooser(true);
+    showNoFamily();
     return;
   }
   loadFamilyTree();
 });
+
+/** Inline empty state (no popup). The header already has Sign in and Choose a family. */
+function showNoFamily()
+{
+  document.documentElement.dataset.empty = '';
+  const ls = document.getElementById('loadingState');
+  ls.style.display = '';
+  ls.innerHTML = `<div class="no-family"><i class="fas fa-circle-info"></i><p><strong>No family</strong></p></div>`;
+}
 
 function escAttr(v)
 {
@@ -87,6 +95,7 @@ let lastShownView = null;
 
 function applyViewVisibility()
 {
+  delete document.documentElement.dataset.empty;
   setFamilyDoc(data); applySettings();
   queueMicrotask(renderPinnedBar);
   document.querySelectorAll('.view-btn').forEach(btn =>
@@ -832,11 +841,19 @@ function loadFamilyTree()
   serverFetch(familyPath())
     .then(response =>
     {
+      if (response.status === 404 && forgetMissingFamily())
+      {
+        // The saved or shared family does not exist: drop it and let the visitor pick another.
+        history.replaceState(null, '', location.pathname);
+        showNoFamily();
+        return null;
+      }
       if (!response.ok) throw new Error(response.status === 404 ? 'family "' + currentFamily() + '" does not exist on the server yet' : 'server answered ' + response.status);
       return response.json();
     })
     .then(json =>
     {
+      if (json === null) return;
       if (!json || !json.rootPerson)
       {
         // The server has no tree for this family yet. Never let that wipe a tree kept in this browser.

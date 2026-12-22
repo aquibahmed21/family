@@ -5,6 +5,8 @@ const POINTER_URL = 'https://aquibahmed21.github.io/server/server-url.json';
 const SESSION_KEY = 'fam_session';
 const ROOT_FAMILY_KEY = 'fam_root_family';
 const PUBLIC_FAMILY_KEY = 'fam_public_family';
+/** Shared wording: one place for text used by the chip, the chooser and the empty-state buttons. */
+export const CHOOSE_FAMILY = 'Choose a family';
 const FAMILY_NAME_KEY = 'fam_family_name';
 const NOTICE_KEY = 'fam_notice';
 const CACHE_PREFIX = 'familyTreeData';
@@ -72,6 +74,14 @@ export function currentFamily()
   const s = getSession();
   if (!s) return store.get(PUBLIC_FAMILY_KEY);
   return s.role === 'root' ? store.get(ROOT_FAMILY_KEY) : s.family;
+}
+/** A visitor's saved family is gone from the server: forget it so the chooser can ask again. */
+export function forgetMissingFamily()
+{
+  if (getSession()) return false;
+  store.del(PUBLIC_FAMILY_KEY); store.del(FAMILY_NAME_KEY);
+  const fl = document.getElementById('familyLabel'); if (fl) fl.textContent = CHOOSE_FAMILY;
+  return true;
 }
 export const isSignedIn = () => !!getSession();
 /** Role names used by the page's CSS: viewer is called "reader" there; nobody signed in is a reader too. */
@@ -214,7 +224,7 @@ export async function openFamilyChooser(blocking = false)
   const msg = status();
   const list = h('div', { class: 'acct-actions' }, h('p', { class: 'auth-hint' }, 'Loading…'));
   const body = h('div', { class: 'auth-form acct' }, h('p', { class: 'auth-hint' }, 'Pick a family to open its tree. You can look around without signing in.'), list, msg);
-  const o = overlay('Choose a family', body, { closable: !blocking });
+  const o = overlay(CHOOSE_FAMILY, body, { closable: !blocking });
   try
   {
     const r = await serverFetch('/public/families', {}, { auth: false });
@@ -254,7 +264,7 @@ export function mountAccountUI()
   if (famBtn && (!s || s.role === 'root'))
   {
     const fam = currentFamily();
-    document.getElementById('familyLabel').textContent = fam ? (store.get(FAMILY_NAME_KEY) || fam) : 'Choose family';
+    document.getElementById('familyLabel').textContent = fam ? (store.get(FAMILY_NAME_KEY) || fam) : CHOOSE_FAMILY;
     famBtn.hidden = false;
     famBtn.onclick = () => openFamilyChooser(false);
   }
