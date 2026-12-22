@@ -185,23 +185,25 @@ export function showLogin(message)
   const msg = status();
   const id = h('input', { class: 'auth-input', placeholder: 'Family ID, or root', value: store.get(PUBLIC_FAMILY_KEY) || '', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true });
   const pin = h('input', { class: 'auth-input', type: 'password', inputmode: 'numeric', placeholder: 'PIN', autocomplete: 'current-password', required: true });
+  const who = h('input', { class: 'auth-input', placeholder: 'Name', autocomplete: 'name', hidden: true });   // shown only when several people share a PIN
   const go = h('button', { class: 'auth-btn', type: 'submit' }, 'Sign in');
-  const form = h('form', { class: 'auth-form' }, h('p', { class: 'auth-hint' }, 'Sign in with your family ID and PIN to see more and make changes. Without signing in, the site is read-only.'), id, pin, go, msg);
+  const form = h('form', { class: 'auth-form' }, h('p', { class: 'auth-hint' }, 'Sign in with your family ID and PIN to see more and make changes. Without signing in, the site is read-only.'), id, pin, who, go, msg);
   form.addEventListener('submit', async e =>
   {
     e.preventDefault();
     go.disabled = true; say(msg, '');
     try
     {
-      const r = await serverFetch('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id.value, pin: pin.value }) }, { auth: false });
+      const r = await serverFetch('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id.value, pin: pin.value, user: who.value }) }, { auth: false });
       const out = await r.json().catch(() => ({}));
+      if (r.status === 409) { who.hidden = false; who.focus(); say(msg, 'Name needed'); go.disabled = false; return; }
       if (!r.ok) throw new Error(out.error || 'sign-in failed (' + r.status + ')');
       setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label, branch: out.branch ?? null });
       // root keeps looking at the family that was already open
       if (out.role === 'root' && !store.get(ROOT_FAMILY_KEY) && store.get(PUBLIC_FAMILY_KEY)) store.set(ROOT_FAMILY_KEY, store.get(PUBLIC_FAMILY_KEY));
       location.reload();            // start fresh in the new role
     }
-    catch (err) { say(msg, err.message); go.disabled = false; pin.value = ''; pin.focus(); }
+    catch (err) { say(msg, err.message); go.disabled = false; pin.value = ''; (who.hidden ? pin : who).focus(); }
   });
   const o = overlay('Sign in', form, { onClose: () => { loginBox = null; } });
   loginBox = { close: o.close, msg };
