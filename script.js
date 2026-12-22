@@ -1,11 +1,13 @@
 import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
 import { serverFetch, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, openFamilyChooser, getSession, adoptSharedFamily } from './session.js';
-import { initExtras, openPerson, renderOverview, openDisplay, openBulkAdd, openChecks, askDuplicate } from './extras.js';
+import { setFamilyDoc, applySettings, effective, formatYMD } from './settings.js';
+import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate } from './extras.js';
 
 // Global variables
 let data = null;
 let expandState = {};
-let currentView = localStorage.getItem('view') || 'tree';
+applySettings();
+let currentView = (() => { const sv = effective('startView'); return sv === 'last' || sv === 'default' ? (localStorage.getItem('view') || 'tree') : sv; })();
 if (currentView === 'families') currentView = 'relations'; // renamed view
 
 // Initialize the application
@@ -14,7 +16,7 @@ document.addEventListener('DOMContentLoaded', async function ()
   document.querySelector(".container").setAttribute("data-view", currentView);
   // Wire up search and filters once DOM is ready
   setupSearchAndFilters();
-  document.getElementById('displayBtn')?.addEventListener('click', openDisplay);
+  document.getElementById('displayBtn')?.addEventListener('click', () => openSettings());
 
   // Nobody has to sign in: the site opens read-only. A saved sign-in (valid for 3 days) keeps its role.
   const params = new URLSearchParams(location.search);
@@ -85,6 +87,7 @@ let lastShownView = null;
 
 function applyViewVisibility()
 {
+  setFamilyDoc(data); applySettings();
   queueMicrotask(renderPinnedBar);
   document.querySelectorAll('.view-btn').forEach(btn =>
   {
@@ -181,7 +184,7 @@ function renderListView()
     return `<div class="person-card${m.dod ? ' deceased' : ''}" data-path="${m.path}" tabindex="0">
       <span class="result-avatar ${String(m.gender).toLowerCase()}">${initial}</span>
       <div class="person-main">
-        <div class="person-title"><strong>${displayName}</strong><small>#${m.serial ?? 'N/A'}</small></div>
+        <div class="person-title"><strong>${displayName}</strong><small>#${m.serial ?? 'N/A'}</small>${meBadgeHTML(m.path)}</div>
         ${lines.map(l => `<small class="result-rel"><i class="fas ${l.icon}"></i>${l.text}</small>`).join('')}
         ${chips.length ? `<div class="person-chips">${chips.join('')}</div>` : ''}
       </div>
@@ -497,6 +500,9 @@ function bloodTerm(ups, downs, female)
   return `${ord} cousin${removed ? ` ${removed}x removed` : ''}`;
 }
 
+// The partner of a blood relative: the wife of a grandfather is a grandmother, the husband of an aunt is an uncle, and so on
+const PARTNER_TERM = [[/grandfather$/, 'grandmother'], [/grandmother$/, 'grandfather'], [/uncle$/, 'aunt'], [/aunt$/, 'uncle'], [/^brother$/, 'sister-in-law'], [/^sister$/, 'brother-in-law'], [/^son$/, 'daughter-in-law'], [/^daughter$/, 'son-in-law']];
+
 function describeRelation(nodes, chain)
 {
   const first = nodes.get(chain[0].path).m;
@@ -553,8 +559,22 @@ function describeRelation(nodes, chain)
   {
     // B is the partner of one of A's blood relatives
     const relative = nodes.get(chain[chain.length - 2].path).m;
-    const term = blood(strip(kinds), relative.gender === 'Female');
-    if (term) return `${nameB} is the ${lastFemale ? 'wife' : 'husband'} of ${nameA}'s ${term}, ${relative.name || 'Unnamed'}.`;
+    let term = blood(strip(kinds), relative.gender === 'Female');
+    if (term)
+    {
+      if (relative.gender !== last.gender)
+      {
+        const swap = PARTNER_TERM.find(([re]) => re.test(term));
+        if (swap)
+        {
+          let mine = term.replace(swap[0], swap[1]);
+          if (/uncle$|aunt$/.test(mine)) mine += ' (by marriage)';
+          if (kinds[0] === 'up' && /grand|uncle|aunt/.test(mine)) mine = `${nodes.get(chain[1].path).m.gender === 'Female' ? 'maternal' : 'paternal'} ${mine}`;
+          return `${nameB} is ${nameA}'s ${mine}.`;
+        }
+      }
+      return `${nameB} is the ${lastFemale ? 'wife' : 'husband'} of ${nameA}'s ${term}, ${relative.name || 'Unnamed'}.`;
+    }
   }
   else if (spouseSteps === 1 && kinds[0] === 'spouse')
   {
@@ -576,6 +596,7 @@ function renderRelationsView()
   const label = (n) => `${n.m.name || 'Unnamed'} #${n.m.serial ?? 'N/A'}`;
   const byLabel = new Map([...nodes.values()].map(n => [label(n), n.path]));
   const textOf = (path) => (path && nodes.has(path) ? label(nodes.get(path)) : '');
+  if (!relA) { const mp = meContext().mePath; if (mp && nodes.has(mp)) relA = mp; }
   if (relA && !nodes.has(relA)) relA = null;
   if (relB && !nodes.has(relB)) relB = null;
 
@@ -804,7 +825,7 @@ function loadFamilyTree()
   {
     document.getElementById('loadingState').style.display = 'none';
     applyViewVisibility();
-    collapseAll();
+    initialTree();
     document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
     afterTreeLoaded();
   }
@@ -833,7 +854,7 @@ function loadFamilyTree()
         storeJsonLocally(data);
         document.getElementById('loadingState').style.display = 'none';
         applyViewVisibility();
-        collapseAll();
+        initialTree();
         document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
         afterTreeLoaded();
       }
@@ -880,6 +901,11 @@ function afterTreeLoaded()
     navigate: navigateToPath,
     isReader: () => getCurrentRole() === 'reader',
     canWrite,
+    me: () => { const s = meSerial(); return s == null ? null : { serial: s, path: pathBySerial(s) }; },
+    setMe,
+    refreshSettings: () => { setFamilyDoc(data); applySettings(); meCache = null; renderTree(); if (currentView !== 'tree') applyViewVisibility(); },
+    refreshTerms: () => { meCache = null; renderTree(); if (currentView !== 'tree') applyViewVisibility(); },
+    relationTerm: (p) => { const r = relationToMe(p); return r && r.term ? { term: termText(r.term) } : r; },
     canEditPerson: (m) => canWrite() && !isLockedPerson(m),
     relation: (a, b) =>
     {
@@ -907,7 +933,7 @@ function afterTreeLoaded()
     let saved = null;
     try { saved = localStorage.getItem(lastPersonKey()); } catch (e) { /* storage blocked */ }
     const path = saved && pathBySerial(saved);
-    if (path && path !== 'root') { navigateToPath(path); hideBackButton(); }
+    if (path && path !== 'root' && effective('startPerson') !== 'root') { navigateToPath(path); hideBackButton(); }
   }
 }
 
@@ -963,6 +989,7 @@ function renderTree()
   if (!data || !data.rootPerson) return;
 
   document.getElementById('familyName').textContent = data.familyName || 'Family Tree';
+  const tg = document.querySelector('.tagline'); if (tg) tg.textContent = data.tagline || 'Discover your heritage, preserve your legacy';
   const container = document.getElementById('treeContent');
   container.innerHTML = '';
   let startPath = 'root';
@@ -1203,7 +1230,7 @@ function setupSearchAndFilters()
          <span class="result-avatar ${String(m.gender).toLowerCase()}">${initial}</span>
          <span class="result-main">
            <strong>${maskNames(role) ? displayName : mark(displayName)}</strong>
-           <small>#${m.serial ?? 'N/A'}</small>
+           <small>#${m.serial ?? 'N/A'}</small>${meBadgeHTML(m.path)}
            ${lines.map(l => `<small class="result-rel"><i class="fas ${l.icon}"></i>${l.text}</small>`).join('')}
          </span>
          <span class="result-tags">${tags}</span>
@@ -1431,7 +1458,71 @@ function invalidateRelationIndex()
 {
   relationIndexCache = null;
   branchSerials = null;
+  meCache = null;
 }
+
+// ---------- "This is me": the person this browser marks as itself, so cards can say "your uncle" ----------
+let meCache = null;
+const meKey = () => 'me:' + (currentFamily() || '');
+function meSerial()
+{
+  try { const v = localStorage.getItem(meKey()); return v ? Number(v) : null; } catch (e) { return null; }
+}
+
+function setMe(serial)
+{
+  try { if (serial == null) localStorage.removeItem(meKey()); else localStorage.setItem(meKey(), String(serial)); } catch (e) { /* storage blocked */ }
+  meCache = null;
+  renderTree();
+  if (currentView !== 'tree') applyViewVisibility();
+}
+
+function meContext()
+{
+  if (meCache) return meCache;
+  const serial = meSerial();
+  const mePath = serial != null && data?.rootPerson ? pathBySerial(serial) : null;
+  return (meCache = mePath ? { nodes: buildRelationGraph(getCurrentRole()), mePath, terms: new Map() } : { none: true });
+}
+
+/** { self: true } for me, { term: 'paternal aunt' } for a relative, otherwise null. */
+function relationToMe(path)
+{
+  const c = meContext();
+  if (c.none) return null;
+  if (path === c.mePath) return { self: true };
+  if (c.terms.has(path)) return c.terms.get(path);
+  let out = null;
+  const chain = findRelationPath(c.nodes, c.mePath, path);
+  if (chain && chain.length > 1)
+  {
+    const a = c.nodes.get(c.mePath).m.name || 'Unnamed';
+    const b = c.nodes.get(path).m.name || 'Unnamed';
+    const sentence = describeRelation(c.nodes, chain);
+    const prefix = `${b} is ${a}'s `;
+    if (sentence.startsWith(prefix)) out = { term: sentence.slice(prefix.length).replace(/\.$/, '') };
+  }
+  c.terms.set(path, out);
+  return out;
+}
+
+// Urdu/Hindi family words (Roman letters), used when the Display sheet says so
+const LOCAL_TERMS = {
+  father: 'abbu', mother: 'ammi', son: 'beta', daughter: 'beti', brother: 'bhai', sister: 'behen', husband: 'shauhar', wife: 'biwi',
+  'paternal grandfather': 'dada', 'paternal grandmother': 'dadi', 'maternal grandfather': 'nana', 'maternal grandmother': 'nani',
+  'paternal uncle': 'chacha / taya', 'maternal uncle': 'mamu', 'paternal aunt': 'phupho', 'maternal aunt': 'khala',
+  'paternal aunt (by marriage)': 'chachi / tayi', 'maternal aunt (by marriage)': 'mami', 'paternal uncle (by marriage)': 'phupha', 'maternal uncle (by marriage)': 'khalu', nephew: 'bhatija / bhanja', niece: 'bhatiji / bhanji', grandson: 'pota / nawasa', granddaughter: 'poti / nawasi',
+  'mother-in-law': 'saas', 'father-in-law': 'sasur', 'son-in-law': 'damad', 'daughter-in-law': 'bahu', 'sister-in-law': 'bhabhi / nanad / saali', 'brother-in-law': 'devar / jeth / saala / behnoi',
+  uncle: 'chacha / mamu', aunt: 'phupho / khala'
+};
+const localTermsOn = () => effective('terms') === 'local';
+const termText = (term) => (localTermsOn() && LOCAL_TERMS[term]) || term;
+
+const meBadgeHTML = (path) =>
+{
+  const r = relationToMe(path);
+  return r ? `<span class="me-badge${r.self ? ' self' : ''}">${r.self ? 'You' : 'your ' + termText(r.term).replace(/[&<>"]/g, '')}</span>` : '';
+};
 
 // ---------- Branch editors: a writer limited to one person's descendants (the server enforces it too) ----------
 let branchSerials = null;
@@ -2043,6 +2134,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
               <span class="name${member.name ? '' : ' name-empty'}">${member.name || ''}</span>
               ${member.alternateName ? `<span class="alternate-name">(${member.alternateName})</span>` : ''}
               <span class="serial-badge">#${member.serial || 'N/A'}</span>
+              ${meBadgeHTML(path)}
               <i class="fas fa-thumbtack pinned-star" title="Pinned"></i>
             </div>
             <div class="member-details">
@@ -2303,6 +2395,8 @@ function expandAll()
 }
 
 // Collapse all sections
+const initialTree = () => (effective('startTree') === 'expanded' ? expandAll() : collapseAll());
+
 function collapseAll()
 {
   function setAllCollapsed(obj, currentPath)
@@ -2917,6 +3011,7 @@ function formatDate(dateString)
   try
   {
     const date = new Date(dateString);
+    if (!isNaN(date)) return formatYMD({ y: date.getFullYear(), m: date.getMonth() + 1, d: date.getDate() });
     return date.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',

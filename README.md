@@ -23,7 +23,7 @@ Homepage: https://aquibahmed21.github.io/family
 - **Connections** names the relationship ("paternal aunt", "brother-in-law", "mother's side cousin").
 - **Remembers** the last view and person it showed.
 - **Admins and root:** account menu, then *Suggestions & history*: approve or dismiss visitor suggestions, and restore an earlier version of the tree.
-- **Display** chip: light, dark or match-the-phone theme, and normal, large or extra-large text (kept on that device).
+- **Settings** chip, two parts. *On this phone* (kept on that device): theme, text size, Urdu/Hindi words, less motion, compact cards, first view, tree start, which person opens, what cards show (pictures, phone and email, address, notes, serial), date format, who "you" are, clear saved copy, reset. *Family* (admin and root, saved with the tree for everyone): family name and tagline, default view/words/date format/tree start for new visitors, switches for Events, Statistics, Timeline, What's new and Suggest a correction, and whether visitors see phone numbers, emails and addresses (the server removes them from the public copy).
 - **Events** tab in Overview: weddings, reunions and gatherings with date, place and who is coming (admin and root add them). They also show under *Upcoming*.
 - **Where the family lives**: counts per town in *Stats*; tap one to search it.
 - **Add pictures** on a profile (writer and up) and **Link a relative** for sisters, cousins or a spouse from another branch.
@@ -34,3 +34,4 @@ Homepage: https://aquibahmed21.github.io/family
 - **Compare** two people: facts side by side, how they are related, and their closest shared ancestor.
 - **What's new** (Overview, *New* tab): recent changes for everybody, with a red dot on Overview when something changed since your last visit.
 - **Branch editors:** a writer can be limited to one person's descendants. Other cards lose their edit buttons, and the server refuses changes outside the branch.
+- **This is me:** on any profile, tap *This is me*. Cards, the directory and search then say how everyone is related to you ("your paternal aunt"), and Connections starts from you. It is remembered on that phone only, for visitors too. Settings can switch the words to Urdu / Hindi (dada, nani, chacha, mamu, khala, phupho…) and clear the choice.
