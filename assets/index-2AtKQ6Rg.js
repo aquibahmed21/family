@@ -4640,7 +4640,7 @@ function showLogin(message) {
     return;
   }
   const msg = status();
-  const id = h("input", { class: "auth-input", placeholder: "Family ID, or root", value: store.get(PUBLIC_FAMILY_KEY) || "", autocomplete: "username", autocapitalize: "none", spellcheck: "false", required: true });
+  const id = h("input", { class: "auth-input", placeholder: "Family or name", value: store.get(PUBLIC_FAMILY_KEY) || "", autocomplete: "username", autocapitalize: "none", spellcheck: "false", required: true });
   const pin = h("input", { class: "auth-input", type: "password", inputmode: "numeric", placeholder: "PIN", autocomplete: "current-password", required: true });
   const who = h("input", { class: "auth-input", placeholder: "Name", autocomplete: "name", hidden: true });
   const go = h("button", { class: "auth-btn", type: "submit" }, "Sign in");
