@@ -4451,6 +4451,7 @@ const POINTER_URL = "https://aquibahmed21.github.io/server/server-url.json";
 const SESSION_KEY = "fam_session";
 const ROOT_FAMILY_KEY = "fam_root_family";
 const PUBLIC_FAMILY_KEY = "fam_public_family";
+const CHOOSE_FAMILY = "Choose a family";
 const FAMILY_NAME_KEY = "fam_family_name";
 const NOTICE_KEY = "fam_notice";
 const CACHE_PREFIX = "familyTreeData";
@@ -4535,6 +4536,14 @@ function currentFamily() {
   const s = getSession();
   if (!s) return store.get(PUBLIC_FAMILY_KEY);
   return s.role === "root" ? store.get(ROOT_FAMILY_KEY) : s.family;
+}
+function forgetMissingFamily() {
+  if (getSession()) return false;
+  store.del(PUBLIC_FAMILY_KEY);
+  store.del(FAMILY_NAME_KEY);
+  const fl = document.getElementById("familyLabel");
+  if (fl) fl.textContent = CHOOSE_FAMILY;
+  return true;
 }
 function uiRole() {
   const s = getSession();
@@ -4670,7 +4679,7 @@ async function openFamilyChooser(blocking = false) {
   const msg = status();
   const list = h("div", { class: "acct-actions" }, h("p", { class: "auth-hint" }, "Loading…"));
   const body = h("div", { class: "auth-form acct" }, h("p", { class: "auth-hint" }, "Pick a family to open its tree. You can look around without signing in."), list, msg);
-  const o = overlay("Choose a family", body, { closable: !blocking });
+  const o = overlay(CHOOSE_FAMILY, body, { closable: !blocking });
   try {
     const r = await serverFetch("/public/families", {}, { auth: false });
     if (!r.ok) throw new Error("server answered " + r.status);
@@ -4709,7 +4718,7 @@ function mountAccountUI() {
   }
   if (famBtn && (!s || s.role === "root")) {
     const fam = currentFamily();
-    document.getElementById("familyLabel").textContent = fam ? store.get(FAMILY_NAME_KEY) || fam : "Choose family";
+    document.getElementById("familyLabel").textContent = fam ? store.get(FAMILY_NAME_KEY) || fam : CHOOSE_FAMILY;
     famBtn.hidden = false;
     famBtn.onclick = () => openFamilyChooser(false);
   }
@@ -6407,12 +6416,17 @@ document.addEventListener("DOMContentLoaded", async function() {
   if (!signedIn) container.setAttribute("data-public", "");
   mountAccountUI();
   if (!currentFamily()) {
-    document.getElementById("loadingState").style.display = "none";
-    openFamilyChooser(true);
+    showNoFamily();
     return;
   }
   loadFamilyTree();
 });
+function showNoFamily() {
+  document.documentElement.dataset.empty = "";
+  const ls = document.getElementById("loadingState");
+  ls.style.display = "";
+  ls.innerHTML = `<div class="no-family"><i class="fas fa-circle-info"></i><p><strong>No family</strong></p></div>`;
+}
 function escAttr(v) {
   return String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
@@ -6444,6 +6458,7 @@ const VIEW_PANES = {
 };
 let lastShownView = null;
 function applyViewVisibility() {
+  delete document.documentElement.dataset.empty;
   setFamilyDoc(data);
   applySettings();
   queueMicrotask(renderPinnedBar);
@@ -7037,9 +7052,15 @@ function loadFamilyTree() {
     afterTreeLoaded();
   }
   serverFetch(familyPath()).then((response) => {
+    if (response.status === 404 && forgetMissingFamily()) {
+      history.replaceState(null, "", location.pathname);
+      showNoFamily();
+      return null;
+    }
     if (!response.ok) throw new Error(response.status === 404 ? 'family "' + currentFamily() + '" does not exist on the server yet' : "server answered " + response.status);
     return response.json();
   }).then((json) => {
+    if (json === null) return;
     if (!json || !json.rootPerson) {
       if (data && data.rootPerson && canWrite()) {
         uploadDataToServer();

@@ -4234,3 +4234,9 @@ html[data-hide-address] .member-card .member-address { display: none; }
 html[data-hide-notes] .member-card .member-notes { display: none; }
 html[data-hide-serial] .member-card .serial-badge { display: none; }
 html[data-hide-pics] .member-card .avatar img + i[hidden] { display: inline-block; }
+
+.no-family { display: grid; gap: .8rem; justify-items: center; text-align: center; max-width: 24rem; margin: 0 auto; padding: 1.5rem 1rem; color: var(--text-secondary); }
+.no-family > i { font-size: 1.6rem; color: var(--warning-color); }
+.no-family p { margin: 0; line-height: 1.5; }
+.no-family strong { color: var(--text-primary); }
+html[data-empty] .view-row, html[data-empty] .header-stats .stat-pill:not(.acct-chip) { display: none; }
