@@ -826,6 +826,29 @@ function renderDiagramPerson(member, path)
     </li>`;
 }
 
+// An empty family: let a writer add the first person (head) to begin the tree
+function offerStartTree()
+{
+  const box = document.getElementById('loadingState');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-primary';
+  btn.style.marginTop = '1rem';
+  btn.innerHTML = '<i class="fas fa-plus"></i> Start tree';
+  btn.addEventListener('click', () =>
+  {
+    data = { familyName: localStorage.getItem('fam_family_name') || '', rootPerson: { serial: 1, name: '', spouses: [], children: [] }, date: Date.now() };
+    startingTree = true;
+    box.style.display = 'none';
+    applyViewVisibility();
+    initialTree();
+    afterTreeLoaded();
+    showModal('edit', 'root');
+  });
+  box.append(document.createElement('br'), btn);
+}
+let startingTree = false;
+
 // Load family tree data
 function loadFamilyTree()
 {
@@ -863,6 +886,7 @@ function loadFamilyTree()
             <i class="fas fa-circle-info" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
             No tree yet
           `;
+        if (canWrite() && getSession()?.branch == null) offerStartTree();
         return;
       }
       if (isUpdateRequired(json) || (!data && json))
@@ -2588,6 +2612,9 @@ function showModal(type, path)
 // Close modal
 function closeModal()
 {
+  // Closing the first-person form without a name leaves no tree: go back to the empty state
+  if (startingTree && !data?.rootPerson?.name) { startingTree = false; location.reload(); return; }
+  startingTree = false;
   document.getElementById('memberForm').dataset.dupOk = '';
   document.getElementById('modal').classList.remove('show');
 }
