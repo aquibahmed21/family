@@ -5289,7 +5289,7 @@ const SUGGEST_LABELS = {
 };
 function openSuggest(m) {
   const msg = status();
-  const field = h("select", { class: "auth-input" }, ...Object.entries(SUGGEST_LABELS).map(([k, v]) => h("option", { value: k }, v)));
+  const field2 = h("select", { class: "auth-input" }, ...Object.entries(SUGGEST_LABELS).map(([k, v]) => h("option", { value: k }, v)));
   const value2 = h("textarea", { class: "auth-input", rows: 4, maxlength: 3e3, placeholder: "What should it say?" });
   const note = h("input", { class: "auth-input", type: "text", maxlength: 300, placeholder: "Why? (optional)" });
   const from = h("input", { class: "auth-input", type: "text", maxlength: 60, placeholder: "Your name (optional)" });
@@ -5297,7 +5297,7 @@ function openSuggest(m) {
     "form",
     { class: "auth-form" },
     h("p", { class: "auth-hint" }, `You are suggesting a change for ${m.name || "this person"}. An admin will look at it before anything changes.`),
-    field,
+    field2,
     value2,
     note,
     from,
@@ -5311,7 +5311,7 @@ function openSuggest(m) {
       const res = await serverFetch(`/public/family/${encodeURIComponent(currentFamily())}/suggestions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ serial: m.serial, field: field.value, value: value2.value, note: note.value, from: from.value })
+        body: JSON.stringify({ serial: m.serial, field: field2.value, value: value2.value, note: note.value, from: from.value })
       }, { auth: false });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.error || "server answered " + res.status);
@@ -5817,6 +5817,8 @@ function sureButton(icon2, label, fn) {
   return b;
 }
 const group = (title, ...rows) => h("section", { class: "set-group" }, h("h3", {}, title), ...rows);
+const switches = (...rows) => h("div", { class: "set-grid" }, ...rows);
+const field = (label, control) => h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, label), control);
 const canFamilySettings = () => {
   var _a2;
   return ["admin", "root"].includes((_a2 = getSession()) == null ? void 0 : _a2.role);
@@ -5824,6 +5826,7 @@ const canFamilySettings = () => {
 function openSettings(startTab = "local") {
   const body = h("div", { class: "auth-form set-sheet" });
   const o = overlay("Settings", body);
+  o.box.classList.add("set-overlay");
   const tabs = h("div", { class: "mg-tabs" });
   const pane = h("div", { class: "set-pane" });
   body.append(tabs, pane);
@@ -5836,29 +5839,12 @@ function openSettings(startTab = "local") {
     (_a2 = X == null ? void 0 : X.refreshSettings) == null ? void 0 : _a2.call(X);
   };
   const localPane = () => {
+    var _a2;
     const l = { ...LOCAL_DEFAULTS, ...readLocal() };
     familySettings();
     const members = X ? X.members() : [];
-    X == null ? void 0 : X.me();
-    const meBox = h("div", { class: "ps-actions" });
-    const drawMe = () => {
-      var _a2;
-      const cur = X == null ? void 0 : X.me();
-      meBox.replaceChildren(
-        h("strong", {}, cur ? ((_a2 = X.person(cur.path)) == null ? void 0 : _a2.name) || "Unnamed" : "Nobody marked"),
-        ...cur ? [h("button", { type: "button", class: "ps-btn", onclick: () => {
-          X.setMe(null);
-          drawMe();
-        } }, "Clear")] : []
-      );
-    };
-    drawMe();
-    const pickMe = X ? selectRow("Who are you", null, [["", "Pick a person…"], ...members.map((m) => [String(m.serial), `${m.name || "Unnamed"} #${m.serial}`])], "", (v) => {
-      if (v) {
-        X.setMe(Number(v));
-        drawMe();
-      }
-    }) : null;
+    const me = X == null ? void 0 : X.me();
+    const pickMe = X ? selectRow("You are", null, [["", "Nobody"], ...members.map((m) => [String(m.serial), `${m.name || "Unnamed"} #${m.serial}`])], me ? String(((_a2 = X.person(me.path)) == null ? void 0 : _a2.serial) ?? "") : "", (v) => X.setMe(v ? Number(v) : null)) : null;
     const clearCopy = sureButton("broom", "Clear saved copy", () => {
       try {
         Object.keys(localStorage).filter((k) => k.startsWith("familyTreeData:")).forEach((k) => localStorage.removeItem(k));
@@ -5867,14 +5853,14 @@ function openSettings(startTab = "local") {
       location.reload();
     });
     const reset = sureButton("rotate-left", "Reset settings", () => {
-      var _a2, _b;
+      var _a3, _b;
       writeLocal({});
       try {
         Object.keys(localStorage).filter((k) => /^(me|lastPerson|lastSeen):/.test(k)).forEach((k) => localStorage.removeItem(k));
       } catch (err) {
       }
       applySettings();
-      (_a2 = X == null ? void 0 : X.setMe) == null ? void 0 : _a2.call(X, null);
+      (_a3 = X == null ? void 0 : X.setMe) == null ? void 0 : _a3.call(X, null);
       (_b = X == null ? void 0 : X.refreshSettings) == null ? void 0 : _b.call(X);
       o.close();
       openSettings("local");
@@ -5883,31 +5869,29 @@ function openSettings(startTab = "local") {
       "div",
       {},
       group(
-        "Look and reading",
-        segRow("Theme", null, [["auto", "Match phone", "circle-half-stroke"], ["light", "Light", "sun"], ["dark", "Dark", "moon"]], l.theme, (v) => save("theme", v)),
-        segRow("Text size", null, [["normal", "Normal"], ["large", "Large"], ["xlarge", "Extra large"]], l.text, (v) => save("text", v)),
-        segRow("Relation words", null, [["default", "Family default"], ["english", "English"], ["local", "Urdu / Hindi"]], l.terms, (v) => save("terms", v)),
-        switchRow("Less motion", null, effective("motion") === "reduce", (on2) => save("motion", on2 ? "reduce" : "normal")),
-        switchRow("Compact cards", null, !!l.compact, (on2) => save("compact", on2))
+        "Display",
+        segRow("Theme", null, [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], l.theme, (v) => save("theme", v)),
+        segRow("Text size", null, [["normal", "Normal"], ["large", "Large"], ["xlarge", "XL"]], l.text, (v) => save("text", v)),
+        segRow("Relation words", null, [["default", "Default"], ["english", "English"], ["local", "Urdu"]], l.terms, (v) => save("terms", v)),
+        selectRow("Date format", null, [["default", "Default"], ...DATE_CHOICES], l.dateFormat, (v) => save("dateFormat", v))
       ),
       group(
-        "When the page opens",
-        selectRow("First view", null, [["default", "Family default"], ["last", "Last used"], ...VIEW_CHOICES], l.startView, (v) => save("startView", v)),
-        segRow("Tree starts", null, [["default", "Family default"], ["collapsed", "Collapsed"], ["expanded", "Expanded"]], l.startTree, (v) => save("startTree", v)),
-        segRow("Go to", null, [["default", "Last person"], ["root", "Tree top"]], l.startPerson, (v) => save("startPerson", v))
+        "Startup",
+        selectRow("First view", null, [["default", "Default"], ["last", "Last used"], ...VIEW_CHOICES], l.startView, (v) => save("startView", v)),
+        segRow("Tree starts", null, [["default", "Default"], ["collapsed", "Closed"], ["expanded", "Open"]], l.startTree, (v) => save("startTree", v)),
+        segRow("Go to", null, [["default", "Last person"], ["root", "Top"]], l.startPerson, (v) => save("startPerson", v))
       ),
-      group(
-        "What cards show",
+      group("Cards show", switches(
         switchRow("Pictures", null, l.cardPics !== false, (on2) => save("cardPics", on2)),
-        switchRow("Phone and email", null, l.cardContact !== false, (on2) => save("cardContact", on2)),
+        switchRow("Contacts", null, l.cardContact !== false, (on2) => save("cardContact", on2)),
         switchRow("Address", null, l.cardAddress !== false, (on2) => save("cardAddress", on2)),
         switchRow("Notes", null, l.cardNotes !== false, (on2) => save("cardNotes", on2)),
-        switchRow("Serial number", null, l.cardSerial !== false, (on2) => save("cardSerial", on2))
-      ),
+        switchRow("Serial number", null, l.cardSerial !== false, (on2) => save("cardSerial", on2)),
+        switchRow("Compact cards", null, !!l.compact, (on2) => save("compact", on2)),
+        switchRow("Less motion", null, effective("motion") === "reduce", (on2) => save("motion", on2 ? "reduce" : "normal"))
+      )),
       group(
-        "Dates and data",
-        selectRow("Date format", null, [["default", "Family default"], ...DATE_CHOICES], l.dateFormat, (v) => save("dateFormat", v)),
-        h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, "You are"), meBox),
+        "This device",
         pickMe,
         h("div", { class: "ps-actions set-actions" }, clearCopy, reset)
       )
@@ -5945,38 +5929,36 @@ function openSettings(startTab = "local") {
       {},
       group(
         "Name",
-        h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, "Family name"), name),
-        h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, "Tagline"), tagline)
+        field("Family name", name),
+        field("Tagline", tagline)
       ),
       group(
         "New visitors",
         selectRow("First view", null, [["last", "Last used"], ...VIEW_CHOICES], draft.defaultView, (v) => {
           draft.defaultView = v;
         }),
-        segRow("Relation words", null, [["english", "English"], ["local", "Urdu / Hindi"]], draft.terms, (v) => {
+        segRow("Relation words", null, [["english", "English"], ["local", "Urdu"]], draft.terms, (v) => {
           draft.terms = v;
         }),
         selectRow("Date format", null, DATE_CHOICES, draft.dateFormat, (v) => {
           draft.dateFormat = v;
         }),
-        segRow("Tree starts", null, [["collapsed", "Collapsed"], ["expanded", "Expanded"]], draft.startTree, (v) => {
+        segRow("Tree starts", null, [["collapsed", "Closed"], ["expanded", "Open"]], draft.startTree, (v) => {
           draft.startTree = v;
         })
       ),
-      group(
-        "Features",
+      group("Features", switches(
         feat("events", "Events", null),
         feat("stats", "Statistics", null),
         feat("timeline", "Timeline", null),
         feat("news", "What's new", null),
-        feat("suggest", "Suggest a correction", null)
-      ),
-      group(
-        "Visitors see",
-        contact("phone", "Phone numbers"),
-        contact("email", "Email addresses"),
+        feat("suggest", "Suggestions", null)
+      )),
+      group("Visitors see", switches(
+        contact("phone", "Phones"),
+        contact("email", "Emails"),
         contact("address", "Addresses")
-      ),
+      )),
       saveBtn,
       msg,
       group("Danger", sureButton("trash", "Delete tree", () => X.deleteTree().catch((e) => say(msg, e.message))))
@@ -6038,8 +6020,8 @@ function openSettings(startTab = "local") {
       }) : null;
       wrap.replaceChildren(group(
         u ? "Edit user" : "Add user",
-        h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, "Name"), name),
-        h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, u ? "New PIN" : "PIN"), pin),
+        field("Name", name),
+        field(u ? "New PIN" : "PIN", pin),
         roleRow,
         branchBox,
         ...u ? [switchRow("Disabled", null, d.disabled, (on2) => {
@@ -8178,9 +8160,9 @@ function setBranchExpanded(path, open) {
   const old = document.querySelector(`.member-node[data-path="${path}"]`);
   if (old) old.replaceWith(renderMember(root, null, path));
 }
-function inlineEditOptions(field) {
+function inlineEditOptions(field2) {
   getCurrentRole();
-  switch (field) {
+  switch (field2) {
     case "gender":
       return [["Male", "Male"], ["Female", "Female"]];
     case "maritalStatus":
@@ -8239,9 +8221,9 @@ function closeChipMenu() {
 }
 function openChipMenu(chip) {
   var _a2;
-  const field = chip.dataset.field;
+  const field2 = chip.dataset.field;
   const path = (_a2 = chip.closest(".member-card")) == null ? void 0 : _a2.dataset.path;
-  const options = inlineEditOptions(field);
+  const options = inlineEditOptions(field2);
   if (!path || !options.length) return;
   let menu = document.getElementById("chipMenu");
   if (!menu) {
@@ -8256,7 +8238,7 @@ function openChipMenu(chip) {
     const item = e.target.closest(".chip-menu-item");
     if (!item) return;
     closeChipMenu();
-    if (item.dataset.value !== chip.dataset.value) applyInlineChange(path, field, item.dataset.value);
+    if (item.dataset.value !== chip.dataset.value) applyInlineChange(path, field2, item.dataset.value);
   };
   menu.hidden = false;
   const rect = chip.getBoundingClientRect();
@@ -8265,15 +8247,15 @@ function openChipMenu(chip) {
   menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.top = `${below ? rect.bottom + 6 : rect.top - height - 6}px`;
 }
-function applyInlineChange(path, field, value2) {
+function applyInlineChange(path, field2, value2) {
   invalidateRelationIndex();
   const member = getByPath(path);
   if (!member) return;
-  if (field === "status") {
+  if (field2 === "status") {
     if (value2 === "alive" && member.dod && !confirm("This will clear the date of death. Continue?")) return;
     if (value2 === "alive") delete member.dod;
   }
-  member[field] = value2;
+  member[field2] = value2;
   const oldNode = document.querySelector(`.member-node[data-path="${path}"]`);
   if (oldNode) oldNode.replaceWith(renderMember(member, null, path));
   updateStats();
