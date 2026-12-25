@@ -1084,17 +1084,17 @@ class WT extends Transport {
         const encoderStream = createPacketEncoderStream();
         encoderStream.readable.pipeTo(stream.writable);
         this._writer = encoderStream.writable.getWriter();
-        const read = () => {
+        const read2 = () => {
           reader.read().then(({ done, value: value2 }) => {
             if (done) {
               return;
             }
             this.onPacket(value2);
-            read();
+            read2();
           }).catch((err) => {
           });
         };
-        read();
+        read2();
         const packet = { type: "open" };
         if (this.query.sid) {
           packet.data = `{"sid":"${this.query.sid}"}`;
@@ -2070,11 +2070,11 @@ class Decoder extends Emitter {
   static isPayloadValid(type, payload) {
     switch (type) {
       case PacketType.CONNECT:
-        return isObject(payload);
+        return isObject$1(payload);
       case PacketType.DISCONNECT:
         return payload === void 0;
       case PacketType.CONNECT_ERROR:
-        return typeof payload === "string" || isObject(payload);
+        return typeof payload === "string" || isObject$1(payload);
       case PacketType.EVENT:
       case PacketType.BINARY_EVENT:
         return Array.isArray(payload) && (typeof payload[0] === "number" || typeof payload[0] === "string" && RESERVED_EVENTS$1.indexOf(payload[0]) === -1);
@@ -2127,7 +2127,7 @@ class BinaryReconstructor {
 const isInteger = Number.isInteger || function(value2) {
   return typeof value2 === "number" && isFinite(value2) && Math.floor(value2) === value2;
 };
-function isObject(value2) {
+function isObject$1(value2) {
   return Object.prototype.toString.call(value2) === "[object Object]";
 }
 const parser = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
@@ -4947,8 +4947,15 @@ function hydratePictures(root = document) {
     });
   });
 }
-const SKIP = ["serial", "spouses", "children", "links", "coParent", "mark", "_scope"];
+const SKIP = ["serial", "spouses", "children", "links", "coParent", "_scope"];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const branch = (p, out = []) => {
+  const { spouses, children, ...own } = p;
+  out.push(own);
+  [...spouses || [], ...children || []].forEach((x) => branch(x, out));
+  return out;
+};
 function index(doc) {
   const map = /* @__PURE__ */ new Map();
   (function walk(p, parent, rel) {
@@ -4959,39 +4966,191 @@ function index(doc) {
   })(doc == null ? void 0 : doc.rootPerson, null, "");
   return map;
 }
-function diffOps(saved, next) {
+function docOps(before, after, path, ops) {
+  if (same(before, after)) return;
+  const nested = (isObject(before) || before === void 0) && (isObject(after) || after === void 0);
+  if (path.length < 3 && nested) {
+    for (const k of /* @__PURE__ */ new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) docOps(before == null ? void 0 : before[k], after == null ? void 0 : after[k], [...path, k], ops);
+  } else ops.push({ op: "doc", path, value: after, was: before });
+}
+function diffOps(saved, next, writer) {
   var _a2;
-  const before = index(saved);
+  const before = index(saved), after = index(next);
   const ops = [];
-  for (const [serial, { p, parent, rel }] of index(next)) {
+  for (const [serial, { p, parent, rel }] of after) {
     const old = (_a2 = before.get(serial)) == null ? void 0 : _a2.p;
     if (!old) {
       if (parent && before.has(parent.serial)) ops.push({ op: "add", parent: parent.serial, rel, person: p });
       continue;
     }
-    const set = {}, unset = [];
-    for (const k of Object.keys(p)) if (!SKIP.includes(k) && !same(p[k], old[k])) set[k] = p[k];
-    for (const k of Object.keys(old)) if (!SKIP.includes(k) && !(k in p)) unset.push(k);
-    if (p.coParent != null && p.coParent !== old.coParent) set.coParent = p.coParent;
+    const set = {}, unset = [], was = {};
+    const note = (k) => {
+      if (k in old) was[k] = old[k];
+    };
+    for (const k of Object.keys(p)) if (!SKIP.includes(k) && !same(p[k], old[k])) {
+      set[k] = p[k];
+      note(k);
+    }
+    for (const k of Object.keys(old)) if (!SKIP.includes(k) && !(k in p)) {
+      unset.push(k);
+      note(k);
+    }
+    if (p.coParent != null && p.coParent !== old.coParent) {
+      set.coParent = p.coParent;
+      note("coParent");
+    }
     if (p.coParent == null && old.coParent != null) ops.push({ op: "unlink", serial, type: "coparent" });
-    if (Object.keys(set).length || unset.length) ops.push({ op: "edit", serial, set, unset });
+    if (Object.keys(set).length || unset.length) ops.push({ op: "edit", serial, set, unset, was });
     const has = (list, l) => (list || []).some((x) => x.type === l.type && x.serial === l.serial);
     for (const l of p.links || []) if (!has(old.links, l)) ops.push({ op: "link", serial, type: l.type, other: l.serial });
     for (const l of old.links || []) if (!has(p.links, l)) ops.push({ op: "unlink", serial, type: l.type, other: l.serial });
   }
+  if (writer) return ops;
+  for (const [serial, { p, parent }] of before)
+    if (!after.has(serial) && parent && after.has(parent.serial)) ops.push({ op: "delete", serial, was: branch(p) });
+  for (const key of ["familyName", "tagline", "settings"]) docOps(saved == null ? void 0 : saved[key], next[key], [key], ops);
+  const olds = new Map(((saved == null ? void 0 : saved.events) || []).map((e) => [e.id, e]));
+  for (const e of next.events || []) {
+    if (!same(olds.get(e.id), e)) ops.push({ op: "event", id: e.id, value: e, was: olds.get(e.id) ?? null });
+    olds.delete(e.id);
+  }
+  for (const [id, e] of olds) ops.push({ op: "event", id, value: null, was: e });
   return ops;
 }
-function renumber(doc, ids) {
-  const real = (s) => ids[s] ?? s;
-  const fresh = new Set(Object.keys(ids).map(Number));
-  const nodes = [...index(doc).values()];
-  for (const { p } of nodes) {
-    if (fresh.has(p.serial)) p.serial = real(p.serial);
-    if (p.coParent != null) p.coParent = real(p.coParent);
-    (p.links || []).forEach((l) => {
-      l.serial = real(l.serial);
-    });
+function renumber(value2, ids) {
+  if (Array.isArray(value2)) value2.forEach((v) => renumber(v, ids));
+  else if (isObject(value2)) {
+    for (const k of ["serial", "parent", "other", "coParent"]) if (ids[value2[k]] != null) value2[k] = ids[value2[k]];
+    Object.values(value2).forEach((v) => renumber(v, ids));
   }
+}
+const read = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) || [];
+  } catch (e) {
+    return [];
+  }
+};
+function createSync(cfg2) {
+  let snapshot = "null";
+  let waiting = null;
+  let busy = null;
+  let memory = null;
+  const clashKey = () => cfg2.key() + ":clash";
+  const queue = () => memory || read(cfg2.key());
+  const store2 = (key, list) => {
+    try {
+      if (list.length) localStorage.setItem(key, JSON.stringify(list));
+      else localStorage.removeItem(key);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+  const keepQueue = (list) => {
+    memory = store2(cfg2.key(), list) ? null : list;
+  };
+  const tell = () => cfg2.state(queue().length, read(clashKey()));
+  const addClashes = (list) => {
+    if (list.length) store2(clashKey(), [...read(clashKey()), ...list.map((c) => ({ cid: crypto.randomUUID(), ...c }))]);
+  };
+  const unsaved = () => !!(memory == null ? void 0 : memory.length);
+  const enqueue = (ops) => keepQueue([...queue(), { id: crypto.randomUUID(), ops: JSON.parse(JSON.stringify(ops)) }]);
+  function apply(doc) {
+    if (!cfg2.idle()) {
+      waiting = doc;
+      return;
+    }
+    waiting = null;
+    snapshot = JSON.stringify(doc);
+    cfg2.show(doc);
+  }
+  function capture(extra = []) {
+    const data2 = cfg2.data();
+    const ops = [...diffOps(JSON.parse(snapshot), data2, cfg2.writer()), ...extra];
+    if (ops.length) {
+      enqueue(ops);
+      snapshot = JSON.stringify(data2);
+      tell();
+    }
+    return flush();
+  }
+  async function send() {
+    let latest = null;
+    for (let list = queue(); list.length; list = queue()) {
+      const batch = list[0];
+      let res;
+      try {
+        res = await cfg2.post(batch);
+      } catch (e) {
+        break;
+      }
+      if (res.status === 401 || res.status === 429 || res.status >= 500) break;
+      const rest = queue().filter((b) => b.id !== batch.id);
+      if (res.status >= 400) {
+        addClashes([{ kind: "refused", reason: res.body.error || "refused", ops: batch.ops }]);
+        keepQueue(rest);
+        latest = await cfg2.fetch(0).catch(() => null);
+        continue;
+      }
+      const { ids = {}, conflicts = [], doc, queued } = res.body;
+      renumber(rest, ids);
+      renumber(cfg2.data(), ids);
+      const known = JSON.parse(snapshot);
+      renumber(known, ids);
+      snapshot = JSON.stringify(known);
+      addClashes(conflicts.map((c) => ({ ...c, op: batch.ops[c.i] })));
+      keepQueue(rest);
+      if (queued) cfg2.queued();
+      latest = doc;
+    }
+    if (latest && !queue().length) apply(latest);
+  }
+  function flush() {
+    if (!busy) busy = send().finally(() => {
+      busy = null;
+      tell();
+    });
+    return busy;
+  }
+  return {
+    capture,
+    flush,
+    /** The tree on screen now matches the server (just loaded, or replaced whole). */
+    reset(doc) {
+      snapshot = JSON.stringify(doc);
+      waiting = null;
+      flush();
+    },
+    /** Sends what waits, then takes other people's changes. */
+    async refresh(since) {
+      await flush();
+      if (queue().length || !cfg2.idle()) return;
+      if (waiting) return apply(waiting);
+      const doc = await cfg2.fetch(since).catch(() => null);
+      if (doc) apply(doc);
+    },
+    unsaved,
+    conflicts: () => read(clashKey()),
+    /** The person decided. `mine` sends their value again, over what is there now. */
+    resolve(cid, mine) {
+      const all = read(clashKey());
+      const c = all.find((x) => x.cid === cid);
+      store2(clashKey(), all.filter((x) => x.cid !== cid));
+      if (c && mine) enqueue([again(c)]);
+      tell();
+      return flush();
+    }
+  };
+}
+function again(c) {
+  const op = c.op;
+  if (c.kind === "changed") return { ...op, force: true };
+  if (op.op === "doc") return { ...op, was: c.theirs };
+  if (op.op === "event") return { ...op, was: c.theirs ?? null };
+  const k = c.field;
+  const keeps = k in (op.set || {});
+  return { op: "edit", serial: c.serial, set: keeps ? { [k]: op.set[k] } : {}, unset: keeps ? [] : [k], was: c.theirs === void 0 ? {} : { [k]: c.theirs } };
 }
 const KEY = "fam_display";
 const LOCAL_DEFAULTS = {
@@ -5523,6 +5682,44 @@ function openManage() {
   };
   draw();
   return o;
+}
+function openConflicts({ list, resolve }) {
+  const box = h("div", { class: "mg-list" });
+  const o = overlay("Choose version", h("div", { class: "auth-form acct" }, box));
+  const text = (v) => v === void 0 || v === null || v === "" ? "Empty" : typeof v === "object" ? Object.values(v).join(", ") : String(v);
+  const typed = (op) => op.op === "add" ? op.person.name : op.set ? Object.entries(op.set).map(([k, v]) => `${k}: ${text(v)}`).join("\n") : op.op === "doc" || op.op === "event" ? text(op.value) : op.op;
+  const draw = () => {
+    const items = list();
+    if (!items.length) {
+      o.close();
+      return;
+    }
+    box.replaceChildren(...items.map((c) => {
+      var _a2;
+      const act = (mine2) => {
+        resolve(c.cid, mine2);
+        draw();
+      };
+      const btn = (label, fn, ok) => h("button", { type: "button", class: "ps-btn" + (ok ? " ok" : ""), onclick: fn }, label);
+      const op = c.op || {};
+      const mineValue = op.op === "edit" ? (_a2 = op.set) == null ? void 0 : _a2[c.field] : op.value;
+      const mine = c.kind === "field" ? text(mineValue) : c.kind === "changed" ? "Delete" : (c.ops || [op]).map(typed).join("\n");
+      const field2 = (c.field || "").split(".").pop();
+      const about = c.kind === "field" ? field2 : c.kind === "changed" ? "changed meanwhile" : c.kind === "gone" ? "was deleted" : c.reason;
+      return h(
+        "div",
+        { class: "mg-card" },
+        h("div", { class: "mg-title" }, h("strong", {}, c.name || field2 || "Not saved"), h("span", { class: "mg-field" }, about)),
+        h("p", { class: "mg-value" }, "Yours: " + mine),
+        c.kind === "field" ? h("p", { class: "mg-value" }, "Theirs: " + text(c.theirs)) : null,
+        h("div", { class: "mg-btns" }, ...c.kind === "field" ? [btn("Keep mine", () => act(true), true), btn("Keep theirs", () => act(false))] : c.kind === "changed" ? [btn("Delete", () => act(true)), btn("Keep", () => act(false), true)] : [btn("Copy", () => {
+          var _a3;
+          return (_a3 = navigator.clipboard) == null ? void 0 : _a3.writeText(mine);
+        }, true), btn("Discard", () => act(false))])
+      );
+    }));
+  };
+  draw();
 }
 let overviewTab = "upcoming";
 let timelineKind = "all";
@@ -6626,6 +6823,7 @@ const extras = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProper
   openBulkAdd,
   openChecks,
   openCompare,
+  openConflicts,
   openManage,
   openPerson,
   openSettings,
@@ -7323,7 +7521,7 @@ function offerStartTree(serverDoc) {
   if (kept == null ? void 0 : kept.rootPerson) offer("clock-rotate-left", "Use saved copy", () => {
     data = kept;
     showTree();
-    uploadDataToServer();
+    uploadDataToServer(true);
   });
 }
 let startingTree = false;
@@ -7341,8 +7539,8 @@ function loadFamilyTree() {
   if (data && !data.rootPerson) data = null;
   if (data) {
     serverDate = data.date || 0;
-    savedDoc = JSON.stringify(data);
     showTree();
+    if (canWrite()) sync.reset(data);
   }
   serverFetch(familyPath()).then((response) => {
     if (response.status === 404 && forgetMissingFamily()) {
@@ -7355,7 +7553,6 @@ function loadFamilyTree() {
   }).then((json) => {
     if (json === null) return;
     serverDate = (json == null ? void 0 : json.date) || 0;
-    savedDoc = JSON.stringify(json);
     if (json == null ? void 0 : json.closed) {
       localStorage.removeItem(localKey());
       document.documentElement.dataset.empty = "";
@@ -7380,6 +7577,7 @@ function loadFamilyTree() {
       data = json;
       storeJsonLocally(data);
       showTree();
+      if (canWrite()) sync.reset(data);
     } else {
       document.getElementById("loadingState").innerHTML = `
             <i class="fas fa-exclamation-triangle" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
@@ -7450,7 +7648,7 @@ function afterTreeLoaded() {
       return chain ? describeRelation(nodes, chain) : null;
     },
     doc: () => data,
-    save: uploadDataToServer,
+    save: () => uploadDataToServer(),
     deleteTree,
     changed: () => {
       invalidateRelationIndex();
@@ -8117,7 +8315,8 @@ function renderLinkModal() {
   document.getElementById("linkList").innerHTML = rows.length ? rows.join("") : '<p class="col-empty">No links yet.</p>';
 }
 function afterLinkChange() {
-  linksChanged = true;
+  linksChanged = false;
+  uploadDataToServer();
   invalidateRelationIndex();
   renderLinkModal();
   if (currentView === "tree") renderTree();
@@ -8293,9 +8492,6 @@ function setEditMode(on2) {
   }
   syncEditButton();
 }
-window.addEventListener("beforeunload", (e) => {
-  if (pendingEdits > 0) e.preventDefault();
-});
 function closeChipMenu() {
   const menu = document.getElementById("chipMenu");
   if (menu) menu.hidden = true;
@@ -8341,6 +8537,7 @@ function applyInlineChange(path, field2, value2) {
   if (oldNode) oldNode.replaceWith(renderMember(member, null, path));
   updateStats();
   pendingEdits++;
+  uploadDataToServer();
   syncEditButton();
 }
 function startNameEdit(nameEl) {
@@ -9010,62 +9207,86 @@ function bulkAddPeople(parentPath, people) {
   return added;
 }
 let serverDate = 0;
-let savedDoc = "null";
 let saving = Promise.resolve();
-function uploadDataToServer() {
+const syncKey = () => {
+  var _a2, _b;
+  return `fam_outbox:${currentFamily()}:${(_a2 = getSession()) == null ? void 0 : _a2.role}:${(_b = getSession()) == null ? void 0 : _b.label}`;
+};
+const sync = createSync({
+  key: syncKey,
+  writer: () => uiRole() === "writer",
+  data: () => data,
+  post: async (body) => {
+    const res = await serverFetch(familyPath() + "/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  },
+  fetch: async (since) => {
+    const res = await serverFetch(familyPath() + "?since=" + since);
+    if (res.status !== 200) return null;
+    const doc = await res.json();
+    return (doc == null ? void 0 : doc.rootPerson) ? doc : null;
+  },
+  show: (doc) => {
+    data = doc;
+    serverDate = doc.date || 0;
+    storeJsonLocally(doc);
+    setFamilyDoc(data);
+    invalidateRelationIndex();
+    renderTree();
+    if (currentView !== "tree") applyViewVisibility();
+    updateStats();
+    document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
+  },
+  idle: () => !document.querySelector(".modal.show, .auth-overlay, .chip-menu:not([hidden]), .container[data-edit]"),
+  state: (pending2, conflicts) => {
+    const chip = document.getElementById("syncChip");
+    chip.hidden = !pending2 && !conflicts.length;
+    chip.querySelector("span").textContent = conflicts.length ? `Conflicts ${conflicts.length}` : `Unsent ${pending2}`;
+    if (conflicts.length > clashes && !document.querySelector(".modal.show, .auth-overlay")) setTimeout(showConflicts, 0);
+    clashes = conflicts.length;
+  },
+  queued: () => alert("Sent to admin")
+});
+let clashes = 0;
+const showConflicts = () => openConflicts({ list: sync.conflicts, resolve: sync.resolve });
+document.getElementById("syncChip").addEventListener("click", () => sync.conflicts().length ? showConflicts() : sync.flush());
+function catchUp() {
+  if (canWrite() && (data == null ? void 0 : data.rootPerson) && bootDone && !document.hidden) sync.refresh(serverDate);
+}
+setInterval(catchUp, 2e4);
+document.addEventListener("visibilitychange", catchUp);
+window.addEventListener("online", catchUp);
+window.addEventListener("beforeunload", (e) => {
+  if (sync.unsaved()) e.preventDefault();
+});
+function uploadDataToServer(whole) {
   if (!canWrite()) return saving;
-  if (uiRole() === "writer") return sendChanges();
+  if (!whole && !startingTree) return sync.capture();
+  startingTree = false;
   data.date = (/* @__PURE__ */ new Date()).getTime();
   document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
   const sent = data.date;
   const jsonStr = JSON.stringify(data, null, 2);
   saving = saving.then(async () => {
     const response = await serverFetch(familyPath() + "?base=" + serverDate, { method: "POST", headers: { "Content-Type": "application/json" }, body: jsonStr });
-    if (response.status === 409) return startAgain("Changed elsewhere, reloading");
+    if (response.status === 409) {
+      localStorage.removeItem(localKey());
+      alert("Changed elsewhere, reloading");
+      location.reload();
+      return new Promise(() => {
+      });
+    }
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
     serverDate = sent;
     localStorage.setItem(localKey(), jsonStr);
     localStorage.removeItem(oldKey());
+    sync.reset(JSON.parse(jsonStr));
   }).catch((error) => alert("Save failed: " + error.message));
   return saving;
-}
-function startAgain(message) {
-  localStorage.removeItem(localKey());
-  alert(message);
-  location.reload();
-  return new Promise(() => {
-  });
-}
-function sendChanges(extra = []) {
-  saving = saving.then(async () => {
-    const ops = [...diffOps(JSON.parse(savedDoc), data), ...extra];
-    if (!ops.length) return;
-    const sent = JSON.stringify(data);
-    const response = await serverFetch(familyPath() + "/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ base: serverDate, ops }) });
-    const out = await response.json().catch(() => ({}));
-    if (!response.ok) return startAgain(response.status === 409 ? "Changed elsewhere, reloading" : "Save failed: " + (out.error || response.statusText));
-    serverDate = out.date;
-    savedDoc = JSON.stringify(out.doc);
-    localStorage.setItem(localKey(), savedDoc);
-    if (JSON.stringify(data) === sent) {
-      data = out.doc;
-      redraw();
-      document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
-    } else renumber(data, out.ids);
-    if (out.queued) alert("Sent to admin");
-  }).catch((error) => alert("Save failed: " + error.message));
-  return saving;
-}
-function redraw() {
-  setFamilyDoc(data);
-  invalidateRelationIndex();
-  renderTree();
-  if (currentView !== "tree") applyViewVisibility();
-  updateStats();
 }
 function deleteMember(path) {
   if (uiRole() === "writer") {
-    if (confirm("Ask admin to delete this person and their descendants?")) sendChanges([{ op: "delete", serial: getByPath(path).serial }]);
+    if (confirm("Ask admin to delete this person and their descendants?")) sync.capture([{ op: "delete", serial: getByPath(path).serial }]);
     return;
   }
   invalidateRelationIndex();
@@ -9181,7 +9402,7 @@ function importJSON(event) {
         data = imported;
         expandState = {};
         collapseAll();
-        uploadDataToServer();
+        uploadDataToServer(true);
         console.log("Family tree imported successfully!");
       } else {
         alert("Invalid family tree JSON structure.");

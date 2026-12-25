@@ -1717,6 +1717,10 @@ textarea.form-control {
   display: none;
 }
 
+.mg-value { white-space: pre-line; overflow-wrap: anywhere; }
+#syncChip:not([hidden]) { cursor: pointer; }
+#syncChip[hidden] { display: none; }
+
 .member-card[data-mark] .member-name::after {
   font: 900 .7rem "Font Awesome 6 Free";
   content: "\f070";
