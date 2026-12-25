@@ -4684,6 +4684,7 @@ function logout(notice) {
   location.reload();
 }
 async function openFamilyChooser(blocking = false) {
+  var _a2;
   const msg = status();
   const list = h("div", { class: "acct-actions" }, h("p", { class: "auth-hint" }, "Loading…"));
   const body = h("div", { class: "auth-form acct" }, h("p", { class: "auth-hint" }, "Pick a family to open its tree. You can look around without signing in."), list, msg);
@@ -4692,8 +4693,9 @@ async function openFamilyChooser(blocking = false) {
     const r = await serverFetch("/public/families", {}, { auth: false });
     if (!r.ok) throw new Error("server answered " + r.status);
     const fams = await r.json();
+    const create = ((_a2 = getSession()) == null ? void 0 : _a2.role) === "root" ? [action("plus", "New family", openNewFamily)] : [];
     if (!fams.length) {
-      list.replaceChildren(h("p", { class: "auth-hint" }, "No families are available yet."));
+      list.replaceChildren(...create, h("p", { class: "auth-hint" }, "No families"));
       return o;
     }
     const pick2 = (f) => {
@@ -4706,12 +4708,34 @@ async function openFamilyChooser(blocking = false) {
       pick2(fams[0]);
       return o;
     }
-    list.replaceChildren(...fams.map((f) => action("people-roof", f.name, () => pick2(f))));
+    list.replaceChildren(...create, ...fams.map((f) => action("people-roof", f.name, () => pick2(f))));
   } catch (err) {
     list.replaceChildren();
     say(msg, "Could not load the families: " + err.message);
   }
   return o;
+}
+function openNewFamily() {
+  const name = h("input", { class: "auth-input", placeholder: "Family name", maxlength: 80, required: true });
+  const go = h("button", { class: "auth-btn", type: "submit" }, "Create");
+  const msg = status();
+  const form = h("form", { class: "auth-form" }, name, go, msg);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    go.disabled = true;
+    say(msg, "");
+    try {
+      const out = await api("/families", "POST", { name: name.value.trim() });
+      store.set(ROOT_FAMILY_KEY, out.id);
+      store.set(FAMILY_NAME_KEY, name.value.trim());
+      location.reload();
+    } catch (err) {
+      say(msg, err.message);
+      go.disabled = false;
+    }
+  });
+  overlay("New family", form);
+  setTimeout(() => name.focus(), 50);
 }
 function mountAccountUI() {
   const s = getSession();
