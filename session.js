@@ -232,7 +232,8 @@ export async function openFamilyChooser(blocking = false)
     const r = await serverFetch('/public/families', {}, { auth: false });
     if (!r.ok) throw new Error('server answered ' + r.status);
     const fams = await r.json();
-    if (!fams.length) { list.replaceChildren(h('p', { class: 'auth-hint' }, 'No families are available yet.')); return o; }
+    const create = getSession()?.role === 'root' ? [action('plus', 'New family', openNewFamily)] : [];   // root only
+    if (!fams.length) { list.replaceChildren(...create, h('p', { class: 'auth-hint' }, 'No families')); return o; }
     const pick = (f) =>
     {
       const s = getSession();
@@ -242,10 +243,32 @@ export async function openFamilyChooser(blocking = false)
     };
     // Only one family exists: nothing to choose, open it straight away
     if (blocking && fams.length === 1) { pick(fams[0]); return o; }
-    list.replaceChildren(...fams.map(f => action('people-roof', f.name, () => pick(f))));
+    list.replaceChildren(...create, ...fams.map(f => action('people-roof', f.name, () => pick(f))));
   }
   catch (err) { list.replaceChildren(); say(msg, 'Could not load the families: ' + err.message); }
   return o;
+}
+
+/** Root only: a family starts as just a name. The server makes the id; root can then open it and add PINs. */
+function openNewFamily()
+{
+  const name = h('input', { class: 'auth-input', placeholder: 'Family name', maxlength: 80, required: true });
+  const go = h('button', { class: 'auth-btn', type: 'submit' }, 'Create');
+  const msg = status();
+  const form = h('form', { class: 'auth-form' }, name, go, msg);
+  form.addEventListener('submit', async e =>
+  {
+    e.preventDefault(); go.disabled = true; say(msg, '');
+    try
+    {
+      const out = await api('/families', 'POST', { name: name.value.trim() });
+      store.set(ROOT_FAMILY_KEY, out.id); store.set(FAMILY_NAME_KEY, name.value.trim());
+      location.reload();                  // open the new family
+    }
+    catch (err) { say(msg, err.message); go.disabled = false; }
+  });
+  overlay('New family', form);
+  setTimeout(() => name.focus(), 50);
 }
 
 // ---- header chips + dialogs -----------------------------------------------------------------
