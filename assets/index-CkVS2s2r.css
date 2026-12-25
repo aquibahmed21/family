@@ -4257,6 +4257,8 @@ html[data-empty] .view-row, html[data-empty] .header-stats .stat-pill:not(.acct-
 .usr-empty { display: grid; justify-items: center; gap: .5rem; padding: 1.2rem 0; color: var(--text-muted); }
 .usr-empty i { font-size: 1.6rem; opacity: .6; }
 .usr-pin { -webkit-text-security: disc; letter-spacing: .25em; }
+.usr-pin::placeholder { letter-spacing: normal; }
+.mg-tabs[hidden] { display: none; }
 .usr-add { width: 100%; justify-content: center; margin-top: .75rem; }
 #loadingState { flex-direction: column; gap: .5rem; text-align: center; }
 .set-group .set-actions { margin-top: .4rem; }

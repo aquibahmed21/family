@@ -4640,8 +4640,8 @@ function showLogin(message) {
     return;
   }
   const msg = status();
-  const id = h("input", { class: "auth-input", placeholder: "Family or name", value: store.get(PUBLIC_FAMILY_KEY) || "", autocomplete: "username", autocapitalize: "none", spellcheck: "false", required: true });
-  const pin = h("input", { class: "auth-input", type: "password", inputmode: "numeric", placeholder: "PIN", autocomplete: "current-password", required: true });
+  const id = h("input", { class: "auth-input", placeholder: "Family or name", value: store.get(PUBLIC_FAMILY_KEY) || "", autocomplete: "off", autocapitalize: "none", spellcheck: "false", required: true });
+  const pin = h("input", { class: "auth-input usr-pin", type: "text", inputmode: "numeric", placeholder: "PIN", autocomplete: "off", required: true });
   const who = h("input", { class: "auth-input", placeholder: "Name", autocomplete: "name", hidden: true });
   const go = h("button", { class: "auth-btn", type: "submit" }, "Sign in");
   const form = h("form", { class: "auth-form" }, h("p", { class: "auth-hint" }, "Sign in with your family ID and PIN to see more and make changes. Without signing in, the site is read-only."), id, pin, who, go, msg);
@@ -6052,6 +6052,7 @@ function openSettings(startTab = "local") {
       ...canFamilySettings() ? [h("button", { type: "button", class: "mg-tab" + (tab === "family" ? " on" : ""), onclick: () => draw("family") }, "Family")] : [],
       ...canFamilySettings() && currentFamily() ? [h("button", { type: "button", class: "mg-tab" + (tab === "users" ? " on" : ""), onclick: () => draw("users") }, "Users")] : []
     );
+    tabs.hidden = tabs.children.length < 2;
     pane.replaceChildren(tab === "users" && canFamilySettings() ? usersPane() : tab === "family" && canFamilySettings() ? familyPane() : localPane());
   };
   let tab = tab0(startTab);
