@@ -34,4 +34,6 @@ Homepage: https://aquibahmed21.github.io/family
 - **Compare** two people: facts side by side, how they are related, and their closest shared ancestor.
 - **What's new** (Overview, *New* tab): recent changes for everybody, with a red dot on Overview when something changed since your last visit.
 - **Branch editors:** a writer can be limited to one person's descendants. Other cards lose their edit buttons, and the server refuses changes outside the branch.
+- **Users** (Settings, admin and root): list people with role, add one (name, PIN, role, and for a writer an optional person to limit them to), change role, set a new PIN, switch off, delete. An admin manages viewers and writers of their own family; only root manages admins.
+- **Start tree:** on an empty family a writer sees *Start tree* to add the first person.
 - **This is me:** on any profile, tap *This is me*. Cards, the directory and search then say how everyone is related to you ("your paternal aunt"), and Connections starts from you. It is remembered on that phone only, for visitors too. Settings can switch the words to Urdu / Hindi (dada, nani, chacha, mamu, khala, phupho…) and clear the choice.

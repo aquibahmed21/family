@@ -4240,3 +4240,8 @@ html[data-hide-pics] .member-card .avatar img + i[hidden] { display: inline-bloc
 .no-family p { margin: 0; line-height: 1.5; }
 .no-family strong { color: var(--text-primary); }
 html[data-empty] .view-row, html[data-empty] .header-stats .stat-pill:not(.acct-chip) { display: none; }
+
+.usr-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--border-color); }
+.usr-name { display: grid; }
+.usr-name small { color: var(--text-secondary); }
+.usr-row + .auth-btn, .set-group + .auth-btn { margin-top: .75rem; }
