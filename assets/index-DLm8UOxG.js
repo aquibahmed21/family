@@ -4634,17 +4634,22 @@ function purgePrivateCaches() {
   }
 }
 let loginBox = null;
-function showLogin(message) {
+const pinInput = (placeholder) => h("input", { class: "auth-input usr-pin", type: "text", inputmode: "numeric", placeholder, autocomplete: "off", required: true });
+function showLogin(message, invite) {
   if (loginBox) {
     say(loginBox.msg, message || "");
     return;
   }
   const msg = status();
   const id = h("input", { class: "auth-input", placeholder: "Family or name", value: store.get(PUBLIC_FAMILY_KEY) || "", autocomplete: "off", autocapitalize: "none", spellcheck: "false", required: true });
-  const pin = h("input", { class: "auth-input usr-pin", type: "text", inputmode: "numeric", placeholder: "PIN", autocomplete: "off", required: true });
+  const pin = pinInput("PIN");
   const who = h("input", { class: "auth-input", placeholder: "Name", autocomplete: "name", hidden: true });
   const go = h("button", { class: "auth-btn", type: "submit" }, "Sign in");
-  const form = h("form", { class: "auth-form" }, h("p", { class: "auth-hint" }, "Sign in with your family ID and PIN to see more and make changes. Without signing in, the site is read-only."), id, pin, who, go, msg);
+  if (invite == null ? void 0 : invite.name) {
+    who.value = invite.name;
+    who.hidden = false;
+  }
+  const form = h("form", { class: "auth-form" }, id, pin, who, go, msg);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     go.disabled = true;
@@ -4687,7 +4692,7 @@ async function openFamilyChooser(blocking = false) {
   var _a2;
   const msg = status();
   const list = h("div", { class: "acct-actions" }, h("p", { class: "auth-hint" }, "Loading…"));
-  const body = h("div", { class: "auth-form acct" }, h("p", { class: "auth-hint" }, "Pick a family to open its tree. You can look around without signing in."), list, msg);
+  const body = h("div", { class: "auth-form acct" }, list, msg);
   const o = overlay(CHOOSE_FAMILY, body, { closable: !blocking });
   try {
     const r = await serverFetch("/public/families", {}, { auth: false });
@@ -4715,27 +4720,61 @@ async function openFamilyChooser(blocking = false) {
   }
   return o;
 }
-function openNewFamily() {
-  const name = h("input", { class: "auth-input", placeholder: "Family name", maxlength: 80, required: true });
-  const go = h("button", { class: "auth-btn", type: "submit" }, "Create");
+function formDialog(title, fields, label, submit) {
+  const go = h("button", { class: "auth-btn", type: "submit" }, label);
   const msg = status();
-  const form = h("form", { class: "auth-form" }, name, go, msg);
+  const form = h("form", { class: "auth-form" }, ...fields, go, msg);
+  const o = overlay(title, form);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     go.disabled = true;
     say(msg, "");
     try {
-      const out = await api("/families", "POST", { name: name.value.trim() });
-      store.set(ROOT_FAMILY_KEY, out.id);
-      store.set(FAMILY_NAME_KEY, name.value.trim());
-      location.reload();
+      await submit({ msg, close: o.close });
     } catch (err) {
       say(msg, err.message);
       go.disabled = false;
     }
   });
-  overlay("New family", form);
-  setTimeout(() => name.focus(), 50);
+  setTimeout(() => fields[0].focus(), 50);
+}
+const nameInput = (value2 = "") => h("input", { class: "auth-input", placeholder: "Family name", maxlength: 80, value: value2, autocomplete: "off", required: true });
+function openNewFamily() {
+  const name = nameInput();
+  formDialog("New family", [name], "Create", async () => {
+    const out = await api("/families", "POST", { name: name.value.trim() });
+    store.set(ROOT_FAMILY_KEY, out.id);
+    store.set(FAMILY_NAME_KEY, name.value.trim());
+    location.reload();
+  });
+}
+function openRenameFamily(id) {
+  const name = nameInput(store.get(FAMILY_NAME_KEY) || id);
+  formDialog("Rename family", [name], "Save", async () => {
+    await api("/family/" + encodeURIComponent(id), "PATCH", { name: name.value.trim() });
+    store.set(FAMILY_NAME_KEY, name.value.trim());
+    location.reload();
+  });
+}
+function openDeleteFamily(id) {
+  const current = store.get(FAMILY_NAME_KEY) || id;
+  const name = nameInput();
+  name.placeholder = "Type " + current;
+  formDialog("Delete family", [name], "Delete", async () => {
+    if (name.value.trim() !== current) throw new Error("Name differs");
+    await api("/family/" + encodeURIComponent(id), "DELETE");
+    [ROOT_FAMILY_KEY, PUBLIC_FAMILY_KEY, FAMILY_NAME_KEY, CACHE_PREFIX + ":" + id].forEach(store.del);
+    location.reload();
+  });
+}
+function openChangePin() {
+  const current = pinInput("Current PIN"), next = pinInput("New PIN");
+  formDialog("Change PIN", [current, next], "Save", async ({ msg, close }) => {
+    const out = await api("/auth/change-pin", "POST", { current: current.value, pin: next.value });
+    setSession({ ...getSession(), token: out.token });
+    say(msg, "PIN changed", false);
+    setTimeout(close, 900);
+  });
 }
 function mountAccountUI() {
   const s = getSession();
@@ -4744,7 +4783,7 @@ function mountAccountUI() {
   if (btn) {
     document.getElementById("acctLabel").textContent = s ? `${s.label} · ${s.role}` : "Sign in";
     btn.querySelector("i").className = "fas " + (s ? "fa-user-circle" : "fa-right-to-bracket");
-    btn.title = s ? "Account" : "Sign in with your family ID and PIN";
+    btn.title = s ? "Account" : "Sign in";
     btn.hidden = false;
     btn.onclick = s ? openAccount : () => showLogin();
   }
@@ -4784,10 +4823,22 @@ function openAccount() {
       o.close();
       __vitePreload(() => Promise.resolve().then(() => extras), true ? void 0 : void 0).then((m) => m.openManage());
     }) : null,
+    action("key", "Change PIN", () => {
+      o.close();
+      openChangePin();
+    }),
     s.role === "root" ? action("people-roof", "Switch family", () => {
       o.close();
       openFamilyChooser(false);
-    }) : null
+    }) : null,
+    s.role === "root" && fam ? action("pen", "Rename family", () => {
+      o.close();
+      openRenameFamily(fam);
+    }) : null,
+    s.role === "root" && fam ? action("trash", "Delete family", () => {
+      o.close();
+      openDeleteFamily(fam);
+    }, "danger") : null
   ].filter(Boolean);
   body.append(
     h(
@@ -5048,9 +5099,17 @@ function shareLink(serial) {
   u.searchParams.set("person", String(serial));
   return u.toString();
 }
-async function sharePerson(m, btn) {
-  const url2 = shareLink(m.serial);
-  const title = (m.name || "Family member") + " · family tree";
+const sharePerson = (m, btn) => shareUrl(shareLink(m.serial), (m.name || "Family member") + " · family tree", btn);
+function inviteLink(name) {
+  const u = new URL(location.href);
+  u.search = "";
+  u.hash = "";
+  u.searchParams.set("family", currentFamily() || "");
+  u.searchParams.set("name", name);
+  u.searchParams.set("signin", "1");
+  return u.toString();
+}
+async function shareUrl(url2, title, btn) {
   try {
     if (navigator.share) {
       await navigator.share({ title, url: url2 });
@@ -5726,19 +5785,19 @@ function segRow(title, hint, opts, current, onPick) {
     h("span", {}, icon2 ? h("i", { class: "fas fa-" + icon2 }) : null, icon2 ? " " : "", label)
   )));
   draw(current);
-  return h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, title), hint ? h("small", { class: "set-hint" }, hint) : null, box);
+  return h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, title), null, box);
 }
 function selectRow(title, hint, opts, current, onPick) {
   const sel = h("select", { class: "auth-input" }, ...opts.map(([v, label]) => h("option", { value: v }, label)));
   sel.value = current;
   sel.onchange = () => onPick(sel.value);
-  return h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, title), hint ? h("small", { class: "set-hint" }, hint) : null, sel);
+  return h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, title), null, sel);
 }
 function switchRow(title, hint, on2, onChange) {
   const b = h(
     "button",
     { type: "button", class: "set-switch" + (on2 ? " on" : ""), role: "switch", "aria-checked": String(!!on2) },
-    h("span", { class: "set-switch-text" }, h("strong", {}, title), hint ? h("small", {}, hint) : null),
+    h("span", { class: "set-switch-text" }, h("strong", {}, title), null),
     h("span", { class: "set-knob" })
   );
   b.onclick = () => {
@@ -5746,6 +5805,21 @@ function switchRow(title, hint, on2, onChange) {
     b.classList.toggle("on", on2);
     b.setAttribute("aria-checked", String(on2));
     onChange(on2);
+  };
+  return b;
+}
+function sureButton(icon2, label, fn) {
+  const b = h("button", { type: "button", class: "ps-btn" });
+  const idle = () => {
+    b.dataset.sure = "";
+    b.replaceChildren(h("i", { class: "fas fa-" + icon2 }), " " + label);
+  };
+  idle();
+  b.onclick = () => {
+    if (b.dataset.sure === "1") return fn();
+    b.dataset.sure = "1";
+    b.textContent = "Tap again";
+    setTimeout(idle, 3e3);
   };
   return b;
 }
@@ -5769,19 +5843,16 @@ function openSettings(startTab = "local") {
     (_a2 = X == null ? void 0 : X.refreshSettings) == null ? void 0 : _a2.call(X);
   };
   const localPane = () => {
-    var _a2, _b;
     const l = { ...LOCAL_DEFAULTS, ...readLocal() };
-    const fam = familySettings();
-    const famTerms = fam.terms === "local" ? "Urdu / Hindi" : "English";
-    const famView = ((_a2 = VIEW_CHOICES.find((v) => v[0] === fam.defaultView)) == null ? void 0 : _a2[1]) || "the last one you used";
+    familySettings();
     const members = X ? X.members() : [];
     X == null ? void 0 : X.me();
     const meBox = h("div", { class: "ps-actions" });
     const drawMe = () => {
-      var _a3;
+      var _a2;
       const cur = X == null ? void 0 : X.me();
       meBox.replaceChildren(
-        h("strong", {}, cur ? ((_a3 = X.person(cur.path)) == null ? void 0 : _a3.name) || "Unnamed" : "Nobody marked"),
+        h("strong", {}, cur ? ((_a2 = X.person(cur.path)) == null ? void 0 : _a2.name) || "Unnamed" : "Nobody marked"),
         ...cur ? [h("button", { type: "button", class: "ps-btn", onclick: () => {
           X.setMe(null);
           drawMe();
@@ -5789,52 +5860,32 @@ function openSettings(startTab = "local") {
       );
     };
     drawMe();
-    const pickMe = X ? selectRow("Choose who you are", null, [["", "Pick a person…"], ...members.map((m) => [String(m.serial), `${m.name || "Unnamed"} #${m.serial}`])], "", (v) => {
+    const pickMe = X ? selectRow("Who are you", null, [["", "Pick a person…"], ...members.map((m) => [String(m.serial), `${m.name || "Unnamed"} #${m.serial}`])], "", (v) => {
       if (v) {
         X.setMe(Number(v));
         drawMe();
       }
     }) : null;
-    const clearCopy = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-broom" }), " Clear the saved copy of the tree");
-    clearCopy.onclick = () => {
-      if (clearCopy.dataset.sure !== "1") {
-        clearCopy.dataset.sure = "1";
-        clearCopy.textContent = "Tap again to clear and reload";
-        setTimeout(() => {
-          clearCopy.dataset.sure = "";
-          clearCopy.innerHTML = '<i class="fas fa-broom"></i> Clear the saved copy of the tree';
-        }, 3e3);
-        return;
-      }
+    const clearCopy = sureButton("broom", "Clear saved copy", () => {
       try {
         Object.keys(localStorage).filter((k) => k.startsWith("familyTreeData:")).forEach((k) => localStorage.removeItem(k));
       } catch (err) {
       }
       location.reload();
-    };
-    const reset = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-rotate-left" }), " Reset all settings on this phone");
-    reset.onclick = () => {
-      var _a3, _b2;
-      if (reset.dataset.sure !== "1") {
-        reset.dataset.sure = "1";
-        reset.textContent = "Tap again to reset";
-        setTimeout(() => {
-          reset.dataset.sure = "";
-          reset.innerHTML = '<i class="fas fa-rotate-left"></i> Reset all settings on this phone';
-        }, 3e3);
-        return;
-      }
+    });
+    const reset = sureButton("rotate-left", "Reset settings", () => {
+      var _a2, _b;
       writeLocal({});
       try {
         Object.keys(localStorage).filter((k) => /^(me|lastPerson|lastSeen):/.test(k)).forEach((k) => localStorage.removeItem(k));
       } catch (err) {
       }
       applySettings();
-      (_a3 = X == null ? void 0 : X.setMe) == null ? void 0 : _a3.call(X, null);
-      (_b2 = X == null ? void 0 : X.refreshSettings) == null ? void 0 : _b2.call(X);
+      (_a2 = X == null ? void 0 : X.setMe) == null ? void 0 : _a2.call(X, null);
+      (_b = X == null ? void 0 : X.refreshSettings) == null ? void 0 : _b.call(X);
       o.close();
       openSettings("local");
-    };
+    });
     return h(
       "div",
       {},
@@ -5842,15 +5893,15 @@ function openSettings(startTab = "local") {
         "Look and reading",
         segRow("Theme", null, [["auto", "Match phone", "circle-half-stroke"], ["light", "Light", "sun"], ["dark", "Dark", "moon"]], l.theme, (v) => save("theme", v)),
         segRow("Text size", null, [["normal", "Normal"], ["large", "Large"], ["xlarge", "Extra large"]], l.text, (v) => save("text", v)),
-        segRow("Relation words", `The family default is ${famTerms}.`, [["default", "Family default"], ["english", "English"], ["local", "Urdu / Hindi"]], l.terms, (v) => save("terms", v)),
-        switchRow("Less motion", "Turns off animations and slides.", effective("motion") === "reduce", (on2) => save("motion", on2 ? "reduce" : "normal")),
-        switchRow("Compact cards", "Tighter cards so more people fit on the screen.", !!l.compact, (on2) => save("compact", on2))
+        segRow("Relation words", null, [["default", "Family default"], ["english", "English"], ["local", "Urdu / Hindi"]], l.terms, (v) => save("terms", v)),
+        switchRow("Less motion", null, effective("motion") === "reduce", (on2) => save("motion", on2 ? "reduce" : "normal")),
+        switchRow("Compact cards", null, !!l.compact, (on2) => save("compact", on2))
       ),
       group(
         "When the page opens",
-        selectRow("First view", `The family default is ${famView}.`, [["default", "Family default"], ["last", "The one I used last"], ...VIEW_CHOICES], l.startView, (v) => save("startView", v)),
+        selectRow("First view", null, [["default", "Family default"], ["last", "Last used"], ...VIEW_CHOICES], l.startView, (v) => save("startView", v)),
         segRow("Tree starts", null, [["default", "Family default"], ["collapsed", "Collapsed"], ["expanded", "Expanded"]], l.startTree, (v) => save("startTree", v)),
-        segRow("Go to", null, [["default", "My last person"], ["root", "The top of the tree"]], l.startPerson, (v) => save("startPerson", v))
+        segRow("Go to", null, [["default", "Last person"], ["root", "Tree top"]], l.startPerson, (v) => save("startPerson", v))
       ),
       group(
         "What cards show",
@@ -5858,16 +5909,15 @@ function openSettings(startTab = "local") {
         switchRow("Phone and email", null, l.cardContact !== false, (on2) => save("cardContact", on2)),
         switchRow("Address", null, l.cardAddress !== false, (on2) => save("cardAddress", on2)),
         switchRow("Notes", null, l.cardNotes !== false, (on2) => save("cardNotes", on2)),
-        switchRow("Serial number", "The small #number next to a name.", l.cardSerial !== false, (on2) => save("cardSerial", on2))
+        switchRow("Serial number", null, l.cardSerial !== false, (on2) => save("cardSerial", on2))
       ),
       group(
         "Dates and data",
-        selectRow("Date format", `The family default is ${((_b = DATE_CHOICES.find((d) => d[0] === fam.dateFormat)) == null ? void 0 : _b[1]) || ""}.`, [["default", "Family default"], ...DATE_CHOICES], l.dateFormat, (v) => save("dateFormat", v)),
+        selectRow("Date format", null, [["default", "Family default"], ...DATE_CHOICES], l.dateFormat, (v) => save("dateFormat", v)),
         h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, "You are"), meBox),
         pickMe,
         h("div", { class: "ps-actions set-actions" }, clearCopy, reset)
-      ),
-      h("p", { class: "auth-hint" }, "These settings stay on this phone.")
+      )
     );
   };
   const familyPane = () => {
@@ -5878,7 +5928,7 @@ function openSettings(startTab = "local") {
     const name = h("input", { class: "auth-input", type: "text", maxlength: 80, value: doc.familyName || "" });
     const tagline = h("input", { class: "auth-input", type: "text", maxlength: 120, placeholder: "Discover your heritage, preserve your legacy", value: doc.tagline || "" });
     const msg = status();
-    const saveBtn = h("button", { type: "button", class: "auth-btn" }, "Save family settings");
+    const saveBtn = h("button", { type: "button", class: "auth-btn" }, "Save");
     saveBtn.onclick = () => {
       var _a2;
       doc.familyName = name.value.trim() || doc.familyName || "Family Tree";
@@ -5889,7 +5939,7 @@ function openSettings(startTab = "local") {
       applySettings();
       (_a2 = X.refreshSettings) == null ? void 0 : _a2.call(X);
       renderOverview();
-      say(msg, "Saved for everyone.", false);
+      say(msg, "Saved", false);
     };
     const feat = (key, title, hint) => switchRow(title, hint, draft.features[key] !== false, (on2) => {
       draft.features[key] = on2;
@@ -5903,11 +5953,11 @@ function openSettings(startTab = "local") {
       group(
         "Name",
         h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, "Family name"), name),
-        h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, "Line under the name"), tagline)
+        h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, "Tagline"), tagline)
       ),
       group(
-        "Default look for new visitors",
-        selectRow("First view", "People can pick their own in Settings.", [["last", "The one they used last"], ...VIEW_CHOICES], draft.defaultView, (v) => {
+        "New visitors",
+        selectRow("First view", null, [["last", "Last used"], ...VIEW_CHOICES], draft.defaultView, (v) => {
           draft.defaultView = v;
         }),
         segRow("Relation words", null, [["english", "English"], ["local", "Urdu / Hindi"]], draft.terms, (v) => {
@@ -5922,21 +5972,21 @@ function openSettings(startTab = "local") {
       ),
       group(
         "Features",
-        feat("events", "Events", "The Events tab and event dates in Upcoming."),
-        feat("stats", "Statistics", "The Stats tab."),
-        feat("timeline", "Timeline", "The Timeline tab."),
-        feat("news", "What's new", "The New tab and its red dot."),
-        feat("suggest", "Suggest a correction", "Lets visitors send corrections to the admin inbox.")
+        feat("events", "Events", null),
+        feat("stats", "Statistics", null),
+        feat("timeline", "Timeline", null),
+        feat("news", "What's new", null),
+        feat("suggest", "Suggest a correction", null)
       ),
       group(
-        "Shown to visitors (people who are not signed in)",
+        "Visitors see",
         contact("phone", "Phone numbers"),
         contact("email", "Email addresses"),
-        contact("address", "Addresses"),
-        h("p", { class: "auth-hint" }, "Signed-in people always see everything. Hidden details are removed by the server, not just covered up.")
+        contact("address", "Addresses")
       ),
       saveBtn,
-      msg
+      msg,
+      group("Danger", sureButton("trash", "Delete tree", () => X.deleteTree().catch((e) => say(msg, e.message))))
     );
   };
   const ROLE_NAMES = { viewer: "Viewer", writer: "Writer", admin: "Admin" };
@@ -5985,24 +6035,14 @@ function openSettings(startTab = "local") {
         }
       };
       const cancel = h("button", { type: "button", class: "ps-btn", onclick: () => draw2() }, "Cancel");
-      const del = u ? h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-trash" }), " Delete") : null;
-      if (del) del.onclick = async () => {
-        if (del.dataset.sure !== "1") {
-          del.dataset.sure = "1";
-          del.textContent = "Tap again";
-          setTimeout(() => {
-            del.dataset.sure = "";
-            del.innerHTML = '<i class="fas fa-trash"></i> Delete';
-          }, 3e3);
-          return;
-        }
+      const del = u ? sureButton("trash", "Delete", async () => {
         try {
           await api(url2(u.id), "DELETE");
           await draw2();
         } catch (e) {
           say(err, e.message, true);
         }
-      };
+      }) : null;
       wrap.replaceChildren(group(
         u ? "Edit user" : "Add user",
         h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, "Name"), name),
@@ -6035,6 +6075,7 @@ function openSettings(startTab = "local") {
             h("span", { class: "usr-name" }, h("strong", {}, u.label), h("small", {}, where.slice(3))),
             h("span", { class: "usr-chip " + u.role }, ROLE_NAMES[u.role]),
             u.disabled ? h("span", { class: "usr-chip off" }, "Off") : null,
+            h("button", { type: "button", class: "ps-btn usr-edit", "aria-label": "Invite", title: "Invite", onclick: (e) => shareUrl(inviteLink(u.label), "Family tree invite", e.currentTarget) }, h("i", { class: "fas fa-link" })),
             locked ? null : h("button", { type: "button", class: "ps-btn usr-edit", "aria-label": "Edit", onclick: () => form(u) }, h("i", { class: "fas fa-pen" }))
           );
         }) : [h("div", { class: "usr-empty" }, h("i", { class: "fas fa-users" }), h("span", {}, "No users"))]),
@@ -6521,6 +6562,7 @@ const extras = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProper
   findDuplicates,
   findProblems,
   initExtras,
+  inviteLink,
   openBulkAdd,
   openChecks,
   openCompare,
@@ -6551,10 +6593,13 @@ document.addEventListener("DOMContentLoaded", async function() {
   const params = new URLSearchParams(location.search);
   adoptSharedFamily(params.get("family"));
   const signedIn = !!getSession();
+  const invited = !signedIn && params.has("signin") ? { name: params.get("name") || "" } : null;
+  if (params.has("signin")) history.replaceState(null, "", location.pathname);
   const container = document.querySelector(".container");
   container.setAttribute("role", uiRole());
   if (!signedIn) container.setAttribute("data-public", "");
   mountAccountUI();
+  if (invited) showLogin("", invited);
   if (!currentFamily()) {
     showNoFamily();
     return;
@@ -7182,33 +7227,57 @@ function renderDiagramPerson(member, path) {
       ${branches.length ? `<ul>${branches.join("")}</ul>` : ""}
     </li>`;
 }
-function offerStartTree() {
+function showTree() {
+  document.getElementById("loadingState").style.display = "none";
+  applyViewVisibility();
+  initialTree();
+  document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
+  afterTreeLoaded();
+}
+function offerStartTree(serverDoc) {
   const box = document.getElementById("loadingState");
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "btn btn-primary";
-  btn.style.marginTop = "1rem";
-  btn.innerHTML = '<i class="fas fa-plus"></i> Start tree';
-  btn.addEventListener("click", () => {
-    data = { familyName: localStorage.getItem("fam_family_name") || "", rootPerson: { serial: 1, name: "", spouses: [], children: [] }, date: Date.now() };
+  const offer = (icon2, label, fn) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-primary";
+    btn.style.marginTop = ".5rem";
+    btn.innerHTML = `<i class="fas fa-${icon2}"></i> ${label}`;
+    btn.addEventListener("click", fn);
+    box.append(btn);
+  };
+  offer("plus", "Start tree", () => {
+    data = { ...serverDoc, familyName: serverDoc.familyName || localStorage.getItem("fam_family_name") || "", rootPerson: { serial: 1, name: "", spouses: [], children: [] }, date: Date.now() };
     startingTree = true;
-    box.style.display = "none";
-    applyViewVisibility();
-    initialTree();
-    afterTreeLoaded();
+    showTree();
     showModal("edit", "root");
   });
-  box.append(document.createElement("br"), btn);
+  let kept = null;
+  try {
+    kept = JSON.parse(localStorage.getItem(oldKey()));
+  } catch (e) {
+  }
+  if (kept == null ? void 0 : kept.rootPerson) offer("clock-rotate-left", "Use saved copy", () => {
+    data = kept;
+    showTree();
+    uploadDataToServer();
+  });
 }
 let startingTree = false;
+const oldKey = () => localKey() + ":old";
+async function deleteTree() {
+  const { rootPerson, ...rest } = data;
+  await saving;
+  await api(familyPath() + "?base=" + serverDate, "POST", { ...rest, date: Date.now() });
+  localStorage.removeItem(localKey());
+  localStorage.removeItem(oldKey());
+  location.reload();
+}
 function loadFamilyTree() {
   data = retrieveJsonLocally();
+  if (data && !data.rootPerson) data = null;
   if (data) {
-    document.getElementById("loadingState").style.display = "none";
-    applyViewVisibility();
-    initialTree();
-    document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
-    afterTreeLoaded();
+    serverDate = data.date || 0;
+    showTree();
   }
   serverFetch(familyPath()).then((response) => {
     if (response.status === 404 && forgetMissingFamily()) {
@@ -7221,27 +7290,25 @@ function loadFamilyTree() {
   }).then((json) => {
     var _a2;
     if (json === null) return;
+    serverDate = (json == null ? void 0 : json.date) || 0;
     if (!json || !json.rootPerson) {
-      if (data && data.rootPerson && canWrite()) {
-        uploadDataToServer();
+      if (data && data.rootPerson) {
+        localStorage.setItem(oldKey(), JSON.stringify(data));
+        localStorage.removeItem(localKey());
+        location.reload();
         return;
       }
-      if (data && data.rootPerson) return;
       document.getElementById("loadingState").innerHTML = `
             <i class="fas fa-circle-info" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
             No tree yet
           `;
-      if (canWrite() && ((_a2 = getSession()) == null ? void 0 : _a2.branch) == null) offerStartTree();
+      if (canWrite() && ((_a2 = getSession()) == null ? void 0 : _a2.branch) == null) offerStartTree(json || {});
       return;
     }
     if (isUpdateRequired(json) || !data && json) {
       data = json;
       storeJsonLocally(data);
-      document.getElementById("loadingState").style.display = "none";
-      applyViewVisibility();
-      initialTree();
-      document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
-      afterTreeLoaded();
+      showTree();
     } else {
       document.getElementById("loadingState").innerHTML = `
             <i class="fas fa-exclamation-triangle" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
@@ -7313,6 +7380,7 @@ function afterTreeLoaded() {
     },
     doc: () => data,
     save: uploadDataToServer,
+    deleteTree,
     changed: () => {
       invalidateRelationIndex();
       renderTree();
@@ -8863,26 +8931,29 @@ function bulkAddPeople(parentPath, people) {
   uploadDataToServer();
   return added;
 }
+let serverDate = 0;
+let saving = Promise.resolve();
 function uploadDataToServer() {
-  if (!canWrite()) return;
+  if (!canWrite()) return saving;
   data.date = (/* @__PURE__ */ new Date()).getTime();
   document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
+  const sent = data.date;
   const jsonStr = JSON.stringify(data, null, 2);
-  serverFetch(familyPath(), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: jsonStr
-  }).then((response) => {
-    if (response.ok) {
-      console.log("Family tree exported successfully!");
-    } else {
-      alert("Error exporting family tree: " + response.statusText);
+  saving = saving.then(async () => {
+    const response = await serverFetch(familyPath() + "?base=" + serverDate, { method: "POST", headers: { "Content-Type": "application/json" }, body: jsonStr });
+    if (response.status === 409) {
+      localStorage.removeItem(localKey());
+      alert("Changed elsewhere, reloading");
+      location.reload();
+      return new Promise(() => {
+      });
     }
-  }).catch((error) => {
-    alert("Error exporting family tree: " + error.message);
-  });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
+    serverDate = sent;
+    localStorage.setItem(localKey(), jsonStr);
+    localStorage.removeItem(oldKey());
+  }).catch((error) => alert("Save failed: " + error.message));
+  return saving;
 }
 function deleteMember(path) {
   invalidateRelationIndex();
@@ -9254,4 +9325,6 @@ document.addEventListener("click", (e) => {
   const list = [...new Set([m.image, ...Array.isArray(m.photos) ? m.photos : []].filter(isPictureId))];
   if (list.length) openPhotoViewer(list, 0);
   else if (/^https?:\/\//i.test(m.image || "")) window.open(m.image, "_blank", "noopener");
+});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/family".replace(/\/?$/, "/") + "sw.js").catch(() => {
 });
