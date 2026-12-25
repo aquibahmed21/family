@@ -7074,6 +7074,25 @@ function renderDiagramPerson(member, path) {
       ${branches.length ? `<ul>${branches.join("")}</ul>` : ""}
     </li>`;
 }
+function offerStartTree() {
+  const box = document.getElementById("loadingState");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn btn-primary";
+  btn.style.marginTop = "1rem";
+  btn.innerHTML = '<i class="fas fa-plus"></i> Start tree';
+  btn.addEventListener("click", () => {
+    data = { familyName: localStorage.getItem("fam_family_name") || "", rootPerson: { serial: 1, name: "", spouses: [], children: [] }, date: Date.now() };
+    startingTree = true;
+    box.style.display = "none";
+    applyViewVisibility();
+    initialTree();
+    afterTreeLoaded();
+    showModal("edit", "root");
+  });
+  box.append(document.createElement("br"), btn);
+}
+let startingTree = false;
 function loadFamilyTree() {
   data = retrieveJsonLocally();
   if (data) {
@@ -7092,6 +7111,7 @@ function loadFamilyTree() {
     if (!response.ok) throw new Error(response.status === 404 ? 'family "' + currentFamily() + '" does not exist on the server yet' : "server answered " + response.status);
     return response.json();
   }).then((json) => {
+    var _a2;
     if (json === null) return;
     if (!json || !json.rootPerson) {
       if (data && data.rootPerson && canWrite()) {
@@ -7103,6 +7123,7 @@ function loadFamilyTree() {
             <i class="fas fa-circle-info" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
             No tree yet
           `;
+      if (canWrite() && ((_a2 = getSession()) == null ? void 0 : _a2.branch) == null) offerStartTree();
       return;
     }
     if (isUpdateRequired(json) || !data && json) {
@@ -8502,6 +8523,13 @@ function showModal(type, path) {
   });
 }
 function closeModal() {
+  var _a2;
+  if (startingTree && !((_a2 = data == null ? void 0 : data.rootPerson) == null ? void 0 : _a2.name)) {
+    startingTree = false;
+    location.reload();
+    return;
+  }
+  startingTree = false;
   document.getElementById("memberForm").dataset.dupOk = "";
   document.getElementById("modal").classList.remove("show");
 }
