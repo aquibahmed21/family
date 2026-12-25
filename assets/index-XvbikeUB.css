@@ -889,9 +889,7 @@ footer {
   width: 100%;
 }
 
-.section-content.expanded .member-node + .member-node {
-  margin-top: 0.6rem;
-}
+
 
 /* Member card */
 .member-card {
@@ -933,12 +931,7 @@ footer {
   border-color: var(--primary-color);
 }
 
-.card-header {
-  padding: 0.9rem 1rem;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.9rem;
-}
+
 
 .avatar-container {
   position: relative;
@@ -983,10 +976,7 @@ footer {
   border: 2px solid var(--surface-color-2);
 }
 
-.member-info {
-  flex: 1 1 0%;
-  min-width: 0;
-}
+
 
 .member-name {
   font-family: var(--font-display);
@@ -1075,12 +1065,7 @@ footer {
 }
 
 /* Icon-only tools, hidden until the card is hovered or focused (always shown on touch) */
-.card-tools {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  flex-shrink: 0;
-}
+
 
 .card-actions,
 .branch-actions {
@@ -1090,15 +1075,9 @@ footer {
 }
 
 @media (hover: hover) {
-  .card-tools {
-    opacity: 0;
-    transition: opacity 0.15s ease;
-  }
+  
 
-  .member-card:hover .card-tools,
-  .member-card:focus-within .card-tools {
-    opacity: 1;
-  }
+  
 }
 
 .tool-btn {
@@ -1197,15 +1176,9 @@ footer {
 }
 
 /* Tree connectors: a quiet guide line under the parent's avatar */
-.tree-connections {
-  margin-left: 1.9rem;
-  padding-left: 1.1rem;
-  position: relative;
-}
 
-.tree-connections:has(.expanded) {
-  border-left: 2px solid var(--border-color);
-}
+
+
 
 /* Spouses / Children toggle: a compact pill rather than a full-width bar */
 .section-header {
@@ -1636,10 +1609,7 @@ textarea.form-control {
     max-width: 100%;
   }
 
-  .tree-connections {
-    margin-left: 1.5rem;
-    padding-left: 0.9rem;
-  }
+  
 
   .form-grid {
     grid-template-columns: 1fr;
@@ -1691,11 +1661,7 @@ textarea.form-control {
     padding: 0.5rem;
   }
 
-  .card-header {
-    flex-wrap: wrap;
-    padding: 0.7rem;
-    gap: 0.65rem;
-  }
+  
 
   .avatar {
     width: 46px;
@@ -1707,17 +1673,9 @@ textarea.form-control {
     font-size: 1.05rem;
   }
 
-  .card-tools {
-    width: 100%;
-    justify-content: flex-end;
-    padding-top: 0.5rem;
-    border-top: 1px solid var(--border-color);
-  }
+  
 
-  .tree-connections {
-    margin-left: 1rem;
-    padding-left: 0.6rem;
-  }
+  
 
   /* Bottom sheet on phones */
   .modal.show {
@@ -3170,48 +3128,33 @@ textarea.form-control {
    shrank to nothing by depth 5-6. Use a slim indent, and stop indenting past
    depth 3 (the guide line still shows each level, with a tinted shade). */
 @media (max-width: 768px) {
-  .tree-connections {
-    margin-left: 0.55rem;
-    padding-left: 0.5rem;
-  }
+  
 
   /* depth 3+: guide line only, no extra width */
-  .tree-connections .tree-connections .tree-connections {
-    margin-left: 0.2rem;
-    padding-left: 0.3rem;
-  }
+  
 
   /* depth 5+: lines tighten fully */
-  .tree-connections .tree-connections .tree-connections .tree-connections .tree-connections {
-    margin-left: 0;
-    padding-left: 0.2rem;
-  }
+  
 
-  .tree-connections:has(.expanded) {
-    border-left-width: 2px;
-  }
+  
 
-  .tree-connections .tree-connections:has(.expanded) {
-    border-left-color: var(--primary-light);
-  }
+  
 
-  .tree-connections .tree-connections .tree-connections:has(.expanded) {
-    border-left-color: var(--accent-line, var(--female-color));
-  }
+  
 }
 
 /* Compact cards on phones: chips stay on one wrapping row, tools shrink */
 @media (max-width: 480px) {
-  .card-header { gap: 0.55rem; padding: 0.6rem; }
+  
   .avatar { width: 42px; height: 42px; }
   .member-name { font-size: 1rem; }
   .member-details { gap: 0.25rem; margin-top: 0.3rem; }
   .detail-item { padding: 0.1rem 0.45rem; font-size: 0.72rem; gap: 0.3rem; }
-  .card-tools { gap: 0.25rem; padding-top: 0.4rem; }
+  
   .card-actions, .branch-actions { flex-wrap: wrap; gap: 0.2rem; }
   .tool-btn, .card-actions .btn-sm { width: 30px; height: 30px; font-size: 0.72rem; }
   .section-header { margin: 0.35rem 0; }
-  .member-node .member-node, .section-content.expanded .member-node + .member-node { margin-top: 0.4rem; }
+  
 }
 
 /* ======================================================================
@@ -3265,15 +3208,8 @@ textarea.form-control {
 }
 
 /* corner controls */
-.card-header { position: relative; }
-.card-corner {
-  position: absolute;
-  top: .55rem;
-  right: .55rem;
-  display: flex;
-  gap: .3rem;
-  z-index: 2;
-}
+
+
 .corner-btn {
   width: 32px;
   height: 32px;
@@ -3287,18 +3223,18 @@ textarea.form-control {
 }
 .corner-btn:hover { background: color-mix(in srgb, var(--primary-light) 25%, transparent); color: var(--text-primary); }
 .corner-btn:active { transform: scale(.92); }
-.member-card.tools-open .more-btn { background: var(--primary-color); color: #fff; }
-.member-info { padding-right: 4.6rem; }
-.container[role="reader"] .more-btn { display: none; }
+
+
+
 
 /* desktop keeps hover tools */
 @media (min-width: 769px) {
-  .more-btn { display: none; }
-  .member-info { padding-right: 2.6rem; }
+  
+  
 }
 
 /* connector: soft rail with a node dot where each branch starts */
-.tree-connections:has(.expanded) { border-left-color: color-mix(in srgb, var(--primary-light) 45%, var(--border-color)); }
+
 .section-header {
   background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   border-color: transparent;
@@ -3360,21 +3296,14 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
 
 /* phones: tools collapse behind the ... button */
 @media (max-width: 768px) {
-  .card-tools { display: none; }
-  .member-card.tools-open .card-tools {
-    display: flex;
-    width: 100%;
-    justify-content: flex-start;
-    padding-top: .55rem;
-    border-top: 1px solid var(--border-color);
-    animation: tools-in .18s ease-out;
-  }
-  .card-header { flex-wrap: wrap; }
-  .member-info { flex: 1 1 0; }
-  .card-tools { flex-basis: 100%; }
-  .member-card.tools-open .card-actions { margin-left: auto; }
+  
+  
+  
+  
+  
+  
 }
-@keyframes tools-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
 
 /* ======================================================================
    Premium refresh: header, toolbars, menus
@@ -3543,7 +3472,7 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
     overflow: visible;
   }
   .filter-panel { padding: .7rem; margin-bottom: .7rem; border-radius: 18px; }
-  .card-header { padding: .65rem .7rem; }
+  
   .member-notes { margin-top: .35rem; font-size: .8rem; }
   .section-header { margin: .3rem 0; }
   .pinned-bar { margin-bottom: .5rem; }
@@ -3674,7 +3603,7 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
   padding: .2rem .6rem;
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent-color) 22%, transparent);
-  color: var(--accent-light);
+  color: color-mix(in srgb, var(--accent-color) 70%, var(--text-primary));
   font: 700 .68rem var(--font-body);
   white-space: nowrap;
 }
@@ -3826,7 +3755,7 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
 .result-main strong { font-family: var(--font-display); font-size: 1.02rem; }
 .result-main strong mark {
   background: color-mix(in srgb, var(--accent-color) 32%, transparent);
-  color: var(--accent-light);
+  color: color-mix(in srgb, var(--accent-color) 70%, var(--text-primary));
   border-radius: 4px;
   padding: 0;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) 32%, transparent);
@@ -3958,8 +3887,8 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
   padding: .15rem .6rem; border-radius: 999px;
   font: 600 .68rem var(--font-body); letter-spacing: .06em; text-transform: uppercase;
 }
-.acct-role { background: color-mix(in srgb, var(--accent-color) 22%, transparent); color: var(--accent-light); }
-.acct-role.root { background: color-mix(in srgb, var(--danger-color) 22%, transparent); color: #f0a49b; }
+.acct-role { background: color-mix(in srgb, var(--accent-color) 22%, transparent); color: color-mix(in srgb, var(--accent-color) 70%, var(--text-primary)); }
+.acct-role.root { background: color-mix(in srgb, var(--danger-color) 22%, transparent); color: color-mix(in srgb, var(--danger-color) 80%, var(--text-primary)); }
 .acct-fam { background: color-mix(in srgb, var(--text-primary) 8%, transparent); color: var(--text-secondary); text-transform: none; letter-spacing: 0; font-size: .74rem; }
 .acct-fam i { font-size: .65rem; opacity: .8; }
 
@@ -3979,9 +3908,9 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
 }
 .acct-action-txt { flex: 1; }
 .acct-action > .fa-chevron-right { font-size: .7rem; color: var(--text-muted); }
-.acct-action.danger { background: color-mix(in srgb, var(--danger-color) 10%, var(--surface-color-2)); color: #f0a49b; }
+.acct-action.danger { background: color-mix(in srgb, var(--danger-color) 10%, var(--surface-color-2)); color: color-mix(in srgb, var(--danger-color) 80%, var(--text-primary)); }
 .acct-action.danger:hover { background: color-mix(in srgb, var(--danger-color) 20%, var(--surface-color-2)); border-color: color-mix(in srgb, var(--danger-color) 45%, transparent); }
-.acct-action.danger .acct-action-ico { background: color-mix(in srgb, var(--danger-color) 22%, transparent); color: #f0a49b; }
+.acct-action.danger .acct-action-ico { background: color-mix(in srgb, var(--danger-color) 22%, transparent); color: color-mix(in srgb, var(--danger-color) 80%, var(--text-primary)); }
 
 /* phones: dialogs rise from the bottom */
 @media (max-width: 480px) {
@@ -4007,7 +3936,7 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
 .person-row .auth-input.slim {
   width: auto; padding: .35rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600;
   text-transform: capitalize; background: color-mix(in srgb, var(--accent-color) 16%, var(--surface-color));
-  border-color: color-mix(in srgb, var(--accent-color) 40%, transparent); color: var(--accent-light);
+  border-color: color-mix(in srgb, var(--accent-color) 40%, transparent); color: color-mix(in srgb, var(--accent-color) 70%, var(--text-primary));
 }
 .acct-icon-btn {
   flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 12px; cursor: pointer;
@@ -4016,7 +3945,7 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
 }
 .acct-icon-btn:hover { background: color-mix(in srgb, var(--primary-color) 38%, transparent); }
 .acct-icon-btn:active { transform: scale(.93); }
-.acct-icon-btn.danger { background: color-mix(in srgb, var(--danger-color) 18%, transparent); color: #f0a49b; }
+.acct-icon-btn.danger { background: color-mix(in srgb, var(--danger-color) 18%, transparent); color: color-mix(in srgb, var(--danger-color) 80%, var(--text-primary)); }
 .acct-icon-btn.danger:hover { background: color-mix(in srgb, var(--danger-color) 34%, transparent); }
 .auth-form.sub { margin-top: .4rem; padding-top: 1rem; }
 .auth-form h3 { font: 600 1.05rem var(--font-display); }
@@ -4145,8 +4074,6 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
 @media (prefers-reduced-motion: reduce) { .ov-row, .ps-btn { transition: none; } }
 
 /* ---- events, display sheet, bulk add, data check ---- */
-.ps-tip { margin: 0; font-size: .82rem; color: var(--text-muted); line-height: 1.5; }
-.ps-tip i { color: var(--primary-light); }
 .ov-tabs .ov-tab { font-size: .78rem; padding: .55rem .3rem; gap: .3rem; }
 .ov-add { justify-self: start; }
 .ov-event { display: flex; gap: .8rem; align-items: flex-start; padding: .75rem .8rem; border-radius: var(--border-radius); border: 1px solid var(--border-color); background: var(--surface-color); }
@@ -4262,3 +4189,151 @@ html[data-empty] .view-row, html[data-empty] .header-stats .stat-pill:not(.acct-
 .usr-add { width: 100%; justify-content: center; margin-top: .75rem; }
 #loadingState { flex-direction: column; gap: .5rem; text-align: center; }
 .set-group .set-actions { margin-top: .4rem; }
+
+/* ======================================================================
+   Member card: a grid that answers to its own width (not the screen's),
+   so indentation can never make text collide with buttons.
+   ====================================================================== */
+.member-card { container-type: inline-size; }
+.card-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: .75rem;
+  align-items: start;
+  padding: .75rem .8rem;
+}
+.avatar-container { grid-column: 1; grid-row: 1; }
+.member-info { display: contents; }
+.member-info > * { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+.member-info > .member-name { grid-column: 2; grid-row: 1; align-self: center; }
+.member-info > .member-details { margin-top: .55rem; }
+.detail-item { max-width: 100%; }
+.detail-item span { min-width: 0; overflow-wrap: anywhere; }
+.alternate-name { overflow-wrap: anywhere; }
+.card-corner { grid-column: 3; grid-row: 1; display: flex; gap: .3rem; }
+.card-tools {
+  grid-column: 1 / -1;
+  display: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .4rem;
+  margin-top: .6rem;
+  padding-top: .55rem;
+  border-top: 1px solid var(--border-color);
+}
+.card-actions, .branch-actions { display: flex; flex-wrap: wrap; gap: .25rem; }
+.card-actions { margin-left: auto; }
+.member-card.tools-open .card-tools { display: flex; animation: tools-in .18s ease-out; }
+@keyframes tools-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.member-card.tools-open .more-btn { background: var(--primary-color); color: #fff; }
+.container[role="reader"] .more-btn { display: none; }
+
+/* wide card: details line up under the name */
+@container (min-width: 480px) {
+  .member-info > :not(.member-name) { grid-column: 2 / -1; }
+}
+/* narrow card: one corner button; the other two arrive with the tools */
+@container (max-width: 359px) {
+  .card-header { column-gap: .6rem; padding: .65rem; }
+  .card-corner .corner-btn:not(.more-btn) { display: none; }
+  .member-card.tools-open .card-corner {
+    grid-column: 1 / -1; grid-row: auto; order: 1;
+    justify-content: flex-end; margin-top: .6rem;
+  }
+  .member-card.tools-open .card-corner .corner-btn { display: inline-block; }
+  .container[role="reader"] .more-btn { display: inline-block; }
+}
+.card-tools { order: 2; }
+
+/* ======================================================================
+   The tree has one rail. No indentation: every card gets the full width at
+   any depth, a numbered dot says which generation it is, and each toggle
+   says whose spouses or children follow.
+   ====================================================================== */
+#treeContent {
+  --gutter: 36px;
+  position: relative;
+  max-width: 920px;
+  margin-inline: auto;
+  padding-left: var(--gutter);
+}
+#treeContent::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 12px;
+  border-left: 2px solid color-mix(in srgb, var(--primary-color) 28%, var(--border-color));
+}
+#treeContent .member-node { position: relative; }
+.section-content > .member-node { padding-top: .5rem; }
+#treeContent .member-node::before {
+  content: attr(data-gen);
+  position: absolute;
+  left: calc(1px - var(--gutter));
+  top: 1.25rem;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  font: 700 .68rem var(--font-body);
+  color: #fff;
+  background: var(--primary-color);
+  border: 2px solid var(--primary-color);
+}
+#treeContent .section-content > .member-node::before { top: 1.75rem; }
+/* married in: same number, hollow dot */
+#treeContent .member-node.is-spouse::before { color: var(--primary-color); background: var(--surface-color-2); }
+.tree-connections { position: relative; }
+.section-content.expanded { padding-bottom: 0; overflow: visible; }
+.section-header { margin: .55rem 0 0; max-width: 100%; }
+.section-of {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: .78rem;
+}
+.section-of::before { content: "· "; }
+
+@media (max-width: 768px) {
+  #treeContent { --gutter: 30px; }
+  #treeContent::before { left: 9px; }
+  #treeContent .member-node::before { width: 20px; height: 20px; font-size: .62rem; }
+}
+/* floating "back" button never sits on the last card */
+body:has(#backToResultsBtn:not([style*="none"])) .container { padding-bottom: 5rem; }
+
+/* Directory: long names wrap inside their tile instead of widening it */
+.person-grid { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+.person-card { min-width: 0; }
+.person-title { flex-wrap: wrap; }
+.person-title strong { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.result-main, .result-rel, .result-rel * { min-width: 0; overflow-wrap: anywhere; }
+.result-rel { flex-wrap: wrap; white-space: normal; }
+
+/* View switcher: the active tab is as wide as its word, so it is never cut */
+@media (max-width: 768px) {
+  .view-toggle .icon-btn.active,
+  .view-toggle .icon-btn[aria-pressed="true"] { flex: 0 0 auto; padding-inline: .7rem; }
+}
+
+/* chosen chip: its words take the chip's own colour */
+.disp-seg .seg-option span, .disp-seg .seg-option.on:hover span { color: inherit; }
+.ps-rel, .ps-rel * { min-width: 0; overflow-wrap: anywhere; }
+.ps-rel > i { flex: 0 0 1.4rem; text-align: center; }
+.disp-seg .seg-option { min-width: 0; padding-inline: .5rem; }
+/* large text: settings shrink to the sheet instead of pushing past it */
+.set-pane, .set-group { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+[role="tablist"] > * { min-width: 0; }
+.result-main strong { white-space: normal; }
+.auth-form { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 480px) { .col { flex-basis: 100%; } }
+/* pinned people: a long name is shortened inside its chip */
+.pin-chip { max-width: 100%; min-width: 0; }
+.pin-go { min-width: 0; }
+.pin-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pin-go .mini-avatar, .pin-x { flex-shrink: 0; }
