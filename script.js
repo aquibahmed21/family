@@ -1,5 +1,6 @@
 import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
 import { serverFetch, api, showLogin, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, getSession, adoptSharedFamily, forgetMissingFamily, CHOOSE_FAMILY } from './session.js';
+import { diffOps, renumber } from './writer.js';
 import { setFamilyDoc, applySettings, effective, formatYMD } from './settings.js';
 import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate } from './extras.js';
 
@@ -891,6 +892,7 @@ function loadFamilyTree()
   if (data)
   {
     serverDate = data.date || 0;
+    savedDoc = JSON.stringify(data);
     showTree();
   }
   serverFetch(familyPath())
@@ -910,6 +912,14 @@ function loadFamilyTree()
     {
       if (json === null) return;
       serverDate = json?.date || 0;
+      savedDoc = JSON.stringify(json);
+      if (json?.closed)
+      {
+        localStorage.removeItem(localKey());
+        document.documentElement.dataset.empty = '';
+        document.getElementById('loadingState').innerHTML = '<div class="no-family"><i class="fas fa-lock"></i><p><strong>Sign in</strong></p></div>';
+        return;
+      }
       if (!json || !json.rootPerson)
       {
         // The tree was removed on the server. Keep this browser's copy aside; never upload it by itself.
@@ -924,7 +934,7 @@ function loadFamilyTree()
             <i class="fas fa-circle-info" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
             No tree yet
           `;
-        if (canWrite() && getSession()?.branch == null) offerStartTree(json || {});
+        if (canWrite() && uiRole() !== 'writer') offerStartTree(json || {});
         return;
       }
       if (isUpdateRequired(json) || (!data && json))
@@ -1607,25 +1617,13 @@ const meBadgeHTML = (path) =>
   return r ? `<span class="me-badge${r.self ? ' self' : ''}">${r.self ? 'You' : 'your ' + termText(r.term).replace(/[&<>"]/g, '')}</span>` : '';
 };
 
-// ---------- Branch editors: a writer limited to one person's descendants (the server enforces it too) ----------
+// ---------- A writer's own family, as the server lists it (it enforces this too) ----------
 let branchSerials = null;
 
 function branchSet()
 {
-  const s = getSession();
-  if (s?.role !== 'writer' || s.branch == null || !data?.rootPerson) return null;
-  if (branchSerials) return branchSerials;
-  const set = new Set();
-  const walk = (p, inside) =>
-  {
-    if (!p) return;
-    const here = inside || Number(p.serial) === Number(s.branch);
-    if (here && p.serial != null) set.add(Number(p.serial));
-    (p.spouses || []).forEach(x => walk(x, here));
-    (p.children || []).forEach(x => walk(x, here));
-  };
-  walk(data.rootPerson, false);
-  return (branchSerials = set);
+  if (uiRole() !== 'writer' || !data) return null;
+  return (branchSerials = branchSerials || new Set((data._scope || []).map(Number)));
 }
 const isLockedPerson = (member) => { const set = branchSet(); return !!set && !set.has(Number(member?.serial)); };
 
@@ -2165,6 +2163,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
   card.className = 'member-card' + (member.gender == "Female" ? " female" : " male");
   card.setAttribute('data-path', path);
   if (isLockedPerson(member)) card.setAttribute('data-locked', '');
+  if (member.mark) card.dataset.mark = member.mark;
 
   // Determine if member is deceased
   const isDeceased = (member.dod && member.dod.trim() !== '') || (member.status && member.status.toLowerCase() === 'deceased');
@@ -2187,6 +2186,11 @@ function renderMember(member, parent, path, level, cardOnly = false)
     // Alive is the default, so it only shows while editing; deceased is always shown
     { icon: isDeceased ? 'dove' : 'seedling', label: 'Life', value: isDeceased ? 'Deceased' : 'Alive', field: 'status', raw: isDeceased ? 'deceased' : 'alive', cls: isDeceased ? '' : 'edit-only' }
   ];
+
+  // visitors get names only and readers no marital status: no rows that would just say "Not specified"
+  const session = getSession();
+  if (!session) details.splice(1);
+  else if (session.role === 'viewer') details.splice(1, 1);
 
   if (formatDate(member.dob))
     details.push({ icon: 'calendar-alt', label: 'Born', value: formatDate(member.dob) || 'Unknown' });
@@ -2218,7 +2222,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
             <div class="avatar"${member.image && showPics || photoCount ? ` data-photos-path="${path}"` : ''}>
               ${avatarHTML}
             </div>
-            <div class="status-indicator" style="background: ${statusColor};" title="${isDeceased ? 'Deceased' : 'Alive'}"></div>
+            ${session ? `<div class="status-indicator" style="background: ${statusColor};" title="${isDeceased ? 'Deceased' : 'Alive'}"></div>` : ''}
           </div>
           <div class="member-info">
             <div class="member-name">
@@ -2260,7 +2264,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
             <button class="btn btn-warning btn-sm" onclick="showModal('edit', '${path}')" title="Edit" aria-label="Edit">
               <i class="fas fa-edit"></i><span class="btn-label">Edit</span>
             </button>
-            ${path !== 'root' ? `<button class="btn btn-danger btn-sm" onclick="deleteMember('${path}')" title="Delete" aria-label="Delete"><i class="fas fa-trash"></i><span class="btn-label">Delete</span></button>` : ''}
+            ${path !== 'root' ? `<button class="btn btn-danger btn-sm" onclick="deleteMember('${path}')" title="${uiRole() === 'writer' ? 'Ask delete' : 'Delete'}" aria-label="${uiRole() === 'writer' ? 'Ask delete' : 'Delete'}"><i class="fas fa-trash"></i><span class="btn-label">${uiRole() === 'writer' ? 'Ask delete' : 'Delete'}</span></button>` : ''}
           </div>
           </div>
         </div>
@@ -2595,6 +2599,7 @@ function showModal(type, path)
 
   // Reset form
   form.reset();
+  document.getElementById('markGroup').hidden = !['admin', 'root'].includes(uiRole());
   prepareCoParent(type, path);
   modalPics = { image: '', photos: [] };
 
@@ -2833,6 +2838,7 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
     if (!memberData.image) delete member.image;
     if (!memberData.photos) delete member.photos;
     for (const k of ['story', 'anniversary']) if (!memberData[k]) delete member[k];
+    if (!memberData.mark && !document.getElementById('markGroup').hidden) delete member.mark;
     // An empty choice means "no other parent", which the blank-skipping loop above cannot express
     if (!memberData.coParent && !document.getElementById('coParentGroup').hidden) delete member.coParent;
 
@@ -2973,11 +2979,13 @@ function bulkAddPeople(parentPath, people)
 // `serverDate` is the date of the tree the server holds, as this page last saw it. Every save names it, so
 // a change made elsewhere is never silently overwritten. Saves go one after another.
 let serverDate = 0;
+let savedDoc = 'null';    // the tree as the server last showed it; a writer's changes are measured against it
 let saving = Promise.resolve();
 
 function uploadDataToServer()
 {
   if (!canWrite()) return saving;      // read-only visitors and viewers never write
+  if (uiRole() === 'writer') return sendChanges();
   data.date = new Date().getTime();
   document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
   const sent = data.date;
@@ -2985,13 +2993,7 @@ function uploadDataToServer()
   saving = saving.then(async () =>
   {
     const response = await serverFetch(familyPath() + '?base=' + serverDate, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: jsonStr });
-    if (response.status === 409)
-    {
-      localStorage.removeItem(localKey());
-      alert('Changed elsewhere, reloading');
-      location.reload();
-      return new Promise(() => {});     // the page is going away: nothing else may be sent
-    }
+    if (response.status === 409) return startAgain('Changed elsewhere, reloading');
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
     serverDate = sent;
     localStorage.setItem(localKey(), jsonStr);
@@ -3000,9 +3002,59 @@ function uploadDataToServer()
   return saving;
 }
 
+// Drops the copy on screen and takes the server's. The promise never settles, so nothing else is sent.
+function startAgain(message)
+{
+  localStorage.removeItem(localKey());
+  alert(message);
+  location.reload();
+  return new Promise(() => {});
+}
+
+// A writer sends only changes (see writer.js). `extra` carries requests that change nothing on screen.
+function sendChanges(extra = [])
+{
+  saving = saving.then(async () =>
+  {
+    // worked out when its turn comes, so it is measured against what the server has by then
+    const ops = [...diffOps(JSON.parse(savedDoc), data), ...extra];
+    if (!ops.length) return;
+    const sent = JSON.stringify(data);
+    const response = await serverFetch(familyPath() + '/changes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: serverDate, ops }) });
+    const out = await response.json().catch(() => ({}));
+    if (!response.ok) return startAgain(response.status === 409 ? 'Changed elsewhere, reloading' : 'Save failed: ' + (out.error || response.statusText));
+    serverDate = out.date;
+    savedDoc = JSON.stringify(out.doc);
+    localStorage.setItem(localKey(), savedDoc);
+    if (JSON.stringify(data) === sent)
+    {
+      data = out.doc;
+      redraw();
+      document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
+    }
+    else renumber(data, out.ids);     // edited again meanwhile: the next turn sends the rest
+    if (out.queued) alert('Sent to admin');
+  }).catch(error => alert('Save failed: ' + error.message));
+  return saving;
+}
+
+function redraw()
+{
+  setFamilyDoc(data);
+  invalidateRelationIndex();
+  renderTree();
+  if (currentView !== 'tree') applyViewVisibility();
+  updateStats();
+}
+
 // Delete member
 function deleteMember(path)
 {
+  if (uiRole() === 'writer')
+  {
+    if (confirm('Ask admin to delete this person and their descendants?')) sendChanges([{ op: 'delete', serial: getByPath(path).serial }]);
+    return;
+  }
   invalidateRelationIndex();
   if (!confirm('Are you sure you want to delete this member and all their descendants?'))
   {
@@ -3218,8 +3270,7 @@ function isUpdateRequired(data)
 {
   const storedData = retrieveJsonLocally();
   if (!storedData) return false;
-  if (!storedData.date) return true;
-  return storedData.date !== data.date;
+  return JSON.stringify(storedData) !== JSON.stringify(data);      // the view can change while the date does not
 }
 
 function GetDisplayTime(timeSent, includeSeconds = false, Is24Hour = false)

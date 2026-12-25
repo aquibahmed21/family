@@ -2,7 +2,8 @@
 
 Family history web app: a family tree with photos, one family at a time.
 
-- **Read-only by default.** Anyone can open a family and see the full tree without signing in; there are no privacy rules or per-person privacy settings. **Sign in** with a family id and PIN (stays signed in 3 days) to edit: roles are **viewer**, **writer** (edit the tree and photos), **admin** (also Quick Edit) and **root** (all families). PINs are managed on the server only; the site has no registration or PIN screens.
+- **What each person sees** (enforced by the server): *visitors* (no sign-in) see first names, men's pictures and the two oldest generations. *Viewers* see everyone public with full detail, but no wives or marital status; phone, email and address follow the family's switches. *Writers* see everyone except private people and change only their own family. *Admins* and *root* see everything. **Sign in** with a family id and PIN (stays signed in 3 days).
+- **Marks:** an admin or root marks a person Public, Protected (writers and up) or Private (admins and root). A hidden person's children move up.
 - The data comes from the phone server through the static pointer (`https://aquibahmed21.github.io/server/server-url.json`), with per-family endpoints. See `02-express-server/README.md` for the routes.
 
 ## Develop
@@ -23,7 +24,7 @@ Homepage: https://aquibahmed21.github.io/family
 - **Connections** names the relationship ("paternal aunt", "brother-in-law", "mother's side cousin").
 - **Remembers** the last view and person it showed.
 - **Admins and root:** account menu, then *Suggestions & history*: approve or dismiss visitor suggestions, and restore an earlier version of the tree.
-- **Settings** chip, two parts. *Phone* (kept on that device): theme, text size, Urdu/Hindi words, less motion, compact cards, first view, tree start, which person opens, what cards show (pictures, phone and email, address, notes, serial), date format, who "you" are, clear saved copy, reset. *Family* (admin and root, saved with the tree for everyone): family name and tagline, default view/words/date format/tree start for new visitors, switches for Events, Statistics, Timeline, What's new and Suggest a correction, and whether visitors see phone numbers, emails and addresses (the server removes them from the public copy).
+- **Settings** chip, two parts. *Phone* (kept on that device): theme, text size, Urdu/Hindi words, less motion, compact cards, first view, tree start, which person opens, what cards show (pictures, phone and email, address, notes, serial), date format, who "you" are, clear saved copy, reset. *Family* (admin and root, saved with the tree for everyone): family name and tagline, default view/words/date format/tree start for new visitors, switches for Events, Statistics, Timeline, What's new and Suggest a correction, whether viewers see phone numbers, emails and addresses, and whether visitors see the tree and its pictures.
 - **Events** tab in Overview: weddings, reunions and gatherings with date, place and who is coming (admin and root add them). They also show under *Upcoming*.
 - **Where the family lives**: counts per town in *Stats*; tap one to search it.
 - **Add pictures** on a profile (writer and up) and **Link a relative** for sisters, cousins or a spouse from another branch.
@@ -33,9 +34,9 @@ Homepage: https://aquibahmed21.github.io/family
 - **Call and WhatsApp** buttons next to a phone number (a 10-digit number is treated as +91).
 - **Compare** two people: facts side by side, how they are related, and their closest shared ancestor.
 - **What's new** (Overview, *New* tab): recent changes for everybody, with a red dot on Overview when something changed since your last visit.
-- **Branch editors:** a writer can be limited to one person's descendants. Other cards lose their edit buttons, and the server refuses changes outside the branch.
-- **Users** (Settings, admin and root): list people with role, add one (name, PIN, role, and for a writer an optional person to limit them to), change role, set a new PIN, switch off, delete. An admin manages viewers and writers of their own family; only root manages admins.
-- **Start tree:** on an empty family a writer sees *Start tree* to add the first person.
+- **Own family:** an admin links each writer to a person. The writer may change that person's parent and everyone below. Deleting or unlinking only asks an admin, who decides in *Suggestions & history*. An unlinked writer cannot edit.
+- **Users** (Settings, admin and root): list people with role, add one (name, PIN, role, and for a writer the person they are), change role, set a new PIN, switch off, delete. An admin manages viewers and writers of their own family; only root manages admins.
+- **Start tree:** on an empty family an admin or root sees *Start tree* to add the first person. Only root can delete a tree, export or import it.
 - **Safe saving:** a save against an out-of-date tree is refused and the page reloads. A removed tree is never re-uploaded by itself; a writer is offered *Use saved copy*.
 - **Account:** *Change PIN*; root also *Rename family* and *Delete family* (type the name).
 - **Delete tree:** Settings, Family, *Delete tree* (the version stays in history).

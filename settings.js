@@ -15,7 +15,8 @@ export const LOCAL_DEFAULTS = {
 export const FAMILY_DEFAULTS = {
   defaultView: 'last', terms: 'english', dateFormat: 'dmy', startTree: 'collapsed',
   features: { events: true, stats: true, timeline: true, news: true, suggest: true },
-  contacts: { phone: true, email: true, address: true }
+  contacts: { phone: true, email: true, address: true },
+  visitors: { tree: true, photos: true }
 };
 
 let famDoc = null;
@@ -37,7 +38,8 @@ export function familySettings(doc = famDoc)
   return {
     ...FAMILY_DEFAULTS, ...s,
     features: { ...FAMILY_DEFAULTS.features, ...(s.features || {}) },
-    contacts: { ...FAMILY_DEFAULTS.contacts, ...(s.contacts || {}) }
+    contacts: { ...FAMILY_DEFAULTS.contacts, ...(s.contacts || {}) },
+    visitors: { ...FAMILY_DEFAULTS.visitors, ...(s.visitors || {}) }
   };
 }
 

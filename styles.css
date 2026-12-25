@@ -958,6 +958,8 @@ footer {
   opacity: 0.8;
 }
 
+.avatar i[hidden] { display: none; }
+
 .avatar img {
   width: 100%;
   height: 100%;
@@ -1711,16 +1713,20 @@ textarea.form-control {
 }
 
 
-.container[role="writer"] .card-actions .btn:not(.btn-warning):not(.btn-link-rel) {
+.container:not([role="root"]) .root-only {
   display: none;
 }
 
-.container[role="admin"] .card-actions .btn.btn-danger {
-  display: none;
+.member-card[data-mark] .member-name::after {
+  font: 900 .7rem "Font Awesome 6 Free";
+  content: "\f070";
+  margin-left: .35rem;
+  color: var(--text-muted);
 }
 
-
-
+.member-card[data-mark="private"] .member-name::after {
+  content: "\f023";
+}
 
 .text-center {
   text-align: center;

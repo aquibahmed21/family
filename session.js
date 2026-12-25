@@ -9,7 +9,10 @@ const PUBLIC_FAMILY_KEY = 'fam_public_family';
 export const CHOOSE_FAMILY = 'Choose a family';
 const FAMILY_NAME_KEY = 'fam_family_name';
 const NOTICE_KEY = 'fam_notice';
-const CACHE_PREFIX = 'familyTreeData';
+const CACHE_PREFIX = 'familyTree2';
+
+// Copies kept by older versions held more than a role may now see.
+try { Object.keys(localStorage).filter(k => k.startsWith('familyTreeData')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* storage blocked */ }
 
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -202,7 +205,7 @@ export function showLogin(message, invite)
       const out = await r.json().catch(() => ({}));
       if (r.status === 409) { who.hidden = false; who.focus(); say(msg, 'Name needed'); go.disabled = false; return; }
       if (!r.ok) throw new Error(out.error || 'sign-in failed (' + r.status + ')');
-      setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label, branch: out.branch ?? null });
+      setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label, person: out.person ?? null });
       // root keeps looking at the family that was already open
       if (out.role === 'root' && !store.get(ROOT_FAMILY_KEY) && store.get(PUBLIC_FAMILY_KEY)) store.set(ROOT_FAMILY_KEY, store.get(PUBLIC_FAMILY_KEY));
       location.reload();            // start fresh in the new role
@@ -373,7 +376,7 @@ export function openAccount()
     ['admin', 'root'].includes(s.role) && fam ? action('inbox', 'Suggestions & history', () => { o.close(); import('./extras.js').then(m => m.openManage()); }) : null,
     action('key', 'Change PIN', () => { o.close(); openChangePin(); }),
     s.role === 'root' ? action('people-roof', 'Switch family', () => { o.close(); openFamilyChooser(false); }) : null,
-    s.role === 'root' && fam ? action('pen', 'Rename family', () => { o.close(); openRenameFamily(fam); }) : null,
+    (s.role === 'root' || s.role === 'admin') && fam ? action('pen', 'Rename family', () => { o.close(); openRenameFamily(fam); }) : null,
     s.role === 'root' && fam ? action('trash', 'Delete family', () => { o.close(); openDeleteFamily(fam); }, 'danger') : null
   ].filter(Boolean);
 

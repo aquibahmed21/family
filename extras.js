@@ -261,7 +261,7 @@ export function openSuggest(m)
       const res = await serverFetch(`/public/family/${encodeURIComponent(currentFamily())}/suggestions`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ serial: m.serial, field: field.value, value: value.value, note: note.value, from: from.value })
-      }, { auth: false });
+      });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.error || 'server answered ' + res.status);
       say(msg, out.message || 'Thank you', false);
@@ -327,7 +327,7 @@ export function openManage()
             catch (err) { say(msg, err.message); }
           };
           return h('div', { class: 'mg-card' },
-            h('div', { class: 'mg-title' }, h('strong', {}, s.person || '#' + s.serial), h('span', { class: 'mg-field' }, SUGGEST_LABELS[s.field] || s.field)),
+            h('div', { class: 'mg-title' }, h('strong', {}, s.person || '#' + s.serial), h('span', { class: 'mg-field' }, SUGGEST_LABELS[s.field] || (s.kind === 'delete' ? 'Delete' : 'Unlink'))),
             h('p', { class: 'mg-value' }, s.value),
             s.note ? h('small', {}, 'Why: ' + s.note) : null,
             h('small', {}, `${s.from || 'Someone'} · ${when(s.at)}`),
@@ -709,7 +709,7 @@ export function openSettings(startTab = 'local')
     const pickMe = X ? selectRow('You are', null, [['', 'Nobody'], ...members.map(m => [String(m.serial), `${m.name || 'Unnamed'} #${m.serial}`])], me ? String(X.person(me.path)?.serial ?? '') : '', (v) => X.setMe(v ? Number(v) : null)) : null;
     const clearCopy = sureButton('broom', 'Clear saved copy', () =>
     {
-      try { Object.keys(localStorage).filter(k => k.startsWith('familyTreeData:')).forEach(k => localStorage.removeItem(k)); } catch (err) { /* blocked */ }
+      try { Object.keys(localStorage).filter(k => k.startsWith('familyTree')).forEach(k => localStorage.removeItem(k)); } catch (err) { /* blocked */ }
       location.reload();
     });
     const reset = sureButton('rotate-left', 'Reset settings', () =>
@@ -751,7 +751,7 @@ export function openSettings(startTab = 'local')
     const doc = X?.doc();
     if (!doc) return h('p', { class: 'auth-hint' }, 'The tree is still loading.');
     const s = familySettings(doc);
-    const draft = { defaultView: s.defaultView, terms: s.terms, dateFormat: s.dateFormat, startTree: s.startTree, features: { ...s.features }, contacts: { ...s.contacts } };
+    const draft = { defaultView: s.defaultView, terms: s.terms, dateFormat: s.dateFormat, startTree: s.startTree, features: { ...s.features }, contacts: { ...s.contacts }, visitors: { ...s.visitors } };
     const name = h('input', { class: 'auth-input', type: 'text', maxlength: 80, value: doc.familyName || '' });
     const tagline = h('input', { class: 'auth-input', type: 'text', maxlength: 120, placeholder: 'Discover your heritage, preserve your legacy', value: doc.tagline || '' });
     const msg = status();
@@ -768,6 +768,7 @@ export function openSettings(startTab = 'local')
       say(msg, 'Saved', false);
     };
     const feat = (key, title, hint) => switchRow(title, hint, draft.features[key] !== false, on => { draft.features[key] = on; });
+    const visitor = (key, title) => switchRow(title, null, draft.visitors[key] !== false, on => { draft.visitors[key] = on; });
     const contact = (key, title) => switchRow(title, null, draft.contacts[key] !== false, on => { draft.contacts[key] = on; });
     return h('div', {},
       group('Name',
@@ -784,10 +785,11 @@ export function openSettings(startTab = 'local')
         feat('timeline', 'Timeline', null),
         feat('news', "What's new", null),
         feat('suggest', 'Suggestions', null))),
-      group('Visitors see', switches(
+      group('Readers see', switches(
         contact('phone', 'Phones'), contact('email', 'Emails'), contact('address', 'Addresses'))),
+      group('Visitors see', switches(visitor('tree', 'Tree'), visitor('photos', 'Photos'))),
       saveBtn, msg,
-      group('Danger', sureButton('trash', 'Delete tree', () => X.deleteTree().catch(e => say(msg, e.message)))));
+      getSession()?.role === 'root' ? group('Danger', sureButton('trash', 'Delete tree', () => X.deleteTree().catch(e => say(msg, e.message)))) : null);
   };
 
   // ---- Users: add people, change role, disable, new PIN, delete ----
@@ -800,25 +802,25 @@ export function openSettings(startTab = 'local')
     const wrap = h('div', {});
     const msg = status();
     const members = X ? X.members() : [];
-    const branchOpts = [['', 'Whole tree'], ...members.map(m => [String(m.serial), `${m.name || 'Unnamed'} #${m.serial}`])];
-    const branchName = (b) => members.find(m => m.serial === b)?.name || '#' + b;
+    const personOpts = [['', 'None'], ...members.map(m => [String(m.serial), `${m.name || 'Unnamed'} #${m.serial}`])];
+    const personName = (n) => members.find(m => m.serial === n)?.name || '#' + n;
     const url = (uid) => `/family/${encodeURIComponent(fam)}/users` + (uid ? '/' + uid : '');
 
     // One form for both add and edit
     const form = (u) =>
     {
-      const d = { label: u?.label || '', pin: '', role: u?.role || 'viewer', branch: u?.branch != null ? String(u.branch) : '', disabled: !!u?.disabled };
+      const d = { label: u?.label || '', pin: '', role: u?.role || 'viewer', person: u?.person != null ? String(u.person) : '', disabled: !!u?.disabled };
       const name = h('input', { class: 'auth-input', type: 'text', maxlength: 40, autocomplete: 'off', value: d.label });
       const pin = h('input', { type: 'text', inputmode: 'numeric', maxlength: 12, autocomplete: 'off', class: 'auth-input usr-pin', placeholder: u ? 'Leave empty' : '4-12 digits' });
       const branchBox = h('div', {});
-      const drawBranch = () => branchBox.replaceChildren(...(d.role === 'writer' ? [selectRow('Can edit', null, branchOpts, d.branch, v => { d.branch = v; })] : []));
+      const drawBranch = () => branchBox.replaceChildren(...(d.role === 'writer' ? [selectRow('Person', null, personOpts, d.person, v => { d.person = v; })] : []));
       drawBranch();
       const roleRow = selectRow('Role', null, roles, d.role, v => { d.role = v; drawBranch(); });
       const save = h('button', { type: 'button', class: 'auth-btn' }, 'Save');
       const err = status();
       save.onclick = async () =>
       {
-        const body = { label: name.value.trim(), role: d.role, branch: d.role === 'writer' && d.branch ? Number(d.branch) : null };
+        const body = { label: name.value.trim(), role: d.role, person: d.role === 'writer' && d.person ? Number(d.person) : null };
         if (pin.value) body.pin = pin.value;
         if (!u && !pin.value) { say(err, 'PIN needed', true); return; }
         if (u) body.disabled = d.disabled;
@@ -847,7 +849,7 @@ export function openSettings(startTab = 'local')
         group('Users', ...(list.length ? list.map(u =>
         {
           const locked = u.role === 'admin' && !isRoot;
-          const where = u.branch != null ? ' · ' + branchName(u.branch) : '';
+          const where = u.person != null ? ' · ' + personName(u.person) : '';
           return h('div', { class: 'usr-row' + (u.disabled ? ' off' : '') },
             h('span', { class: 'usr-avatar' }, (u.label || '?').charAt(0).toUpperCase()),
             h('span', { class: 'usr-name' }, h('strong', {}, u.label), h('small', {}, where.slice(3))),
@@ -1248,7 +1250,7 @@ async function loadChanges()
 {
   try
   {
-    const res = await serverFetch(`/public/family/${encodeURIComponent(currentFamily())}/changes`, {}, { auth: false });
+    const res = await serverFetch(`/public/family/${encodeURIComponent(currentFamily())}/changes`);
     return res.ok ? await res.json() : [];
   }
   catch (e) { return []; }
