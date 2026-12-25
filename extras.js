@@ -226,12 +226,34 @@ export function openPerson(path)
     h('div', { class: 'ps-actions' }, ...actions),
     facts.length ? h('div', { class: 'ps-facts' }, ...facts) : null,
     relBox.children.length ? h('section', { class: 'ps-section' }, h('h3', {}, 'Family'), relBox) : null,
-    lineageSection(path), storyBox, notesBox, grid);
+    lineageSection(path), storyBox, notesBox, grid, writerSection(m));
   const o = overlay('Profile', body);
   o.box.classList.add('ps-overlay');
   hydratePictures(body);
   window.__personPath = path;
   return o;
+}
+
+/** Admin and root: which writers are this person. A writer's own family follows from the link. */
+function writerSection(m)
+{
+  if (!['admin', 'root'].includes(getSession()?.role) || m.serial == null) return null;
+  const box = h('section', { class: 'ps-section', hidden: true });
+  const url = `/family/${encodeURIComponent(currentFamily())}/users`;
+  const msg = status();
+  const draw = async () =>
+  {
+    const writers = (await api(url)).filter(u => u.role === 'writer');
+    box.hidden = !writers.length;
+    const elsewhere = (u) => u.person == null || u.person === m.serial ? null : X.members().find(x => x.serial === u.person)?.name || '#' + u.person;
+    box.replaceChildren(h('h3', {}, 'Writer'), switches(...writers.map(u => switchRow(u.label, elsewhere(u), u.person === m.serial, async (on) =>
+    {
+      try { await api(`${url}/${u.id}`, 'PATCH', { person: on ? m.serial : null }); await draw(); }
+      catch (e) { await draw(); say(msg, e.message); }
+    }))), msg);
+  };
+  draw().catch(() => { /* offline: nothing to link with */ });
+  return box;
 }
 
 // ===================================================================================================
