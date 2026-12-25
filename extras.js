@@ -859,6 +859,7 @@ export function openSettings(startTab = 'local')
       h('button', { type: 'button', class: 'mg-tab' + (tab === 'local' ? ' on' : ''), onclick: () => draw('local') }, 'Phone'),
       ...(canFamilySettings() ? [h('button', { type: 'button', class: 'mg-tab' + (tab === 'family' ? ' on' : ''), onclick: () => draw('family') }, 'Family')] : []),
       ...(canFamilySettings() && currentFamily() ? [h('button', { type: 'button', class: 'mg-tab' + (tab === 'users' ? ' on' : ''), onclick: () => draw('users') }, 'Users')] : []));
+    tabs.hidden = tabs.children.length < 2;
     pane.replaceChildren(tab === 'users' && canFamilySettings() ? usersPane() : tab === 'family' && canFamilySettings() ? familyPane() : localPane());
   };
   let tab = tab0(startTab);

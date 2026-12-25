@@ -183,8 +183,8 @@ export function showLogin(message)
 {
   if (loginBox) { say(loginBox.msg, message || ''); return; }
   const msg = status();
-  const id = h('input', { class: 'auth-input', placeholder: 'Family or name', value: store.get(PUBLIC_FAMILY_KEY) || '', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true });
-  const pin = h('input', { class: 'auth-input', type: 'password', inputmode: 'numeric', placeholder: 'PIN', autocomplete: 'current-password', required: true });
+  const id = h('input', { class: 'auth-input', placeholder: 'Family or name', value: store.get(PUBLIC_FAMILY_KEY) || '', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true });
+  const pin = h('input', { class: 'auth-input usr-pin', type: 'text', inputmode: 'numeric', placeholder: 'PIN', autocomplete: 'off', required: true });
   const who = h('input', { class: 'auth-input', placeholder: 'Name', autocomplete: 'name', hidden: true });   // shown only when several people share a PIN
   const go = h('button', { class: 'auth-btn', type: 'submit' }, 'Sign in');
   const form = h('form', { class: 'auth-form' }, h('p', { class: 'auth-hint' }, 'Sign in with your family ID and PIN to see more and make changes. Without signing in, the site is read-only.'), id, pin, who, go, msg);
