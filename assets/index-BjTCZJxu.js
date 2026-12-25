@@ -8589,8 +8589,9 @@ function showModal(type, path) {
   if (type === "edit") {
     member = safeGetByPath(path);
     if (!member) return;
-    title.textContent = "Edit Family Member";
-    subtitle.textContent = `Update information for ${member.name}`;
+    const first = startingTree && !member.name;
+    title.textContent = first ? "Add first person" : "Edit Family Member";
+    subtitle.textContent = first ? "Start the tree" : `Update information for ${member.name}`;
     const addressLabel = document.getElementById("addressLabel");
     if (addressLabel) addressLabel.textContent = "Address";
     Object.keys(member).forEach((key) => {
