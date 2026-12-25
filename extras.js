@@ -224,7 +224,6 @@ export function openPerson(path)
       h('div', { class: 'ps-id' }, h('h2', {}, m.name || 'Unnamed'), m.alternateName ? h('small', {}, '(' + m.alternateName + ')') : null,
         h('div', { class: 'ps-tags' }, ...tags))),
     h('div', { class: 'ps-actions' }, ...actions),
-    X.canEditPerson(m) ? h('p', { class: 'ps-tip' }, h('i', { class: 'fas fa-circle-info' }), ' Sisters, cousins, or a spouse who belongs to another branch? Use ', h('b', {}, 'Link a relative'), '. It joins the same person in both places, so nobody is added twice.') : null,
     facts.length ? h('div', { class: 'ps-facts' }, ...facts) : null,
     relBox.children.length ? h('section', { class: 'ps-section' }, h('h3', {}, 'Family'), relBox) : null,
     lineageSection(path), storyBox, notesBox, grid);
@@ -523,7 +522,7 @@ function timelinePane()
   const kinds = [['all', 'All'], ['birth', 'Births'], ['death', 'Deaths'], ['marriage', 'Marriages']];
   const chips = h('div', { class: 'ov-chips' }, ...kinds.map(([k, l]) => h('button', { type: 'button', class: 'ov-chip' + (timelineKind === k ? ' on' : ''), onclick: () => { timelineKind = k; renderOverview(); } }, l)));
   const list = ev.filter(e => timelineKind === 'all' || e.k === timelineKind).sort((a, b) => a.t - b.t);
-  if (!list.length) return h('div', { class: 'ov-pane' }, chips, h('div', { class: 'ov-empty' }, h('i', { class: 'fas fa-timeline' }), h('strong', {}, 'No dated events'), h('span', {}, 'Dates of birth, death and wedding anniversaries will appear here.')));
+  if (!list.length) return h('div', { class: 'ov-pane' }, chips, h('div', { class: 'ov-empty' }, h('i', { class: 'fas fa-timeline' }), h('strong', {}, 'No dated events')));
   const out = h('div', { class: 'ov-pane' }, chips);
   let decade = null;
   const MAX = 600;
@@ -602,8 +601,7 @@ function eventsPane()
     canEditEvents() ? h('button', { type: 'button', class: 'ps-btn ok ov-add', onclick: () => openEventForm(null) }, h('i', { class: 'fas fa-plus' }), ' Add an event') : null,
     coming.length ? h('h3', { class: 'ov-h' }, 'Coming up') : null, ...coming.map(card),
     past.length ? h('h3', { class: 'ov-h' }, 'Earlier') : null, ...past.map(card),
-    !coming.length && !past.length ? h('div', { class: 'ov-empty' }, h('i', { class: 'fas fa-champagne-glasses' }), h('strong', {}, 'No events yet'),
-      h('span', {}, canEditEvents() ? 'Add a wedding, reunion or Eid gathering with its date and place.' : 'Weddings, reunions and gatherings will be listed here.')) : null);
+    !coming.length && !past.length ? h('div', { class: 'ov-empty' }, h('i', { class: 'fas fa-champagne-glasses' }), h('strong', {}, 'No events yet')) : null);
 }
 
 function openEventForm(ev)
@@ -1280,7 +1278,7 @@ function newsPane()
   const seen = Number(localStorage.getItem(seenKey()) || 0);
   loadChanges().then(list =>
   {
-    if (!list.length) { box.replaceChildren(h('div', { class: 'ov-empty' }, h('i', { class: 'fas fa-bell' }), h('strong', {}, 'Nothing new yet'), h('span', {}, 'New people, stories and corrections will be listed here.'))); return; }
+    if (!list.length) { box.replaceChildren(h('div', { class: 'ov-empty' }, h('i', { class: 'fas fa-bell' }), h('strong', {}, 'Nothing new yet'))); return; }
     const day = (t) => new Date(t).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
     const nodes = [];
     let last = '';

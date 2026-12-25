@@ -293,7 +293,7 @@ function renderDiagramView()
     <div class="diagram-scroll">
       <ul class="chart-tree${diagramLayout === 'horizontal' ? ' horizontal' : ''}" style="zoom:${diagramZoom}">${renderDiagramPerson(data.rootPerson, 'root')}</ul>
     </div>
-    <p class="diagram-hint"><i class="fas fa-hand"></i> Drag to pan · click a person to open them in the tree</p>`;
+    <p class="diagram-hint"><i class="fas fa-hand"></i> Drag to pan</p>`;
 
   const scrollEl = el.querySelector('.diagram-scroll');
   scrollEl.scrollTop = scroll.top;
@@ -305,7 +305,10 @@ function renderDiagramView()
     const vp = scrollEl.getBoundingClientRect();
     const rootX = rootNode.getBoundingClientRect().left - vp.left;
     const wantX = prevRootX !== null ? prevRootX : (vp.width - rootNode.offsetWidth) / 2;
-    scrollEl.scrollLeft = Math.max(0, rootX - wantX + 0);
+    scrollEl.scrollLeft = Math.max(0, rootX - wantX);
+    // Left-to-right puts the root halfway down the chart, so bring it into view vertically too
+    if (!prev && diagramLayout === 'horizontal')
+      scrollEl.scrollTop = Math.max(0, rootNode.getBoundingClientRect().top - vp.top - (vp.height - rootNode.offsetHeight) / 2);
   }
   else scrollEl.scrollLeft = scroll.left;
 
@@ -347,6 +350,7 @@ function renderDiagramView()
     {
       diagramLayout = layoutBtn.dataset.layout;
       localStorage.setItem('diagramLayout', diagramLayout);
+      el.querySelector('.diagram-scroll')?.remove();     // a new layout starts centred on the root
       renderDiagramView();
       return;
     }
@@ -616,7 +620,7 @@ function renderRelationsView()
   const chain = relA && relB ? findRelationPath(nodes, relA, relB) : null;
   const hop = { up: 'child of', down: 'parent of', spouse: 'married to', sibling: 'sibling of', cousin: 'cousin of' };
 
-  let result = '<p class="col-empty">Pick two people to see how they are connected.</p>';
+  let result = '<p class="col-empty">Pick two people</p>';
   if (relA && relB && !chain) result = '<p class="col-empty">No connection was found between these two people.</p>';
   if (chain)
   {
@@ -633,10 +637,10 @@ function renderRelationsView()
     <datalist id="relPeople">${[...byLabel.keys()].map(k => `<option value="${k.replace(/"/g, '')}"></option>`).join('')}</datalist>
     <div class="rel-form">
       <label class="field-pill"><span class="rel-cap">From</span>
-        <input id="relA" list="relPeople" placeholder="First person (name or #serial)" value="${textOf(relA).replace(/"/g, '')}" autocomplete="off"></label>
+        <input id="relA" list="relPeople" placeholder="First person" value="${textOf(relA).replace(/"/g, '')}" autocomplete="off"></label>
       <button type="button" class="icon-btn" id="relSwap" title="Swap" aria-label="Swap people"><i class="fas fa-right-left"></i></button>
       <label class="field-pill"><span class="rel-cap">To</span>
-        <input id="relB" list="relPeople" placeholder="Second person (name or #serial)" value="${textOf(relB).replace(/"/g, '')}" autocomplete="off"></label>
+        <input id="relB" list="relPeople" placeholder="Second person" value="${textOf(relB).replace(/"/g, '')}" autocomplete="off"></label>
     </div>
     <div class="rel-result">${result}</div>`;
 
@@ -734,7 +738,7 @@ function renderColumnsView()
 
   const prev = el.querySelector('.columns-scroll');
   el.innerHTML = `<div class="columns-scroll">${columns.join('')}${profile}</div>
-    <p class="diagram-hint"><i class="fas fa-hand-pointer"></i> Pick a person to see their spouses and children in the next column</p>`;
+    <p class="diagram-hint"><i class="fas fa-hand-pointer"></i> Pick a person</p>`;
   hydratePictures(el);
   const scroller = el.querySelector('.columns-scroll');
   // Keep the newest column in view as the user drills down
@@ -1364,6 +1368,13 @@ function setupSearchAndFilters()
     closeMenus();
     panel.hidden = !open;
     btn.setAttribute('aria-expanded', String(open));
+    // Desktop drop-down: slide it sideways if it would leave the screen (phones use a bottom sheet)
+    panel.style.left = '';
+    if (open && getComputedStyle(panel).position === 'absolute')
+    {
+      const r = panel.getBoundingClientRect(), room = document.documentElement.clientWidth - 12;
+      if (r.right > room) panel.style.left = (room - r.right) + 'px';
+    }
   }));
   document.addEventListener('click', (e) =>
   {
@@ -1752,7 +1763,7 @@ function openLinkModal(path)
   }
   linkTarget = member.serial;
   linksChanged = false;
-  document.getElementById('linkSubtitle').textContent = `Relatives of ${member.name || 'this member'} that the tree cannot show`;
+  document.getElementById('linkSubtitle').textContent = member.name || '';
   document.getElementById('linkPerson').value = '';
   renderLinkModal();
   document.getElementById('linkModal').classList.add('show');
@@ -1902,7 +1913,7 @@ function renderPinnedBar()
   bar.innerHTML = people.length ? `<span class="pinned-label"><i class="fas fa-thumbtack"></i> Pinned</span>
     ${people.map(p => `<span class="pin-chip ${p.member.gender === 'Female' ? 'female' : 'male'}">
       <button type="button" class="pin-go" data-serial="${p.serial}" title="Go to ${p.member.name || 'this person'}">
-        <span class="mini-avatar">${(p.member.name || '?').trim().charAt(0).toUpperCase()}</span>${p.member.name || 'Unnamed'}</button>
+        <span class="mini-avatar">${(p.member.name || '?').trim().charAt(0).toUpperCase()}</span><span class="pin-name">${p.member.name || 'Unnamed'}</span></button>
       <button type="button" class="pin-x" data-pin="${p.serial}" title="Unpin" aria-label="Unpin"><i class="fas fa-times"></i></button></span>`).join('')}` : '';
 }
 
@@ -2136,11 +2147,19 @@ document.addEventListener('keydown', (e) =>
 window.addEventListener('scroll', closeChipMenu, true);
 
 // Render individual family member
+// Generation number (the root is 1) and whether this person married in; the tree's rail shows both
+function markGeneration(node, path)
+{
+  node.dataset.gen = (path.match(/children\[/g) || []).length + 1;
+  node.classList.toggle('is-spouse', /spouses\[\d+\]$/.test(path));
+}
+
 function renderMember(member, parent, path, level, cardOnly = false)
 {
   const node = document.createElement('div');
   node.className = 'member-node';
   node.setAttribute('data-path', path);
+  markGeneration(node, path);
 
   const card = document.createElement('div');
   card.className = 'member-card' + (member.gender == "Female" ? " female" : " male");
@@ -2288,19 +2307,19 @@ function renderSectionItems(member, memberPath, type, level)
   if (type === 'spouses')
   {
     linkedRelatives(member, 'spouse').forEach(rel => items.push(
-      renderLinkedCard(memberPath, rel, `unlinkSpouse(${member.serial}, ${rel.serial})`, 'Remove spouse link')));
+      renderLinkedCard(memberPath, rel, `unlinkSpouse(${member.serial}, ${rel.serial})`, 'Remove spouse link', type)));
   }
   else
   {
     linkedChildren(member).forEach(rel => items.push(
-      renderLinkedCard(memberPath, rel, `unlinkCoParent(${rel.serial})`, 'Remove this parent link')));
+      renderLinkedCard(memberPath, rel, `unlinkCoParent(${rel.serial})`, 'Remove this parent link', type)));
   }
   return items;
 }
 
 // Someone who lives elsewhere in the tree (a linked spouse, or a child shared with another parent):
 // a card-only copy that points back to their real place
-function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle)
+function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle, section)
 {
   const card = renderMember(rel.member, null, rel.path, 0, true).querySelector('.member-card');
   const fakePath = `${ownerPath}~link${rel.serial}`;
@@ -2332,6 +2351,7 @@ function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle)
   const node = document.createElement('div');
   node.className = 'member-node linked-node';
   node.dataset.path = fakePath;
+  markGeneration(node, `${ownerPath}.${section}[0]`);     // numbered as the place it is shown
   node.appendChild(card);
   return node;
 }
@@ -2383,6 +2403,7 @@ function createSection(type, path, member, title, icon, level)
         <i class="fas fa-${icon}"></i>
         <span class="section-title" mValue="${sectionCount(member, type)}">${title}</span>
         <span class="section-count">${sectionCount(member, type)}</span>
+        <span class="section-of">${escAttr(member.name || '')}</span>
       `;
 
   sectionHeader.onclick = () => toggleSection(sectionPath);
@@ -2584,7 +2605,7 @@ function showModal(type, path)
     if (!member) return;
     const first = startingTree && !member.name;
     title.textContent = first ? 'Add first person' : 'Edit Family Member';
-    subtitle.textContent = first ? 'Start the tree' : `Update information for ${member.name}`;
+    subtitle.textContent = first ? 'Start the tree' : member.name || '';
     const addressLabel = document.getElementById('addressLabel');
     if (addressLabel) addressLabel.textContent = 'Address';
 
@@ -2600,7 +2621,7 @@ function showModal(type, path)
   } else
   {
     title.textContent = type === 'spouse' ? 'Add Spouse' : 'Add Child';
-    subtitle.textContent = `Add new ${type} to the family tree`;
+    subtitle.textContent = "";
 
     // Inherit address from the spouse/parent this member is being added to
     const relative = getByPath(path);
