@@ -1,8 +1,8 @@
 import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
 import { serverFetch, api, showLogin, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, getSession, adoptSharedFamily, forgetMissingFamily, CHOOSE_FAMILY } from './session.js';
-import { diffOps, renumber } from './writer.js';
+import { createSync } from './sync.js';
 import { setFamilyDoc, applySettings, effective, formatYMD } from './settings.js';
-import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate } from './extras.js';
+import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate, openConflicts } from './extras.js';
 
 // Global variables
 let data = null;
@@ -868,7 +868,7 @@ function offerStartTree(serverDoc)
   });
   let kept = null;
   try { kept = JSON.parse(localStorage.getItem(oldKey())); } catch (e) { /* none */ }
-  if (kept?.rootPerson) offer('clock-rotate-left', 'Use saved copy', () => { data = kept; showTree(); uploadDataToServer(); });
+  if (kept?.rootPerson) offer('clock-rotate-left', 'Use saved copy', () => { data = kept; showTree(); uploadDataToServer(true); });
 }
 let startingTree = false;
 const oldKey = () => localKey() + ':old';
@@ -892,8 +892,8 @@ function loadFamilyTree()
   if (data)
   {
     serverDate = data.date || 0;
-    savedDoc = JSON.stringify(data);
     showTree();
+    if (canWrite()) sync.reset(data);
   }
   serverFetch(familyPath())
     .then(response =>
@@ -912,7 +912,6 @@ function loadFamilyTree()
     {
       if (json === null) return;
       serverDate = json?.date || 0;
-      savedDoc = JSON.stringify(json);
       if (json?.closed)
       {
         localStorage.removeItem(localKey());
@@ -942,6 +941,7 @@ function loadFamilyTree()
         data = json;
         storeJsonLocally(data);
         showTree();
+        if (canWrite()) sync.reset(data);
       }
       else
       {
@@ -999,7 +999,7 @@ function afterTreeLoaded()
       return chain ? describeRelation(nodes, chain) : null;
     },
     doc: () => data,
-    save: uploadDataToServer,
+    save: () => uploadDataToServer(),
     deleteTree,
     changed: () => { invalidateRelationIndex(); renderTree(); updateStats(); uploadDataToServer(); },
     bulkAdd: bulkAddPeople
@@ -1792,7 +1792,8 @@ function renderLinkModal()
 
 function afterLinkChange()
 {
-  linksChanged = true;
+  linksChanged = false;
+  uploadDataToServer();
   invalidateRelationIndex();
   renderLinkModal();
   if (currentView === 'tree') renderTree();
@@ -2012,11 +2013,6 @@ function setEditMode(on)
   syncEditButton();
 }
 
-window.addEventListener('beforeunload', (e) =>
-{
-  if (pendingEdits > 0) e.preventDefault();
-});
-
 function closeChipMenu()
 {
   const menu = document.getElementById('chipMenu');
@@ -2075,6 +2071,7 @@ function applyInlineChange(path, field, value)
   if (oldNode) oldNode.replaceWith(renderMember(member, null, path, 0));
   updateStats();
   pendingEdits++;
+  uploadDataToServer();      // kept on the device at once, so a closed page loses nothing
   syncEditButton();
 }
 
@@ -2976,16 +2973,71 @@ function bulkAddPeople(parentPath, people)
   return added;
 }
 
-// `serverDate` is the date of the tree the server holds, as this page last saw it. Every save names it, so
-// a change made elsewhere is never silently overwritten. Saves go one after another.
+// `serverDate` is the date of the tree the server holds, as this page last saw it. Everyday edits are sent as
+// changes and merged there (sync.js); only replacing the whole tree names that date and is refused if it moved.
 let serverDate = 0;
-let savedDoc = 'null';    // the tree as the server last showed it; a writer's changes are measured against it
 let saving = Promise.resolve();
 
-function uploadDataToServer()
+const syncKey = () => `fam_outbox:${currentFamily()}:${getSession()?.role}:${getSession()?.label}`;
+
+const sync = createSync({
+  key: syncKey,
+  writer: () => uiRole() === 'writer',
+  data: () => data,
+  post: async (body) =>
+  {
+    const res = await serverFetch(familyPath() + '/changes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  },
+  fetch: async (since) =>
+  {
+    const res = await serverFetch(familyPath() + '?since=' + since);
+    if (res.status !== 200) return null;
+    const doc = await res.json();
+    return doc?.rootPerson ? doc : null;
+  },
+  show: (doc) =>
+  {
+    data = doc;
+    serverDate = doc.date || 0;
+    storeJsonLocally(doc);
+    setFamilyDoc(data);
+    invalidateRelationIndex();
+    renderTree();
+    if (currentView !== 'tree') applyViewVisibility();
+    updateStats();
+    document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
+  },
+  idle: () => !document.querySelector('.modal.show, .auth-overlay, .chip-menu:not([hidden]), .container[data-edit]'),
+  state: (pending, conflicts) =>
+  {
+    const chip = document.getElementById('syncChip');
+    chip.hidden = !pending && !conflicts.length;
+    chip.querySelector('span').textContent = conflicts.length ? `Conflicts ${conflicts.length}` : `Unsent ${pending}`;
+    // a new clash is shown at once, when nothing else is open
+    if (conflicts.length > clashes && !document.querySelector('.modal.show, .auth-overlay')) setTimeout(showConflicts, 0);
+    clashes = conflicts.length;
+  },
+  queued: () => alert('Sent to admin')
+});
+let clashes = 0;
+
+const showConflicts = () => openConflicts({ list: sync.conflicts, resolve: sync.resolve });
+document.getElementById('syncChip').addEventListener('click', () => (sync.conflicts().length ? showConflicts() : sync.flush()));
+
+// other people's changes, and anything still waiting to be sent
+function catchUp() { if (canWrite() && data?.rootPerson && bootDone && !document.hidden) sync.refresh(serverDate); }
+setInterval(catchUp, 20000);
+document.addEventListener('visibilitychange', catchUp);
+window.addEventListener('online', catchUp);
+window.addEventListener('beforeunload', (e) => { if (sync.unsaved()) e.preventDefault(); });
+
+/** Saves what changed. `whole` replaces the tree instead (import, first person, bringing a copy back). */
+function uploadDataToServer(whole)
 {
   if (!canWrite()) return saving;      // read-only visitors and viewers never write
-  if (uiRole() === 'writer') return sendChanges();
+  if (!whole && !startingTree) return sync.capture();
+  startingTree = false;
   data.date = new Date().getTime();
   document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
   const sent = data.date;
@@ -2993,58 +3045,20 @@ function uploadDataToServer()
   saving = saving.then(async () =>
   {
     const response = await serverFetch(familyPath() + '?base=' + serverDate, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: jsonStr });
-    if (response.status === 409) return startAgain('Changed elsewhere, reloading');
+    if (response.status === 409)
+    {
+      localStorage.removeItem(localKey());
+      alert('Changed elsewhere, reloading');
+      location.reload();
+      return new Promise(() => {});     // the page is going away: nothing else may be sent
+    }
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
     serverDate = sent;
     localStorage.setItem(localKey(), jsonStr);
     localStorage.removeItem(oldKey());
+    sync.reset(JSON.parse(jsonStr));
   }).catch(error => alert('Save failed: ' + error.message));
   return saving;
-}
-
-// Drops the copy on screen and takes the server's. The promise never settles, so nothing else is sent.
-function startAgain(message)
-{
-  localStorage.removeItem(localKey());
-  alert(message);
-  location.reload();
-  return new Promise(() => {});
-}
-
-// A writer sends only changes (see writer.js). `extra` carries requests that change nothing on screen.
-function sendChanges(extra = [])
-{
-  saving = saving.then(async () =>
-  {
-    // worked out when its turn comes, so it is measured against what the server has by then
-    const ops = [...diffOps(JSON.parse(savedDoc), data), ...extra];
-    if (!ops.length) return;
-    const sent = JSON.stringify(data);
-    const response = await serverFetch(familyPath() + '/changes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: serverDate, ops }) });
-    const out = await response.json().catch(() => ({}));
-    if (!response.ok) return startAgain(response.status === 409 ? 'Changed elsewhere, reloading' : 'Save failed: ' + (out.error || response.statusText));
-    serverDate = out.date;
-    savedDoc = JSON.stringify(out.doc);
-    localStorage.setItem(localKey(), savedDoc);
-    if (JSON.stringify(data) === sent)
-    {
-      data = out.doc;
-      redraw();
-      document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
-    }
-    else renumber(data, out.ids);     // edited again meanwhile: the next turn sends the rest
-    if (out.queued) alert('Sent to admin');
-  }).catch(error => alert('Save failed: ' + error.message));
-  return saving;
-}
-
-function redraw()
-{
-  setFamilyDoc(data);
-  invalidateRelationIndex();
-  renderTree();
-  if (currentView !== 'tree') applyViewVisibility();
-  updateStats();
 }
 
 // Delete member
@@ -3052,7 +3066,7 @@ function deleteMember(path)
 {
   if (uiRole() === 'writer')
   {
-    if (confirm('Ask admin to delete this person and their descendants?')) sendChanges([{ op: 'delete', serial: getByPath(path).serial }]);
+    if (confirm('Ask admin to delete this person and their descendants?')) sync.capture([{ op: 'delete', serial: getByPath(path).serial }]);
     return;
   }
   invalidateRelationIndex();
@@ -3218,7 +3232,7 @@ function importJSON(event)
         data = imported;
         expandState = {}; // Reset expansion state
         collapseAll();
-        uploadDataToServer();
+        uploadDataToServer(true);
         console.log('Family tree imported successfully!');
       } else
       {

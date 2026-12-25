@@ -37,7 +37,7 @@ Homepage: https://aquibahmed21.github.io/family
 - **Own family:** an admin links each writer to a person. The writer may change that person's parent and everyone below. Deleting or unlinking only asks an admin, who decides in *Suggestions & history*. An unlinked writer cannot edit.
 - **Users** (Settings, admin and root): list people with role, add one (name, PIN, role, and for a writer the person they are, also set from that person's profile), change role, set a new PIN, switch off, delete. An admin manages viewers and writers of their own family; only root manages admins.
 - **Start tree:** on an empty family an admin or root sees *Start tree* to add the first person. Only root can delete a tree, export or import it.
-- **Safe saving:** a save against an out-of-date tree is refused and the page reloads. A removed tree is never re-uploaded by itself; a writer is offered *Use saved copy*.
+- **Editing together:** every save is sent as changes and merged, so people editing different things both keep their work. If two change the same field, the second is shown both values and picks. Changes stay on the device until the server confirms them (**Unsent** chip), and others' changes appear without reloading.
 - **Account:** *Change PIN*; root also *Rename family* and *Delete family* (type the name).
 - **Delete tree:** Settings, Family, *Delete tree* (the version stays in history).
 - **Invite link:** the link button on a user row shares sign-in with family and name filled in, never the PIN.

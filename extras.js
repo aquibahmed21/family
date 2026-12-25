@@ -382,6 +382,38 @@ export function openManage()
   return o;
 }
 
+/** Changes that clashed with somebody else's: both values are shown and nothing goes until one is picked. */
+export function openConflicts({ list, resolve })
+{
+  const box = h('div', { class: 'mg-list' });
+  const o = overlay('Choose version', h('div', { class: 'auth-form acct' }, box));
+  const text = (v) => v === undefined || v === null || v === '' ? 'Empty' : typeof v === 'object' ? Object.values(v).join(', ') : String(v);
+  const typed = (op) => op.op === 'add' ? op.person.name : op.set ? Object.entries(op.set).map(([k, v]) => `${k}: ${text(v)}`).join('\n') : op.op === 'doc' || op.op === 'event' ? text(op.value) : op.op;
+  const draw = () =>
+  {
+    const items = list();
+    if (!items.length) { o.close(); return; }
+    box.replaceChildren(...items.map(c =>
+    {
+      const act = (mine) => { resolve(c.cid, mine); draw(); };
+      const btn = (label, fn, ok) => h('button', { type: 'button', class: 'ps-btn' + (ok ? ' ok' : ''), onclick: fn }, label);
+      const op = c.op || {};
+      const mineValue = op.op === 'edit' ? op.set?.[c.field] : op.value;
+      const mine = c.kind === 'field' ? text(mineValue) : c.kind === 'changed' ? 'Delete' : (c.ops || [op]).map(typed).join('\n');
+      const field = (c.field || '').split('.').pop();
+      const about = c.kind === 'field' ? field : c.kind === 'changed' ? 'changed meanwhile' : c.kind === 'gone' ? 'was deleted' : c.reason;
+      return h('div', { class: 'mg-card' },
+        h('div', { class: 'mg-title' }, h('strong', {}, c.name || field || 'Not saved'), h('span', { class: 'mg-field' }, about)),
+        h('p', { class: 'mg-value' }, 'Yours: ' + mine),
+        c.kind === 'field' ? h('p', { class: 'mg-value' }, 'Theirs: ' + text(c.theirs)) : null,
+        h('div', { class: 'mg-btns' }, ...(c.kind === 'field' ? [btn('Keep mine', () => act(true), true), btn('Keep theirs', () => act(false))]
+          : c.kind === 'changed' ? [btn('Delete', () => act(true)), btn('Keep', () => act(false), true)]
+            : [btn('Copy', () => navigator.clipboard?.writeText(mine), true), btn('Discard', () => act(false))])));
+    }));
+  };
+  draw();
+}
+
 // ===================================================================================================
 // 4. Overview view: Upcoming | Statistics | Timeline
 // ===================================================================================================
