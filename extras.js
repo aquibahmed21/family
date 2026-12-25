@@ -678,12 +678,15 @@ function sureButton(icon, label, fn)
 }
 
 const group = (title, ...rows) => h('section', { class: 'set-group' }, h('h3', {}, title), ...rows);
+const switches = (...rows) => h('div', { class: 'set-grid' }, ...rows);
+const field = (label, control) => h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, label), control);
 const canFamilySettings = () => ['admin', 'root'].includes(getSession()?.role);
 
 export function openSettings(startTab = 'local')
 {
   const body = h('div', { class: 'auth-form set-sheet' });
   const o = overlay('Settings', body);
+  o.box.classList.add('set-overlay');
   const tabs = h('div', { class: 'mg-tabs' });
   const pane = h('div', { class: 'set-pane' });
   body.append(tabs, pane);
@@ -703,16 +706,7 @@ export function openSettings(startTab = 'local')
     const fam = familySettings();
     const members = X ? X.members() : [];
     const me = X?.me();
-    const meBox = h('div', { class: 'ps-actions' });
-    const drawMe = () =>
-    {
-      const cur = X?.me();
-      meBox.replaceChildren(
-        h('strong', {}, cur ? (X.person(cur.path)?.name || 'Unnamed') : 'Nobody marked'),
-        ...(cur ? [h('button', { type: 'button', class: 'ps-btn', onclick: () => { X.setMe(null); drawMe(); } }, 'Clear')] : []));
-    };
-    drawMe();
-    const pickMe = X ? selectRow('Who are you', null, [['', 'Pick a person…'], ...members.map(m => [String(m.serial), `${m.name || 'Unnamed'} #${m.serial}`])], '', (v) => { if (v) { X.setMe(Number(v)); drawMe(); } }) : null;
+    const pickMe = X ? selectRow('You are', null, [['', 'Nobody'], ...members.map(m => [String(m.serial), `${m.name || 'Unnamed'} #${m.serial}`])], me ? String(X.person(me.path)?.serial ?? '') : '', (v) => X.setMe(v ? Number(v) : null)) : null;
     const clearCopy = sureButton('broom', 'Clear saved copy', () =>
     {
       try { Object.keys(localStorage).filter(k => k.startsWith('familyTreeData:')).forEach(k => localStorage.removeItem(k)); } catch (err) { /* blocked */ }
@@ -730,25 +724,24 @@ export function openSettings(startTab = 'local')
     });
 
     return h('div', {},
-      group('Look and reading',
-        segRow('Theme', null, [['auto', 'Match phone', 'circle-half-stroke'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']], l.theme, v => save('theme', v)),
-        segRow('Text size', null, [['normal', 'Normal'], ['large', 'Large'], ['xlarge', 'Extra large']], l.text, v => save('text', v)),
-        segRow('Relation words', null, [['default', 'Family default'], ['english', 'English'], ['local', 'Urdu / Hindi']], l.terms, v => save('terms', v)),
-        switchRow('Less motion', null, effective('motion') === 'reduce', on => save('motion', on ? 'reduce' : 'normal')),
-        switchRow('Compact cards', null, !!l.compact, on => save('compact', on))),
-      group('When the page opens',
-        selectRow('First view', null, [['default', 'Family default'], ['last', 'Last used'], ...VIEW_CHOICES], l.startView, v => save('startView', v)),
-        segRow('Tree starts', null, [['default', 'Family default'], ['collapsed', 'Collapsed'], ['expanded', 'Expanded']], l.startTree, v => save('startTree', v)),
-        segRow('Go to', null, [['default', 'Last person'], ['root', 'Tree top']], l.startPerson, v => save('startPerson', v))),
-      group('What cards show',
+      group('Display',
+        segRow('Theme', null, [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], l.theme, v => save('theme', v)),
+        segRow('Text size', null, [['normal', 'Normal'], ['large', 'Large'], ['xlarge', 'XL']], l.text, v => save('text', v)),
+        segRow('Relation words', null, [['default', 'Default'], ['english', 'English'], ['local', 'Urdu']], l.terms, v => save('terms', v)),
+        selectRow('Date format', null, [['default', 'Default'], ...DATE_CHOICES], l.dateFormat, v => save('dateFormat', v))),
+      group('Startup',
+        selectRow('First view', null, [['default', 'Default'], ['last', 'Last used'], ...VIEW_CHOICES], l.startView, v => save('startView', v)),
+        segRow('Tree starts', null, [['default', 'Default'], ['collapsed', 'Closed'], ['expanded', 'Open']], l.startTree, v => save('startTree', v)),
+        segRow('Go to', null, [['default', 'Last person'], ['root', 'Top']], l.startPerson, v => save('startPerson', v))),
+      group('Cards show', switches(
         switchRow('Pictures', null, l.cardPics !== false, on => save('cardPics', on)),
-        switchRow('Phone and email', null, l.cardContact !== false, on => save('cardContact', on)),
+        switchRow('Contacts', null, l.cardContact !== false, on => save('cardContact', on)),
         switchRow('Address', null, l.cardAddress !== false, on => save('cardAddress', on)),
         switchRow('Notes', null, l.cardNotes !== false, on => save('cardNotes', on)),
-        switchRow('Serial number', null, l.cardSerial !== false, on => save('cardSerial', on))),
-      group('Dates and data',
-        selectRow('Date format', null, [['default', 'Family default'], ...DATE_CHOICES], l.dateFormat, v => save('dateFormat', v)),
-        h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, 'You are'), meBox),
+        switchRow('Serial number', null, l.cardSerial !== false, on => save('cardSerial', on)),
+        switchRow('Compact cards', null, !!l.compact, on => save('compact', on)),
+        switchRow('Less motion', null, effective('motion') === 'reduce', on => save('motion', on ? 'reduce' : 'normal')))),
+      group('This device',
         pickMe,
         h('div', { class: 'ps-actions set-actions' }, clearCopy, reset)));
   };
@@ -778,21 +771,21 @@ export function openSettings(startTab = 'local')
     const contact = (key, title) => switchRow(title, null, draft.contacts[key] !== false, on => { draft.contacts[key] = on; });
     return h('div', {},
       group('Name',
-        h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, 'Family name'), name),
-        h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, 'Tagline'), tagline)),
+        field('Family name', name),
+        field('Tagline', tagline)),
       group('New visitors',
         selectRow('First view', null, [['last', 'Last used'], ...VIEW_CHOICES], draft.defaultView, v => { draft.defaultView = v; }),
-        segRow('Relation words', null, [['english', 'English'], ['local', 'Urdu / Hindi']], draft.terms, v => { draft.terms = v; }),
+        segRow('Relation words', null, [['english', 'English'], ['local', 'Urdu']], draft.terms, v => { draft.terms = v; }),
         selectRow('Date format', null, DATE_CHOICES, draft.dateFormat, v => { draft.dateFormat = v; }),
-        segRow('Tree starts', null, [['collapsed', 'Collapsed'], ['expanded', 'Expanded']], draft.startTree, v => { draft.startTree = v; })),
-      group('Features',
+        segRow('Tree starts', null, [['collapsed', 'Closed'], ['expanded', 'Open']], draft.startTree, v => { draft.startTree = v; })),
+      group('Features', switches(
         feat('events', 'Events', null),
         feat('stats', 'Statistics', null),
         feat('timeline', 'Timeline', null),
         feat('news', "What's new", null),
-        feat('suggest', 'Suggest a correction', null)),
-      group('Visitors see',
-        contact('phone', 'Phone numbers'), contact('email', 'Email addresses'), contact('address', 'Addresses')),
+        feat('suggest', 'Suggestions', null))),
+      group('Visitors see', switches(
+        contact('phone', 'Phones'), contact('email', 'Emails'), contact('address', 'Addresses'))),
       saveBtn, msg,
       group('Danger', sureButton('trash', 'Delete tree', () => X.deleteTree().catch(e => say(msg, e.message)))));
   };
@@ -838,8 +831,8 @@ export function openSettings(startTab = 'local')
         try { await api(url(u.id), 'DELETE'); await draw(); } catch (e) { say(err, e.message, true); }
       }) : null;
       wrap.replaceChildren(group(u ? 'Edit user' : 'Add user',
-        h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, 'Name'), name),
-        h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, u ? 'New PIN' : 'PIN'), pin),
+        field('Name', name),
+        field(u ? 'New PIN' : 'PIN', pin),
         roleRow, branchBox,
         ...(u ? [switchRow('Disabled', null, d.disabled, on => { d.disabled = on; })] : []),
         h('div', { class: 'ps-actions set-actions' }, save, cancel, del)), err);
