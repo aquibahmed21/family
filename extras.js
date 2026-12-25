@@ -71,10 +71,23 @@ export function shareLink(serial)
   return u.toString();
 }
 
-export async function sharePerson(m, btn)
+export const sharePerson = (m, btn) => shareUrl(shareLink(m.serial), (m.name || 'Family member') + ' · family tree', btn);
+
+/** Opens sign-in with the family and name filled in. The PIN is never part of the link. */
+export function inviteLink(name)
 {
-  const url = shareLink(m.serial);
-  const title = (m.name || 'Family member') + ' · family tree';
+  const u = new URL(location.href);
+  u.search = '';
+  u.hash = '';
+  u.searchParams.set('family', currentFamily() || '');
+  u.searchParams.set('name', name);
+  u.searchParams.set('signin', '1');
+  return u.toString();
+}
+
+/** The phone's share sheet, else copy to the clipboard. */
+async function shareUrl(url, title, btn)
+{
   try
   {
     if (navigator.share) { await navigator.share({ title, url }); return; }
@@ -652,6 +665,20 @@ function switchRow(title, hint, on, onChange)
   return b;
 }
 
+/** A button that acts on the second tap. */
+function sureButton(icon, label, fn)
+{
+  const b = h('button', { type: 'button', class: 'ps-btn' });
+  const idle = () => { b.dataset.sure = ''; b.replaceChildren(h('i', { class: 'fas fa-' + icon }), ' ' + label); };
+  idle();
+  b.onclick = () =>
+  {
+    if (b.dataset.sure === '1') return fn();
+    b.dataset.sure = '1'; b.textContent = 'Tap again'; setTimeout(idle, 3000);
+  };
+  return b;
+}
+
 const group = (title, ...rows) => h('section', { class: 'set-group' }, h('h3', {}, title), ...rows);
 const canFamilySettings = () => ['admin', 'root'].includes(getSession()?.role);
 
@@ -676,8 +703,6 @@ export function openSettings(startTab = 'local')
   {
     const l = { ...LOCAL_DEFAULTS, ...readLocal() };
     const fam = familySettings();
-    const famTerms = fam.terms === 'local' ? 'Urdu / Hindi' : 'English';
-    const famView = VIEW_CHOICES.find(v => v[0] === fam.defaultView)?.[1] || 'the last one you used';
     const members = X ? X.members() : [];
     const me = X?.me();
     const meBox = h('div', { class: 'ps-actions' });
@@ -689,18 +714,14 @@ export function openSettings(startTab = 'local')
         ...(cur ? [h('button', { type: 'button', class: 'ps-btn', onclick: () => { X.setMe(null); drawMe(); } }, 'Clear')] : []));
     };
     drawMe();
-    const pickMe = X ? selectRow('Choose who you are', null, [['', 'Pick a person…'], ...members.map(m => [String(m.serial), `${m.name || 'Unnamed'} #${m.serial}`])], '', (v) => { if (v) { X.setMe(Number(v)); drawMe(); } }) : null;
-    const clearCopy = h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-broom' }), ' Clear the saved copy of the tree');
-    clearCopy.onclick = () =>
+    const pickMe = X ? selectRow('Who are you', null, [['', 'Pick a person…'], ...members.map(m => [String(m.serial), `${m.name || 'Unnamed'} #${m.serial}`])], '', (v) => { if (v) { X.setMe(Number(v)); drawMe(); } }) : null;
+    const clearCopy = sureButton('broom', 'Clear saved copy', () =>
     {
-      if (clearCopy.dataset.sure !== '1') { clearCopy.dataset.sure = '1'; clearCopy.textContent = 'Tap again to clear and reload'; setTimeout(() => { clearCopy.dataset.sure = ''; clearCopy.innerHTML = '<i class="fas fa-broom"></i> Clear the saved copy of the tree'; }, 3000); return; }
       try { Object.keys(localStorage).filter(k => k.startsWith('familyTreeData:')).forEach(k => localStorage.removeItem(k)); } catch (err) { /* blocked */ }
       location.reload();
-    };
-    const reset = h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-rotate-left' }), ' Reset all settings on this phone');
-    reset.onclick = () =>
+    });
+    const reset = sureButton('rotate-left', 'Reset settings', () =>
     {
-      if (reset.dataset.sure !== '1') { reset.dataset.sure = '1'; reset.textContent = 'Tap again to reset'; setTimeout(() => { reset.dataset.sure = ''; reset.innerHTML = '<i class="fas fa-rotate-left"></i> Reset all settings on this phone'; }, 3000); return; }
       writeLocal({});
       try { Object.keys(localStorage).filter(k => /^(me|lastPerson|lastSeen):/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (err) { /* blocked */ }
       applySettings();
@@ -708,31 +729,30 @@ export function openSettings(startTab = 'local')
       X?.refreshSettings?.();
       o.close();
       openSettings('local');
-    };
+    });
 
     return h('div', {},
       group('Look and reading',
         segRow('Theme', null, [['auto', 'Match phone', 'circle-half-stroke'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']], l.theme, v => save('theme', v)),
         segRow('Text size', null, [['normal', 'Normal'], ['large', 'Large'], ['xlarge', 'Extra large']], l.text, v => save('text', v)),
-        segRow('Relation words', `The family default is ${famTerms}.`, [['default', 'Family default'], ['english', 'English'], ['local', 'Urdu / Hindi']], l.terms, v => save('terms', v)),
-        switchRow('Less motion', 'Turns off animations and slides.', effective('motion') === 'reduce', on => save('motion', on ? 'reduce' : 'normal')),
-        switchRow('Compact cards', 'Tighter cards so more people fit on the screen.', !!l.compact, on => save('compact', on))),
+        segRow('Relation words', null, [['default', 'Family default'], ['english', 'English'], ['local', 'Urdu / Hindi']], l.terms, v => save('terms', v)),
+        switchRow('Less motion', null, effective('motion') === 'reduce', on => save('motion', on ? 'reduce' : 'normal')),
+        switchRow('Compact cards', null, !!l.compact, on => save('compact', on))),
       group('When the page opens',
-        selectRow('First view', `The family default is ${famView}.`, [['default', 'Family default'], ['last', 'The one I used last'], ...VIEW_CHOICES], l.startView, v => save('startView', v)),
+        selectRow('First view', null, [['default', 'Family default'], ['last', 'Last used'], ...VIEW_CHOICES], l.startView, v => save('startView', v)),
         segRow('Tree starts', null, [['default', 'Family default'], ['collapsed', 'Collapsed'], ['expanded', 'Expanded']], l.startTree, v => save('startTree', v)),
-        segRow('Go to', null, [['default', 'My last person'], ['root', 'The top of the tree']], l.startPerson, v => save('startPerson', v))),
+        segRow('Go to', null, [['default', 'Last person'], ['root', 'Tree top']], l.startPerson, v => save('startPerson', v))),
       group('What cards show',
         switchRow('Pictures', null, l.cardPics !== false, on => save('cardPics', on)),
         switchRow('Phone and email', null, l.cardContact !== false, on => save('cardContact', on)),
         switchRow('Address', null, l.cardAddress !== false, on => save('cardAddress', on)),
         switchRow('Notes', null, l.cardNotes !== false, on => save('cardNotes', on)),
-        switchRow('Serial number', 'The small #number next to a name.', l.cardSerial !== false, on => save('cardSerial', on))),
+        switchRow('Serial number', null, l.cardSerial !== false, on => save('cardSerial', on))),
       group('Dates and data',
-        selectRow('Date format', `The family default is ${DATE_CHOICES.find(d => d[0] === fam.dateFormat)?.[1] || ''}.`, [['default', 'Family default'], ...DATE_CHOICES], l.dateFormat, v => save('dateFormat', v)),
+        selectRow('Date format', null, [['default', 'Family default'], ...DATE_CHOICES], l.dateFormat, v => save('dateFormat', v)),
         h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, 'You are'), meBox),
         pickMe,
-        h('div', { class: 'ps-actions set-actions' }, clearCopy, reset)),
-      h('p', { class: 'auth-hint' }, 'These settings stay on this phone.'));
+        h('div', { class: 'ps-actions set-actions' }, clearCopy, reset)));
   };
 
   const familyPane = () =>
@@ -744,7 +764,7 @@ export function openSettings(startTab = 'local')
     const name = h('input', { class: 'auth-input', type: 'text', maxlength: 80, value: doc.familyName || '' });
     const tagline = h('input', { class: 'auth-input', type: 'text', maxlength: 120, placeholder: 'Discover your heritage, preserve your legacy', value: doc.tagline || '' });
     const msg = status();
-    const saveBtn = h('button', { type: 'button', class: 'auth-btn' }, 'Save family settings');
+    const saveBtn = h('button', { type: 'button', class: 'auth-btn' }, 'Save');
     saveBtn.onclick = () =>
     {
       doc.familyName = name.value.trim() || doc.familyName || 'Family Tree';
@@ -754,29 +774,29 @@ export function openSettings(startTab = 'local')
       applySettings();
       X.refreshSettings?.();
       renderOverview();
-      say(msg, 'Saved for everyone.', false);
+      say(msg, 'Saved', false);
     };
     const feat = (key, title, hint) => switchRow(title, hint, draft.features[key] !== false, on => { draft.features[key] = on; });
     const contact = (key, title) => switchRow(title, null, draft.contacts[key] !== false, on => { draft.contacts[key] = on; });
     return h('div', {},
       group('Name',
         h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, 'Family name'), name),
-        h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, 'Line under the name'), tagline)),
-      group('Default look for new visitors',
-        selectRow('First view', 'People can pick their own in Settings.', [['last', 'The one they used last'], ...VIEW_CHOICES], draft.defaultView, v => { draft.defaultView = v; }),
+        h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, 'Tagline'), tagline)),
+      group('New visitors',
+        selectRow('First view', null, [['last', 'Last used'], ...VIEW_CHOICES], draft.defaultView, v => { draft.defaultView = v; }),
         segRow('Relation words', null, [['english', 'English'], ['local', 'Urdu / Hindi']], draft.terms, v => { draft.terms = v; }),
         selectRow('Date format', null, DATE_CHOICES, draft.dateFormat, v => { draft.dateFormat = v; }),
         segRow('Tree starts', null, [['collapsed', 'Collapsed'], ['expanded', 'Expanded']], draft.startTree, v => { draft.startTree = v; })),
       group('Features',
-        feat('events', 'Events', 'The Events tab and event dates in Upcoming.'),
-        feat('stats', 'Statistics', 'The Stats tab.'),
-        feat('timeline', 'Timeline', 'The Timeline tab.'),
-        feat('news', "What's new", 'The New tab and its red dot.'),
-        feat('suggest', 'Suggest a correction', 'Lets visitors send corrections to the admin inbox.')),
-      group('Shown to visitors (people who are not signed in)',
-        contact('phone', 'Phone numbers'), contact('email', 'Email addresses'), contact('address', 'Addresses'),
-        h('p', { class: 'auth-hint' }, 'Signed-in people always see everything. Hidden details are removed by the server, not just covered up.')),
-      saveBtn, msg);
+        feat('events', 'Events', null),
+        feat('stats', 'Statistics', null),
+        feat('timeline', 'Timeline', null),
+        feat('news', "What's new", null),
+        feat('suggest', 'Suggest a correction', null)),
+      group('Visitors see',
+        contact('phone', 'Phone numbers'), contact('email', 'Email addresses'), contact('address', 'Addresses')),
+      saveBtn, msg,
+      group('Danger', sureButton('trash', 'Delete tree', () => X.deleteTree().catch(e => say(msg, e.message)))));
   };
 
   // ---- Users: add people, change role, disable, new PIN, delete ----
@@ -815,12 +835,10 @@ export function openSettings(startTab = 'local')
         catch (e) { say(err, e.message, true); }
       };
       const cancel = h('button', { type: 'button', class: 'ps-btn', onclick: () => draw() }, 'Cancel');
-      const del = u ? h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-trash' }), ' Delete') : null;
-      if (del) del.onclick = async () =>
+      const del = u ? sureButton('trash', 'Delete', async () =>
       {
-        if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Tap again'; setTimeout(() => { del.dataset.sure = ''; del.innerHTML = '<i class="fas fa-trash"></i> Delete'; }, 3000); return; }
         try { await api(url(u.id), 'DELETE'); await draw(); } catch (e) { say(err, e.message, true); }
-      };
+      }) : null;
       wrap.replaceChildren(group(u ? 'Edit user' : 'Add user',
         h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, 'Name'), name),
         h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, u ? 'New PIN' : 'PIN'), pin),
@@ -844,6 +862,7 @@ export function openSettings(startTab = 'local')
             h('span', { class: 'usr-name' }, h('strong', {}, u.label), h('small', {}, where.slice(3))),
             h('span', { class: 'usr-chip ' + u.role }, ROLE_NAMES[u.role]),
             u.disabled ? h('span', { class: 'usr-chip off' }, 'Off') : null,
+            h('button', { type: 'button', class: 'ps-btn usr-edit', 'aria-label': 'Invite', title: 'Invite', onclick: (e) => shareUrl(inviteLink(u.label), 'Family tree invite', e.currentTarget) }, h('i', { class: 'fas fa-link' })),
             locked ? null : h('button', { type: 'button', class: 'ps-btn usr-edit', 'aria-label': 'Edit', onclick: () => form(u) }, h('i', { class: 'fas fa-pen' })));
         }) : [h('div', { class: 'usr-empty' }, h('i', { class: 'fas fa-users' }), h('span', {}, 'No users'))])),
         add, msg);

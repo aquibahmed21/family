@@ -36,4 +36,9 @@ Homepage: https://aquibahmed21.github.io/family
 - **Branch editors:** a writer can be limited to one person's descendants. Other cards lose their edit buttons, and the server refuses changes outside the branch.
 - **Users** (Settings, admin and root): list people with role, add one (name, PIN, role, and for a writer an optional person to limit them to), change role, set a new PIN, switch off, delete. An admin manages viewers and writers of their own family; only root manages admins.
 - **Start tree:** on an empty family a writer sees *Start tree* to add the first person.
+- **Safe saving:** a save against an out-of-date tree is refused and the page reloads. A removed tree is never re-uploaded by itself; a writer is offered *Use saved copy*.
+- **Account:** *Change PIN*; root also *Rename family* and *Delete family* (type the name).
+- **Delete tree:** Settings, Family, *Delete tree* (the version stays in history).
+- **Invite link:** the link button on a user row shares sign-in with family and name filled in, never the PIN.
+- **Install:** add to the home screen; opens without a connection using the copy kept in the browser.
 - **This is me:** on any profile, tap *This is me*. Cards, the directory and search then say how everyone is related to you ("your paternal aunt"), and Connections starts from you. It is remembered on that phone only, for visitors too. Settings can switch the words to Urdu / Hindi (dada, nani, chacha, mamu, khala, phupho…) and clear the choice.

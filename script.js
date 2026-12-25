@@ -1,5 +1,5 @@
 import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
-import { serverFetch, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, getSession, adoptSharedFamily, forgetMissingFamily, CHOOSE_FAMILY } from './session.js';
+import { serverFetch, api, showLogin, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, getSession, adoptSharedFamily, forgetMissingFamily, CHOOSE_FAMILY } from './session.js';
 import { setFamilyDoc, applySettings, effective, formatYMD } from './settings.js';
 import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate } from './extras.js';
 
@@ -22,10 +22,14 @@ document.addEventListener('DOMContentLoaded', async function ()
   const params = new URLSearchParams(location.search);
   adoptSharedFamily(params.get('family'));
   const signedIn = !!getSession();
+  // an invite link opens the sign-in box with the family and name filled in (never the PIN)
+  const invited = !signedIn && params.has('signin') ? { name: params.get('name') || '' } : null;
+  if (params.has('signin')) history.replaceState(null, '', location.pathname);
   const container = document.querySelector(".container");
   container.setAttribute("role", uiRole());
   if (!signedIn) container.setAttribute("data-public", "");
   mountAccountUI();
+  if (invited) showLogin('', invited);
   if (!currentFamily())
   {
     // No family chosen yet (a first-time visitor, or root): pick one
@@ -826,40 +830,64 @@ function renderDiagramPerson(member, path)
     </li>`;
 }
 
-// An empty family: let a writer add the first person (head) to begin the tree
-function offerStartTree()
+// Draws the tree held in `data`
+function showTree()
+{
+  document.getElementById('loadingState').style.display = 'none';
+  applyViewVisibility();
+  initialTree();
+  document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
+  afterTreeLoaded();
+}
+
+// An empty family: a writer may add the first person, or bring back the copy this browser kept
+function offerStartTree(serverDoc)
 {
   const box = document.getElementById('loadingState');
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'btn btn-primary';
-  btn.style.marginTop = '1rem';
-  btn.innerHTML = '<i class="fas fa-plus"></i> Start tree';
-  btn.addEventListener('click', () =>
+  const offer = (icon, label, fn) =>
   {
-    data = { familyName: localStorage.getItem('fam_family_name') || '', rootPerson: { serial: 1, name: '', spouses: [], children: [] }, date: Date.now() };
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-primary';
+    btn.style.marginTop = '.5rem';
+    btn.innerHTML = `<i class="fas fa-${icon}"></i> ${label}`;
+    btn.addEventListener('click', fn);
+    box.append(btn);
+  };
+  offer('plus', 'Start tree', () =>
+  {
+    data = { ...serverDoc, familyName: serverDoc.familyName || localStorage.getItem('fam_family_name') || '', rootPerson: { serial: 1, name: '', spouses: [], children: [] }, date: Date.now() };
     startingTree = true;
-    box.style.display = 'none';
-    applyViewVisibility();
-    initialTree();
-    afterTreeLoaded();
+    showTree();
     showModal('edit', 'root');
   });
-  box.append(document.createElement('br'), btn);
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem(oldKey())); } catch (e) { /* none */ }
+  if (kept?.rootPerson) offer('clock-rotate-left', 'Use saved copy', () => { data = kept; showTree(); uploadDataToServer(); });
 }
 let startingTree = false;
+const oldKey = () => localKey() + ':old';
+
+// Takes the whole tree away (the server keeps the version in its history)
+async function deleteTree()
+{
+  const { rootPerson, ...rest } = data;
+  await saving;
+  await api(familyPath() + '?base=' + serverDate, 'POST', { ...rest, date: Date.now() });
+  localStorage.removeItem(localKey());
+  localStorage.removeItem(oldKey());
+  location.reload();
+}
 
 // Load family tree data
 function loadFamilyTree()
 {
   data = retrieveJsonLocally();
+  if (data && !data.rootPerson) data = null;
   if (data)
   {
-    document.getElementById('loadingState').style.display = 'none';
-    applyViewVisibility();
-    initialTree();
-    document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
-    afterTreeLoaded();
+    serverDate = data.date || 0;
+    showTree();
   }
   serverFetch(familyPath())
     .then(response =>
@@ -877,27 +905,29 @@ function loadFamilyTree()
     .then(json =>
     {
       if (json === null) return;
+      serverDate = json?.date || 0;
       if (!json || !json.rootPerson)
       {
-        // The server has no tree for this family yet. Never let that wipe a tree kept in this browser.
-        if (data && data.rootPerson && canWrite()) { uploadDataToServer(); return; }
-        if (data && data.rootPerson) return;
+        // The tree was removed on the server. Keep this browser's copy aside; never upload it by itself.
+        if (data && data.rootPerson)
+        {
+          localStorage.setItem(oldKey(), JSON.stringify(data));
+          localStorage.removeItem(localKey());
+          location.reload();
+          return;
+        }
         document.getElementById('loadingState').innerHTML = `
             <i class="fas fa-circle-info" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
             No tree yet
           `;
-        if (canWrite() && getSession()?.branch == null) offerStartTree();
+        if (canWrite() && getSession()?.branch == null) offerStartTree(json || {});
         return;
       }
       if (isUpdateRequired(json) || (!data && json))
       {
         data = json;
         storeJsonLocally(data);
-        document.getElementById('loadingState').style.display = 'none';
-        applyViewVisibility();
-        initialTree();
-        document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
-        afterTreeLoaded();
+        showTree();
       }
       else
       {
@@ -956,6 +986,7 @@ function afterTreeLoaded()
     },
     doc: () => data,
     save: uploadDataToServer,
+    deleteTree,
     changed: () => { invalidateRelationIndex(); renderTree(); updateStats(); uploadDataToServer(); },
     bulkAdd: bulkAddPeople
   });
@@ -2918,31 +2949,34 @@ function bulkAddPeople(parentPath, people)
   return added;
 }
 
+// `serverDate` is the date of the tree the server holds, as this page last saw it. Every save names it, so
+// a change made elsewhere is never silently overwritten. Saves go one after another.
+let serverDate = 0;
+let saving = Promise.resolve();
+
 function uploadDataToServer()
 {
-  if (!canWrite()) return;      // read-only visitors and viewers never write
+  if (!canWrite()) return saving;      // read-only visitors and viewers never write
   data.date = new Date().getTime();
   document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
+  const sent = data.date;
   const jsonStr = JSON.stringify(data, null, 2);
-  serverFetch(familyPath(), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: jsonStr
-  }).then(response =>
+  saving = saving.then(async () =>
   {
-    if (response.ok)
+    const response = await serverFetch(familyPath() + '?base=' + serverDate, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: jsonStr });
+    if (response.status === 409)
     {
-      console.log('Family tree exported successfully!');
-    } else
-    {
-      alert('Error exporting family tree: ' + response.statusText);
+      localStorage.removeItem(localKey());
+      alert('Changed elsewhere, reloading');
+      location.reload();
+      return new Promise(() => {});     // the page is going away: nothing else may be sent
     }
-  }).catch(error =>
-  {
-    alert('Error exporting family tree: ' + error.message);
-  });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
+    serverDate = sent;
+    localStorage.setItem(localKey(), jsonStr);
+    localStorage.removeItem(oldKey());
+  }).catch(error => alert('Save failed: ' + error.message));
+  return saving;
 }
 
 // Delete member
@@ -3416,3 +3450,6 @@ document.addEventListener('click', (e) =>
   if (list.length) openPhotoViewer(list, 0);
   else if (/^https?:\/\//i.test(m.image || '')) window.open(m.image, '_blank', 'noopener');
 });
+
+// Installable, and readable without a connection (the tree itself is kept in localStorage)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register(import.meta.env.BASE_URL.replace(/\/?$/, '/') + 'sw.js').catch(() => {});

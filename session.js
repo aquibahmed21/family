@@ -179,15 +179,19 @@ function purgePrivateCaches()
 let loginBox = null;
 
 /** The sign-in dialog. Optional: closing it leaves the site read-only. */
-export function showLogin(message)
+const pinInput = (placeholder) => h('input', { class: 'auth-input usr-pin', type: 'text', inputmode: 'numeric', placeholder, autocomplete: 'off', required: true });
+
+/** `invite` ({ name }) pre-fills the name from an invite link. */
+export function showLogin(message, invite)
 {
   if (loginBox) { say(loginBox.msg, message || ''); return; }
   const msg = status();
   const id = h('input', { class: 'auth-input', placeholder: 'Family or name', value: store.get(PUBLIC_FAMILY_KEY) || '', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true });
-  const pin = h('input', { class: 'auth-input usr-pin', type: 'text', inputmode: 'numeric', placeholder: 'PIN', autocomplete: 'off', required: true });
+  const pin = pinInput('PIN');
   const who = h('input', { class: 'auth-input', placeholder: 'Name', autocomplete: 'name', hidden: true });   // shown only when several people share a PIN
   const go = h('button', { class: 'auth-btn', type: 'submit' }, 'Sign in');
-  const form = h('form', { class: 'auth-form' }, h('p', { class: 'auth-hint' }, 'Sign in with your family ID and PIN to see more and make changes. Without signing in, the site is read-only.'), id, pin, who, go, msg);
+  if (invite?.name) { who.value = invite.name; who.hidden = false; }
+  const form = h('form', { class: 'auth-form' }, id, pin, who, go, msg);
   form.addEventListener('submit', async e =>
   {
     e.preventDefault();
@@ -225,7 +229,7 @@ export async function openFamilyChooser(blocking = false)
 {
   const msg = status();
   const list = h('div', { class: 'acct-actions' }, h('p', { class: 'auth-hint' }, 'Loading…'));
-  const body = h('div', { class: 'auth-form acct' }, h('p', { class: 'auth-hint' }, 'Pick a family to open its tree. You can look around without signing in.'), list, msg);
+  const body = h('div', { class: 'auth-form acct' }, list, msg);
   const o = overlay(CHOOSE_FAMILY, body, { closable: !blocking });
   try
   {
@@ -249,26 +253,71 @@ export async function openFamilyChooser(blocking = false)
   return o;
 }
 
-/** Root only: a family starts as just a name. The server makes the id; root can then open it and add PINs. */
-function openNewFamily()
+/** A small dialog: some fields, one button. `submit` may throw; its message is shown under the button. */
+function formDialog(title, fields, label, submit)
 {
-  const name = h('input', { class: 'auth-input', placeholder: 'Family name', maxlength: 80, required: true });
-  const go = h('button', { class: 'auth-btn', type: 'submit' }, 'Create');
+  const go = h('button', { class: 'auth-btn', type: 'submit' }, label);
   const msg = status();
-  const form = h('form', { class: 'auth-form' }, name, go, msg);
+  const form = h('form', { class: 'auth-form' }, ...fields, go, msg);
+  const o = overlay(title, form);
   form.addEventListener('submit', async e =>
   {
     e.preventDefault(); go.disabled = true; say(msg, '');
-    try
-    {
-      const out = await api('/families', 'POST', { name: name.value.trim() });
-      store.set(ROOT_FAMILY_KEY, out.id); store.set(FAMILY_NAME_KEY, name.value.trim());
-      location.reload();                  // open the new family
-    }
+    try { await submit({ msg, close: o.close }); }
     catch (err) { say(msg, err.message); go.disabled = false; }
   });
-  overlay('New family', form);
-  setTimeout(() => name.focus(), 50);
+  setTimeout(() => fields[0].focus(), 50);
+}
+const nameInput = (value = '') => h('input', { class: 'auth-input', placeholder: 'Family name', maxlength: 80, value, autocomplete: 'off', required: true });
+
+/** Root only: a family starts as just a name. The server makes the id; root can then open it and add PINs. */
+function openNewFamily()
+{
+  const name = nameInput();
+  formDialog('New family', [name], 'Create', async () =>
+  {
+    const out = await api('/families', 'POST', { name: name.value.trim() });
+    store.set(ROOT_FAMILY_KEY, out.id); store.set(FAMILY_NAME_KEY, name.value.trim());
+    location.reload();                  // open the new family
+  });
+}
+
+function openRenameFamily(id)
+{
+  const name = nameInput(store.get(FAMILY_NAME_KEY) || id);
+  formDialog('Rename family', [name], 'Save', async () =>
+  {
+    await api('/family/' + encodeURIComponent(id), 'PATCH', { name: name.value.trim() });
+    store.set(FAMILY_NAME_KEY, name.value.trim());
+    location.reload();
+  });
+}
+
+/** Removes the family with its tree, photos and history, so the name has to be typed first. */
+function openDeleteFamily(id)
+{
+  const current = store.get(FAMILY_NAME_KEY) || id;
+  const name = nameInput();
+  name.placeholder = 'Type ' + current;
+  formDialog('Delete family', [name], 'Delete', async () =>
+  {
+    if (name.value.trim() !== current) throw new Error('Name differs');
+    await api('/family/' + encodeURIComponent(id), 'DELETE');
+    [ROOT_FAMILY_KEY, PUBLIC_FAMILY_KEY, FAMILY_NAME_KEY, CACHE_PREFIX + ':' + id].forEach(store.del);
+    location.reload();
+  });
+}
+
+function openChangePin()
+{
+  const current = pinInput('Current PIN'), next = pinInput('New PIN');
+  formDialog('Change PIN', [current, next], 'Save', async ({ msg, close }) =>
+  {
+    const out = await api('/auth/change-pin', 'POST', { current: current.value, pin: next.value });
+    setSession({ ...getSession(), token: out.token });   // the old token stops working with the old PIN
+    say(msg, 'PIN changed', false);
+    setTimeout(close, 900);
+  });
 }
 
 // ---- header chips + dialogs -----------------------------------------------------------------
@@ -281,7 +330,7 @@ export function mountAccountUI()
   {
     document.getElementById('acctLabel').textContent = s ? `${s.label} · ${s.role}` : 'Sign in';
     btn.querySelector('i').className = 'fas ' + (s ? 'fa-user-circle' : 'fa-right-to-bracket');
-    btn.title = s ? 'Account' : 'Sign in with your family ID and PIN';
+    btn.title = s ? 'Account' : 'Sign in';
     btn.hidden = false;
     btn.onclick = s ? openAccount : () => showLogin();
   }
@@ -322,7 +371,10 @@ export function openAccount()
 
   const actions = [
     ['admin', 'root'].includes(s.role) && fam ? action('inbox', 'Suggestions & history', () => { o.close(); import('./extras.js').then(m => m.openManage()); }) : null,
-    s.role === 'root' ? action('people-roof', 'Switch family', () => { o.close(); openFamilyChooser(false); }) : null
+    action('key', 'Change PIN', () => { o.close(); openChangePin(); }),
+    s.role === 'root' ? action('people-roof', 'Switch family', () => { o.close(); openFamilyChooser(false); }) : null,
+    s.role === 'root' && fam ? action('pen', 'Rename family', () => { o.close(); openRenameFamily(fam); }) : null,
+    s.role === 'root' && fam ? action('trash', 'Delete family', () => { o.close(); openDeleteFamily(fam); }, 'danger') : null
   ].filter(Boolean);
 
   body.append(
