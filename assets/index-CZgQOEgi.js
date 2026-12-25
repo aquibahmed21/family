@@ -5318,13 +5318,41 @@ function openPerson(path) {
     lineageSection(path),
     storyBox,
     notesBox,
-    grid
+    grid,
+    writerSection(m)
   );
   const o = overlay("Profile", body);
   o.box.classList.add("ps-overlay");
   hydratePictures(body);
   window.__personPath = path;
   return o;
+}
+function writerSection(m) {
+  var _a2;
+  if (!["admin", "root"].includes((_a2 = getSession()) == null ? void 0 : _a2.role) || m.serial == null) return null;
+  const box = h("section", { class: "ps-section", hidden: true });
+  const url2 = `/family/${encodeURIComponent(currentFamily())}/users`;
+  const msg = status();
+  const draw = async () => {
+    const writers = (await api(url2)).filter((u) => u.role === "writer");
+    box.hidden = !writers.length;
+    const elsewhere = (u) => {
+      var _a3;
+      return u.person == null || u.person === m.serial ? null : ((_a3 = X.members().find((x) => x.serial === u.person)) == null ? void 0 : _a3.name) || "#" + u.person;
+    };
+    box.replaceChildren(h("h3", {}, "Writer"), switches(...writers.map((u) => switchRow(u.label, elsewhere(u), u.person === m.serial, async (on2) => {
+      try {
+        await api(`${url2}/${u.id}`, "PATCH", { person: on2 ? m.serial : null });
+        await draw();
+      } catch (e) {
+        await draw();
+        say(msg, e.message);
+      }
+    }))), msg);
+  };
+  draw().catch(() => {
+  });
+  return box;
 }
 const SUGGEST_LABELS = {
   name: "Name",
@@ -5842,7 +5870,7 @@ function switchRow(title, hint, on2, onChange) {
   const b = h(
     "button",
     { type: "button", class: "set-switch" + (on2 ? " on" : ""), role: "switch", "aria-checked": String(!!on2) },
-    h("span", { class: "set-switch-text" }, h("strong", {}, title), null),
+    h("span", { class: "set-switch-text" }, h("strong", {}, title), hint ? h("small", {}, hint) : null),
     h("span", { class: "set-knob" })
   );
   b.onclick = () => {
