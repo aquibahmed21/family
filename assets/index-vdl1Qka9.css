@@ -4241,7 +4241,22 @@ html[data-hide-pics] .member-card .avatar img + i[hidden] { display: inline-bloc
 .no-family strong { color: var(--text-primary); }
 html[data-empty] .view-row, html[data-empty] .header-stats .stat-pill:not(.acct-chip) { display: none; }
 
-.usr-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--border-color); }
-.usr-name { display: grid; }
-.usr-name small { color: var(--text-secondary); }
-.usr-row + .auth-btn, .set-group + .auth-btn { margin-top: .75rem; }
+.usr-row { display: flex; align-items: center; gap: .7rem; padding: .65rem 0; border-top: 1px solid var(--border-color); }
+.usr-row:first-of-type { border-top: 0; }
+.usr-row.off { opacity: .6; }
+.usr-avatar { flex: none; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: linear-gradient(135deg, var(--primary-color), var(--primary-light)); color: #fff; font: 600 1rem var(--font-display); }
+.usr-name { display: grid; flex: 1; min-width: 0; }
+.usr-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usr-name small { color: var(--text-muted); font-size: .8rem; }
+.usr-name small:empty { display: none; }
+.usr-chip { flex: none; padding: .15rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 600; letter-spacing: .02em; border: 1px solid var(--border-color); color: var(--text-secondary); }
+.usr-chip.admin { background: color-mix(in srgb, var(--warning-color) 16%, transparent); color: var(--warning-color); border-color: transparent; }
+.usr-chip.writer { background: color-mix(in srgb, var(--primary-color) 18%, transparent); color: var(--primary-light); border-color: transparent; }
+.usr-chip.off { border-style: dashed; }
+.usr-edit { flex: none; width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.usr-empty { display: grid; justify-items: center; gap: .5rem; padding: 1.2rem 0; color: var(--text-muted); }
+.usr-empty i { font-size: 1.6rem; opacity: .6; }
+.usr-pin { -webkit-text-security: disc; letter-spacing: .25em; }
+.usr-add { width: 100%; justify-content: center; margin-top: .75rem; }
+#loadingState { flex-direction: column; gap: .5rem; text-align: center; }
+.set-group .set-actions { margin-top: .4rem; }

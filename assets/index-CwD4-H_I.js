@@ -5956,8 +5956,8 @@ function openSettings(startTab = "local") {
     const url2 = (uid) => `/family/${encodeURIComponent(fam)}/users` + (uid ? "/" + uid : "");
     const form = (u) => {
       const d = { label: (u == null ? void 0 : u.label) || "", role: (u == null ? void 0 : u.role) || "viewer", branch: (u == null ? void 0 : u.branch) != null ? String(u.branch) : "", disabled: !!(u == null ? void 0 : u.disabled) };
-      const name = h("input", { class: "auth-input", type: "text", maxlength: 40, value: d.label });
-      const pin = h("input", { class: "auth-input", type: "password", inputmode: "numeric", maxlength: 12, autocomplete: "new-password", placeholder: u ? "Leave empty" : "4-12 digits" });
+      const name = h("input", { class: "auth-input", type: "text", maxlength: 40, autocomplete: "off", value: d.label });
+      const pin = h("input", { type: "text", inputmode: "numeric", maxlength: 12, autocomplete: "off", class: "auth-input usr-pin", placeholder: u ? "Leave empty" : "4-12 digits" });
       const branchBox = h("div", {});
       const drawBranch = () => branchBox.replaceChildren(...d.role === "writer" ? [selectRow("Can edit", null, branchOpts, d.branch, (v) => {
         d.branch = v;
@@ -6023,17 +6023,21 @@ function openSettings(startTab = "local") {
         wrap.replaceChildren(h("p", { class: "auth-hint" }, e.message));
         return;
       }
-      const add = h("button", { type: "button", class: "auth-btn", onclick: () => form(null) }, h("i", { class: "fas fa-plus" }), " Add user");
+      const add = h("button", { type: "button", class: "auth-btn usr-add", onclick: () => form(null) }, h("i", { class: "fas fa-plus" }), " Add user");
       wrap.replaceChildren(
         group("Users", ...list.length ? list.map((u) => {
           const locked = u.role === "admin" && !isRoot;
+          const where = u.branch != null ? " · " + branchName(u.branch) : "";
           return h(
             "div",
-            { class: "usr-row" },
-            h("span", { class: "usr-name" }, h("strong", {}, u.label), h("small", {}, ROLE_NAMES[u.role] + (u.branch != null ? " · " + branchName(u.branch) : "") + (u.disabled ? " · Off" : ""))),
-            locked ? null : h("button", { type: "button", class: "ps-btn", "aria-label": "Edit", onclick: () => form(u) }, h("i", { class: "fas fa-pen" }))
+            { class: "usr-row" + (u.disabled ? " off" : "") },
+            h("span", { class: "usr-avatar" }, (u.label || "?").charAt(0).toUpperCase()),
+            h("span", { class: "usr-name" }, h("strong", {}, u.label), h("small", {}, where.slice(3))),
+            h("span", { class: "usr-chip " + u.role }, ROLE_NAMES[u.role]),
+            u.disabled ? h("span", { class: "usr-chip off" }, "Off") : null,
+            locked ? null : h("button", { type: "button", class: "ps-btn usr-edit", "aria-label": "Edit", onclick: () => form(u) }, h("i", { class: "fas fa-pen" }))
           );
-        }) : [h("p", { class: "auth-hint" }, "No users")]),
+        }) : [h("div", { class: "usr-empty" }, h("i", { class: "fas fa-users" }), h("span", {}, "No users"))]),
         add,
         msg
       );
@@ -6044,7 +6048,7 @@ function openSettings(startTab = "local") {
   const draw = (which) => {
     tab = which;
     tabs.replaceChildren(
-      h("button", { type: "button", class: "mg-tab" + (tab === "local" ? " on" : ""), onclick: () => draw("local") }, "On this phone"),
+      h("button", { type: "button", class: "mg-tab" + (tab === "local" ? " on" : ""), onclick: () => draw("local") }, "Phone"),
       ...canFamilySettings() ? [h("button", { type: "button", class: "mg-tab" + (tab === "family" ? " on" : ""), onclick: () => draw("family") }, "Family")] : [],
       ...canFamilySettings() && currentFamily() ? [h("button", { type: "button", class: "mg-tab" + (tab === "users" ? " on" : ""), onclick: () => draw("users") }, "Users")] : []
     );
