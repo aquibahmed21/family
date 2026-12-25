@@ -17,8 +17,8 @@
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <!-- Stylesheet -->
-  <script type="module" crossorigin src="/family/assets/index-CsV5wSDL.js"></script>
-  <link rel="stylesheet" crossorigin href="/family/assets/index-C6Rp06Nu.css">
+  <script type="module" crossorigin src="/family/assets/index-CSsnn45k.js"></script>
+  <link rel="stylesheet" crossorigin href="/family/assets/index-D7e74koq.css">
 </head>
 
 <body>
@@ -144,7 +144,7 @@
           <i class="fas fa-chevron-down insights-caret"></i>
         </button>
         <div class="stats-panel menu-panel" id="dataPanel" hidden>
-          <button type="button" class="menu-item" onclick="exportJSON()">
+          <button type="button" class="menu-item root-only" onclick="exportJSON()">
             <i class="fas fa-download"></i> Export JSON
           </button>
           <button type="button" class="menu-item" onclick="openBulkAdd()">
@@ -153,7 +153,7 @@
           <button type="button" class="menu-item" onclick="openChecks()">
             <i class="fas fa-clipboard-check"></i> Check data &amp; duplicates
           </button>
-          <label class="menu-item">
+          <label class="menu-item root-only">
             <i class="fas fa-upload"></i> Import JSON
             <input type="file" id="importFile" accept=".json" hidden onchange="importJSON(event)">
           </label>
@@ -309,6 +309,11 @@
                   <span><i class="fas fa-venus"></i> Female</span>
                 </label>
               </div>
+            </div>
+
+            <div class="form-group" id="markGroup" hidden>
+              <label class="form-label" for="markSelect">Mark</label>
+              <select name="mark" id="markSelect" class="form-control"><option value="">Public</option><option value="protected">Protected</option><option value="private">Private</option></select>
             </div>
 
             <div class="form-group" id="coParentGroup" hidden>

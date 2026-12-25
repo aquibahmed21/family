@@ -4454,7 +4454,11 @@ const PUBLIC_FAMILY_KEY = "fam_public_family";
 const CHOOSE_FAMILY = "Choose a family";
 const FAMILY_NAME_KEY = "fam_family_name";
 const NOTICE_KEY = "fam_notice";
-const CACHE_PREFIX = "familyTreeData";
+const CACHE_PREFIX = "familyTree2";
+try {
+  Object.keys(localStorage).filter((k) => k.startsWith("familyTreeData")).forEach((k) => localStorage.removeItem(k));
+} catch (e) {
+}
 const store = {
   get(k) {
     try {
@@ -4665,7 +4669,7 @@ function showLogin(message, invite) {
         return;
       }
       if (!r.ok) throw new Error(out.error || "sign-in failed (" + r.status + ")");
-      setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label, branch: out.branch ?? null });
+      setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label, person: out.person ?? null });
       if (out.role === "root" && !store.get(ROOT_FAMILY_KEY) && store.get(PUBLIC_FAMILY_KEY)) store.set(ROOT_FAMILY_KEY, store.get(PUBLIC_FAMILY_KEY));
       location.reload();
     } catch (err) {
@@ -4831,7 +4835,7 @@ function openAccount() {
       o.close();
       openFamilyChooser(false);
     }) : null,
-    s.role === "root" && fam ? action("pen", "Rename family", () => {
+    (s.role === "root" || s.role === "admin") && fam ? action("pen", "Rename family", () => {
       o.close();
       openRenameFamily(fam);
     }) : null,
@@ -4943,6 +4947,52 @@ function hydratePictures(root = document) {
     });
   });
 }
+const SKIP = ["serial", "spouses", "children", "links", "coParent", "mark", "_scope"];
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function index(doc) {
+  const map = /* @__PURE__ */ new Map();
+  (function walk(p, parent, rel) {
+    if (!p) return;
+    map.set(p.serial, { p, parent, rel });
+    (p.spouses || []).forEach((s) => walk(s, p, "spouse"));
+    (p.children || []).forEach((c) => walk(c, p, "child"));
+  })(doc == null ? void 0 : doc.rootPerson, null, "");
+  return map;
+}
+function diffOps(saved, next) {
+  var _a2;
+  const before = index(saved);
+  const ops = [];
+  for (const [serial, { p, parent, rel }] of index(next)) {
+    const old = (_a2 = before.get(serial)) == null ? void 0 : _a2.p;
+    if (!old) {
+      if (parent && before.has(parent.serial)) ops.push({ op: "add", parent: parent.serial, rel, person: p });
+      continue;
+    }
+    const set = {}, unset = [];
+    for (const k of Object.keys(p)) if (!SKIP.includes(k) && !same(p[k], old[k])) set[k] = p[k];
+    for (const k of Object.keys(old)) if (!SKIP.includes(k) && !(k in p)) unset.push(k);
+    if (p.coParent != null && p.coParent !== old.coParent) set.coParent = p.coParent;
+    if (p.coParent == null && old.coParent != null) ops.push({ op: "unlink", serial, type: "coparent" });
+    if (Object.keys(set).length || unset.length) ops.push({ op: "edit", serial, set, unset });
+    const has = (list, l) => (list || []).some((x) => x.type === l.type && x.serial === l.serial);
+    for (const l of p.links || []) if (!has(old.links, l)) ops.push({ op: "link", serial, type: l.type, other: l.serial });
+    for (const l of old.links || []) if (!has(p.links, l)) ops.push({ op: "unlink", serial, type: l.type, other: l.serial });
+  }
+  return ops;
+}
+function renumber(doc, ids) {
+  const real = (s) => ids[s] ?? s;
+  const fresh = new Set(Object.keys(ids).map(Number));
+  const nodes = [...index(doc).values()];
+  for (const { p } of nodes) {
+    if (fresh.has(p.serial)) p.serial = real(p.serial);
+    if (p.coParent != null) p.coParent = real(p.coParent);
+    (p.links || []).forEach((l) => {
+      l.serial = real(l.serial);
+    });
+  }
+}
 const KEY = "fam_display";
 const LOCAL_DEFAULTS = {
   theme: "auto",
@@ -4966,7 +5016,8 @@ const FAMILY_DEFAULTS = {
   dateFormat: "dmy",
   startTree: "collapsed",
   features: { events: true, stats: true, timeline: true, news: true, suggest: true },
-  contacts: { phone: true, email: true, address: true }
+  contacts: { phone: true, email: true, address: true },
+  visitors: { tree: true, photos: true }
 };
 let famDoc = null;
 const setFamilyDoc = (doc) => {
@@ -4991,7 +5042,8 @@ function familySettings(doc = famDoc) {
     ...FAMILY_DEFAULTS,
     ...s,
     features: { ...FAMILY_DEFAULTS.features, ...s.features || {} },
-    contacts: { ...FAMILY_DEFAULTS.contacts, ...s.contacts || {} }
+    contacts: { ...FAMILY_DEFAULTS.contacts, ...s.contacts || {} },
+    visitors: { ...FAMILY_DEFAULTS.visitors, ...s.visitors || {} }
   };
 }
 const featureOn = (name) => familySettings().features[name] !== false;
@@ -5312,7 +5364,7 @@ function openSuggest(m) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ serial: m.serial, field: field2.value, value: value2.value, note: note.value, from: from.value })
-      }, { auth: false });
+      });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.error || "server answered " + res.status);
       say(msg, out.message || "Thank you", false);
@@ -5387,7 +5439,7 @@ function openManage() {
           return h(
             "div",
             { class: "mg-card" },
-            h("div", { class: "mg-title" }, h("strong", {}, s.person || "#" + s.serial), h("span", { class: "mg-field" }, SUGGEST_LABELS[s.field] || s.field)),
+            h("div", { class: "mg-title" }, h("strong", {}, s.person || "#" + s.serial), h("span", { class: "mg-field" }, SUGGEST_LABELS[s.field] || (s.kind === "delete" ? "Delete" : "Unlink"))),
             h("p", { class: "mg-value" }, s.value),
             s.note ? h("small", {}, "Why: " + s.note) : null,
             h("small", {}, `${s.from || "Someone"} · ${when(s.at)}`),
@@ -5847,7 +5899,7 @@ function openSettings(startTab = "local") {
     const pickMe = X ? selectRow("You are", null, [["", "Nobody"], ...members.map((m) => [String(m.serial), `${m.name || "Unnamed"} #${m.serial}`])], me ? String(((_a2 = X.person(me.path)) == null ? void 0 : _a2.serial) ?? "") : "", (v) => X.setMe(v ? Number(v) : null)) : null;
     const clearCopy = sureButton("broom", "Clear saved copy", () => {
       try {
-        Object.keys(localStorage).filter((k) => k.startsWith("familyTreeData:")).forEach((k) => localStorage.removeItem(k));
+        Object.keys(localStorage).filter((k) => k.startsWith("familyTree")).forEach((k) => localStorage.removeItem(k));
       } catch (err) {
       }
       location.reload();
@@ -5898,28 +5950,32 @@ function openSettings(startTab = "local") {
     );
   };
   const familyPane = () => {
+    var _a2;
     const doc = X == null ? void 0 : X.doc();
     if (!doc) return h("p", { class: "auth-hint" }, "The tree is still loading.");
     const s = familySettings(doc);
-    const draft = { defaultView: s.defaultView, terms: s.terms, dateFormat: s.dateFormat, startTree: s.startTree, features: { ...s.features }, contacts: { ...s.contacts } };
+    const draft = { defaultView: s.defaultView, terms: s.terms, dateFormat: s.dateFormat, startTree: s.startTree, features: { ...s.features }, contacts: { ...s.contacts }, visitors: { ...s.visitors } };
     const name = h("input", { class: "auth-input", type: "text", maxlength: 80, value: doc.familyName || "" });
     const tagline = h("input", { class: "auth-input", type: "text", maxlength: 120, placeholder: "Discover your heritage, preserve your legacy", value: doc.tagline || "" });
     const msg = status();
     const saveBtn = h("button", { type: "button", class: "auth-btn" }, "Save");
     saveBtn.onclick = () => {
-      var _a2;
+      var _a3;
       doc.familyName = name.value.trim() || doc.familyName || "Family Tree";
       if (tagline.value.trim()) doc.tagline = tagline.value.trim();
       else delete doc.tagline;
       doc.settings = draft;
       X.save();
       applySettings();
-      (_a2 = X.refreshSettings) == null ? void 0 : _a2.call(X);
+      (_a3 = X.refreshSettings) == null ? void 0 : _a3.call(X);
       renderOverview();
       say(msg, "Saved", false);
     };
     const feat = (key, title, hint) => switchRow(title, hint, draft.features[key] !== false, (on2) => {
       draft.features[key] = on2;
+    });
+    const visitor = (key, title) => switchRow(title, null, draft.visitors[key] !== false, (on2) => {
+      draft.visitors[key] = on2;
     });
     const contact = (key, title) => switchRow(title, null, draft.contacts[key] !== false, (on2) => {
       draft.contacts[key] = on2;
@@ -5954,14 +6010,15 @@ function openSettings(startTab = "local") {
         feat("news", "What's new", null),
         feat("suggest", "Suggestions", null)
       )),
-      group("Visitors see", switches(
+      group("Readers see", switches(
         contact("phone", "Phones"),
         contact("email", "Emails"),
         contact("address", "Addresses")
       )),
+      group("Visitors see", switches(visitor("tree", "Tree"), visitor("photos", "Photos"))),
       saveBtn,
       msg,
-      group("Danger", sureButton("trash", "Delete tree", () => X.deleteTree().catch((e) => say(msg, e.message))))
+      ((_a2 = getSession()) == null ? void 0 : _a2.role) === "root" ? group("Danger", sureButton("trash", "Delete tree", () => X.deleteTree().catch((e) => say(msg, e.message)))) : null
     );
   };
   const ROLE_NAMES = { viewer: "Viewer", writer: "Writer", admin: "Admin" };
@@ -5973,19 +6030,19 @@ function openSettings(startTab = "local") {
     const wrap = h("div", {});
     const msg = status();
     const members = X ? X.members() : [];
-    const branchOpts = [["", "Whole tree"], ...members.map((m) => [String(m.serial), `${m.name || "Unnamed"} #${m.serial}`])];
-    const branchName = (b) => {
+    const personOpts = [["", "None"], ...members.map((m) => [String(m.serial), `${m.name || "Unnamed"} #${m.serial}`])];
+    const personName = (n) => {
       var _a3;
-      return ((_a3 = members.find((m) => m.serial === b)) == null ? void 0 : _a3.name) || "#" + b;
+      return ((_a3 = members.find((m) => m.serial === n)) == null ? void 0 : _a3.name) || "#" + n;
     };
     const url2 = (uid) => `/family/${encodeURIComponent(fam)}/users` + (uid ? "/" + uid : "");
     const form = (u) => {
-      const d = { label: (u == null ? void 0 : u.label) || "", role: (u == null ? void 0 : u.role) || "viewer", branch: (u == null ? void 0 : u.branch) != null ? String(u.branch) : "", disabled: !!(u == null ? void 0 : u.disabled) };
+      const d = { label: (u == null ? void 0 : u.label) || "", role: (u == null ? void 0 : u.role) || "viewer", person: (u == null ? void 0 : u.person) != null ? String(u.person) : "", disabled: !!(u == null ? void 0 : u.disabled) };
       const name = h("input", { class: "auth-input", type: "text", maxlength: 40, autocomplete: "off", value: d.label });
       const pin = h("input", { type: "text", inputmode: "numeric", maxlength: 12, autocomplete: "off", class: "auth-input usr-pin", placeholder: u ? "Leave empty" : "4-12 digits" });
       const branchBox = h("div", {});
-      const drawBranch = () => branchBox.replaceChildren(...d.role === "writer" ? [selectRow("Can edit", null, branchOpts, d.branch, (v) => {
-        d.branch = v;
+      const drawBranch = () => branchBox.replaceChildren(...d.role === "writer" ? [selectRow("Person", null, personOpts, d.person, (v) => {
+        d.person = v;
       })] : []);
       drawBranch();
       const roleRow = selectRow("Role", null, roles, d.role, (v) => {
@@ -5995,7 +6052,7 @@ function openSettings(startTab = "local") {
       const save2 = h("button", { type: "button", class: "auth-btn" }, "Save");
       const err = status();
       save2.onclick = async () => {
-        const body2 = { label: name.value.trim(), role: d.role, branch: d.role === "writer" && d.branch ? Number(d.branch) : null };
+        const body2 = { label: name.value.trim(), role: d.role, person: d.role === "writer" && d.person ? Number(d.person) : null };
         if (pin.value) body2.pin = pin.value;
         if (!u && !pin.value) {
           say(err, "PIN needed", true);
@@ -6042,7 +6099,7 @@ function openSettings(startTab = "local") {
       wrap.replaceChildren(
         group("Users", ...list.length ? list.map((u) => {
           const locked = u.role === "admin" && !isRoot;
-          const where = u.branch != null ? " · " + branchName(u.branch) : "";
+          const where = u.person != null ? " · " + personName(u.person) : "";
           return h(
             "div",
             { class: "usr-row" + (u.disabled ? " off" : "") },
@@ -6263,21 +6320,21 @@ function findDuplicates() {
   rows.forEach((a, i) => {
     if (used.has(i)) return;
     const na = fold(a.p.name);
-    const same = [a];
+    const same2 = [a];
     rows.forEach((b, j) => {
       if (j <= i || used.has(j)) return;
       const nb = fold(b.p.name);
       const sameBirth = a.p.dob && a.p.dob === b.p.dob;
       if (na === nb || sameBirth && closeNames(na, nb)) {
-        same.push(b);
+        same2.push(b);
         used.add(j);
       }
     });
-    if (same.length > 1) {
+    if (same2.length > 1) {
       used.add(i);
-      const births = new Set(same.map((r) => r.p.dob).filter(Boolean));
-      const sure = same.length > births.size && births.size === 1 && same.every((r) => r.p.dob);
-      groups.push({ rows: same, why: sure ? "Same name and same birth date" : "Same name", strong: sure });
+      const births = new Set(same2.map((r) => r.p.dob).filter(Boolean));
+      const sure = same2.length > births.size && births.size === 1 && same2.every((r) => r.p.dob);
+      groups.push({ rows: same2, why: sure ? "Same name and same birth date" : "Same name", strong: sure });
     }
   });
   return groups.sort((a, b) => Number(b.strong) - Number(a.strong));
@@ -6475,7 +6532,7 @@ function openCompare(pathA) {
 const seenKey = () => "lastSeen:" + (currentFamily() || "");
 async function loadChanges() {
   try {
-    const res = await serverFetch(`/public/family/${encodeURIComponent(currentFamily())}/changes`, {}, { auth: false });
+    const res = await serverFetch(`/public/family/${encodeURIComponent(currentFamily())}/changes`);
     return res.ok ? await res.json() : [];
   } catch (e) {
     return [];
@@ -7256,6 +7313,7 @@ function loadFamilyTree() {
   if (data && !data.rootPerson) data = null;
   if (data) {
     serverDate = data.date || 0;
+    savedDoc = JSON.stringify(data);
     showTree();
   }
   serverFetch(familyPath()).then((response) => {
@@ -7267,9 +7325,15 @@ function loadFamilyTree() {
     if (!response.ok) throw new Error(response.status === 404 ? 'family "' + currentFamily() + '" does not exist on the server yet' : "server answered " + response.status);
     return response.json();
   }).then((json) => {
-    var _a2;
     if (json === null) return;
     serverDate = (json == null ? void 0 : json.date) || 0;
+    savedDoc = JSON.stringify(json);
+    if (json == null ? void 0 : json.closed) {
+      localStorage.removeItem(localKey());
+      document.documentElement.dataset.empty = "";
+      document.getElementById("loadingState").innerHTML = '<div class="no-family"><i class="fas fa-lock"></i><p><strong>Sign in</strong></p></div>';
+      return;
+    }
     if (!json || !json.rootPerson) {
       if (data && data.rootPerson) {
         localStorage.setItem(oldKey(), JSON.stringify(data));
@@ -7281,7 +7345,7 @@ function loadFamilyTree() {
             <i class="fas fa-circle-info" style="color: var(--warning-color); margin-right: 0.5rem;"></i>
             No tree yet
           `;
-      if (canWrite() && ((_a2 = getSession()) == null ? void 0 : _a2.branch) == null) offerStartTree(json || {});
+      if (canWrite() && uiRole() !== "writer") offerStartTree(json || {});
       return;
     }
     if (isUpdateRequired(json) || !data && json) {
@@ -7784,9 +7848,9 @@ async function navigateToPath(path) {
   let m;
   while ((m = regex.exec(path)) !== null) {
     const type = m[1];
-    const index = m[2];
+    const index2 = m[2];
     sectionPaths.push(`${prefix}.${type}`);
-    prefix = `${prefix}.${type}[${index}]`;
+    prefix = `${prefix}.${type}[${index2}]`;
   }
   sectionPaths.forEach((sp) => {
     expandState[sp] = true;
@@ -7903,19 +7967,8 @@ const meBadgeHTML = (path) => {
 };
 let branchSerials = null;
 function branchSet() {
-  const s = getSession();
-  if ((s == null ? void 0 : s.role) !== "writer" || s.branch == null || !(data == null ? void 0 : data.rootPerson)) return null;
-  if (branchSerials) return branchSerials;
-  const set = /* @__PURE__ */ new Set();
-  const walk = (p, inside) => {
-    if (!p) return;
-    const here = inside || Number(p.serial) === Number(s.branch);
-    if (here && p.serial != null) set.add(Number(p.serial));
-    (p.spouses || []).forEach((x) => walk(x, here));
-    (p.children || []).forEach((x) => walk(x, here));
-  };
-  walk(data.rootPerson, false);
-  return branchSerials = set;
+  if (uiRole() !== "writer" || !data) return null;
+  return branchSerials = branchSerials || new Set((data._scope || []).map(Number));
 }
 const isLockedPerson = (member) => {
   const set = branchSet();
@@ -8326,6 +8379,7 @@ function renderMember(member, parent, path, level, cardOnly = false) {
   card.className = "member-card" + (member.gender == "Female" ? " female" : " male");
   card.setAttribute("data-path", path);
   if (isLockedPerson(member)) card.setAttribute("data-locked", "");
+  if (member.mark) card.dataset.mark = member.mark;
   const isDeceased = member.dod && member.dod.trim() !== "" || member.status && member.status.toLowerCase() === "deceased";
   if (isDeceased) card.classList.add("deceased");
   const statusColor = isDeceased ? "var(--text-muted)" : "var(--success-color)";
@@ -8340,6 +8394,9 @@ function renderMember(member, parent, path, level, cardOnly = false) {
     // Alive is the default, so it only shows while editing; deceased is always shown
     { icon: isDeceased ? "dove" : "seedling", label: "Life", value: isDeceased ? "Deceased" : "Alive", field: "status", raw: isDeceased ? "deceased" : "alive", cls: isDeceased ? "" : "edit-only" }
   ];
+  const session = getSession();
+  if (!session) details.splice(1);
+  else if (session.role === "viewer") details.splice(1, 1);
   if (formatDate(member.dob))
     details.push({ icon: "calendar-alt", label: "Born", value: formatDate(member.dob) || "Unknown" });
   if (isDeceased && formatDate(member.dod)) {
@@ -8362,7 +8419,7 @@ function renderMember(member, parent, path, level, cardOnly = false) {
             <div class="avatar"${member.image && showPics || photoCount ? ` data-photos-path="${path}"` : ""}>
               ${avatarHTML}
             </div>
-            <div class="status-indicator" style="background: ${statusColor};" title="${isDeceased ? "Deceased" : "Alive"}"></div>
+            ${session ? `<div class="status-indicator" style="background: ${statusColor};" title="${isDeceased ? "Deceased" : "Alive"}"></div>` : ""}
           </div>
           <div class="member-info">
             <div class="member-name">
@@ -8404,7 +8461,7 @@ function renderMember(member, parent, path, level, cardOnly = false) {
             <button class="btn btn-warning btn-sm" onclick="showModal('edit', '${path}')" title="Edit" aria-label="Edit">
               <i class="fas fa-edit"></i><span class="btn-label">Edit</span>
             </button>
-            ${path !== "root" ? `<button class="btn btn-danger btn-sm" onclick="deleteMember('${path}')" title="Delete" aria-label="Delete"><i class="fas fa-trash"></i><span class="btn-label">Delete</span></button>` : ""}
+            ${path !== "root" ? `<button class="btn btn-danger btn-sm" onclick="deleteMember('${path}')" title="${uiRole() === "writer" ? "Ask delete" : "Delete"}" aria-label="${uiRole() === "writer" ? "Ask delete" : "Delete"}"><i class="fas fa-trash"></i><span class="btn-label">${uiRole() === "writer" ? "Ask delete" : "Delete"}</span></button>` : ""}
           </div>
           </div>
         </div>
@@ -8642,6 +8699,7 @@ function showModal(type, path) {
   const title = document.getElementById("modalTitle");
   const subtitle = document.getElementById("modalSubtitle");
   form.reset();
+  document.getElementById("markGroup").hidden = !["admin", "root"].includes(uiRole());
   prepareCoParent(type, path);
   modalPics = { image: "", photos: [] };
   let member = {};
@@ -8823,6 +8881,7 @@ document.getElementById("memberForm").addEventListener("submit", function(e) {
     if (!memberData.image) delete member.image;
     if (!memberData.photos) delete member.photos;
     for (const k of ["story", "anniversary"]) if (!memberData[k]) delete member[k];
+    if (!memberData.mark && !document.getElementById("markGroup").hidden) delete member.mark;
     if (!memberData.coParent && !document.getElementById("coParentGroup").hidden) delete member.coParent;
     const memberCard = document.querySelector(`[data-path="${path}"]`);
     const newCard = renderMember(member, null, path);
@@ -8923,22 +8982,18 @@ function bulkAddPeople(parentPath, people) {
   return added;
 }
 let serverDate = 0;
+let savedDoc = "null";
 let saving = Promise.resolve();
 function uploadDataToServer() {
   if (!canWrite()) return saving;
+  if (uiRole() === "writer") return sendChanges();
   data.date = (/* @__PURE__ */ new Date()).getTime();
   document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
   const sent = data.date;
   const jsonStr = JSON.stringify(data, null, 2);
   saving = saving.then(async () => {
     const response = await serverFetch(familyPath() + "?base=" + serverDate, { method: "POST", headers: { "Content-Type": "application/json" }, body: jsonStr });
-    if (response.status === 409) {
-      localStorage.removeItem(localKey());
-      alert("Changed elsewhere, reloading");
-      location.reload();
-      return new Promise(() => {
-      });
-    }
+    if (response.status === 409) return startAgain("Changed elsewhere, reloading");
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
     serverDate = sent;
     localStorage.setItem(localKey(), jsonStr);
@@ -8946,7 +9001,45 @@ function uploadDataToServer() {
   }).catch((error) => alert("Save failed: " + error.message));
   return saving;
 }
+function startAgain(message) {
+  localStorage.removeItem(localKey());
+  alert(message);
+  location.reload();
+  return new Promise(() => {
+  });
+}
+function sendChanges(extra = []) {
+  saving = saving.then(async () => {
+    const ops = [...diffOps(JSON.parse(savedDoc), data), ...extra];
+    if (!ops.length) return;
+    const sent = JSON.stringify(data);
+    const response = await serverFetch(familyPath() + "/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ base: serverDate, ops }) });
+    const out = await response.json().catch(() => ({}));
+    if (!response.ok) return startAgain(response.status === 409 ? "Changed elsewhere, reloading" : "Save failed: " + (out.error || response.statusText));
+    serverDate = out.date;
+    savedDoc = JSON.stringify(out.doc);
+    localStorage.setItem(localKey(), savedDoc);
+    if (JSON.stringify(data) === sent) {
+      data = out.doc;
+      redraw();
+      document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date);
+    } else renumber(data, out.ids);
+    if (out.queued) alert("Sent to admin");
+  }).catch((error) => alert("Save failed: " + error.message));
+  return saving;
+}
+function redraw() {
+  setFamilyDoc(data);
+  invalidateRelationIndex();
+  renderTree();
+  if (currentView !== "tree") applyViewVisibility();
+  updateStats();
+}
 function deleteMember(path) {
+  if (uiRole() === "writer") {
+    if (confirm("Ask admin to delete this person and their descendants?")) sendChanges([{ op: "delete", serial: getByPath(path).serial }]);
+    return;
+  }
   invalidateRelationIndex();
   if (!confirm("Are you sure you want to delete this member and all their descendants?")) {
     return;
@@ -8958,9 +9051,9 @@ function deleteMember(path) {
   const match = lastPart.match(/(\w+)\[(\d+)\]/);
   if (match) {
     const arrayName = match[1];
-    const index = parseInt(match[2]);
+    const index2 = parseInt(match[2]);
     if (parent && parent[arrayName]) {
-      parent[arrayName].splice(index, 1);
+      parent[arrayName].splice(index2, 1);
       const prefix = `${parentPath}.${arrayName}[`;
       const shifted = {};
       Object.keys(expandState).forEach((key) => {
@@ -8970,8 +9063,8 @@ function deleteMember(path) {
           return;
         }
         const i = +hit[1];
-        if (i === index) return;
-        shifted[`${prefix}${i > index ? i - 1 : i}]${hit[2]}`] = expandState[key];
+        if (i === index2) return;
+        shifted[`${prefix}${i > index2 ? i - 1 : i}]${hit[2]}`] = expandState[key];
       });
       expandState = shifted;
     }
@@ -8988,8 +9081,8 @@ function getByPath(path) {
   let match;
   while ((match = regex.exec(path)) !== null) {
     const arrayName = match[1];
-    const index = parseInt(match[2]);
-    obj = obj[arrayName][index];
+    const index2 = parseInt(match[2]);
+    obj = obj[arrayName][index2];
   }
   return obj;
 }
@@ -9093,8 +9186,7 @@ function retrieveJsonLocally() {
 function isUpdateRequired(data2) {
   const storedData = retrieveJsonLocally();
   if (!storedData) return false;
-  if (!storedData.date) return true;
-  return storedData.date !== data2.date;
+  return JSON.stringify(storedData) !== JSON.stringify(data2);
 }
 function GetDisplayTime(timeSent, includeSeconds = false, Is24Hour = false) {
   if (timeSent <= 0)
