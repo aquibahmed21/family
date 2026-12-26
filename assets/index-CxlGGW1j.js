@@ -5746,6 +5746,7 @@ document.addEventListener("contextmenu", (e) => {
 }, true);
 const CARD_W = 132, CARD_H = 186, GAP_X = 18, GAP_Y = 62;
 const SVG = "http://www.w3.org/2000/svg";
+const LINE_COLOURS = ["#e3bd82", "#8fc4a8", "#9db8e0", "#e39db2", "#c9b0e8"];
 const BIG = 150;
 const LOOKS = [["tree", "sitemap", "Tree grows"], ["screens", "table-cells", "Screens"], ["line", "arrow-down-long", "My line"], ["all", "play", "Play all"]];
 const icon = (name) => h("i", { class: "fas fa-" + name, "aria-hidden": "true" });
@@ -5787,7 +5788,8 @@ function layout(root, cols, rows) {
   const size = (person) => {
     const couple = [person, ...person.spouses || []];
     const own = couple.length * CARD_W + (couple.length - 1) * 8;
-    const node = { person, couple, own, kids: (person.children || []).map(size), blocks: [] };
+    const kids = couple.flatMap((p, mother) => (p.children || []).map((c) => ({ ...size(c), from: mother })));
+    const node = { person, couple, own, kids, blocks: [] };
     let leaves = null;
     for (const kid of node.kids) {
       if (kid.kids.length) {
@@ -5795,7 +5797,7 @@ function layout(root, cols, rows) {
         leaves = null;
         continue;
       }
-      if (!leaves) node.blocks.push(leaves = { items: [], grid: true });
+      if ((leaves == null ? void 0 : leaves.from) !== kid.from) node.blocks.push(leaves = { items: [], grid: true, from: kid.from });
       leaves.items.push(kid);
     }
     for (const block of node.blocks.filter((x) => x.grid)) {
@@ -5848,7 +5850,8 @@ function treeScenes(root) {
   const cols = Math.max(2, Math.floor(W / 0.7 / (CARD_W + GAP_X)));
   const shownAt = Math.max(least, Math.min(1.35, (W - 24) / (cols * (CARD_W + GAP_X) - GAP_X)));
   const top = layout(root, cols, Math.max(1, Math.floor(((H - 24) / Math.min(shownAt, Math.max(least, 0.7)) - CARD_H) / (CARD_H + GAP_Y))));
-  const fits = (kids) => scaleFor(frame(kids), W, H) >= least;
+  const room = Math.min(least, Math.max(0.48, (W - 24) / top.own));
+  const fits = (kids) => scaleFor(frame(kids), W, H) >= room;
   const samePage = (a, b) => {
     var _a2, _b, _c, _d, _e, _f;
     return !a.turn && !b.turn || ((_a2 = a.turn) == null ? void 0 : _a2.block) === ((_b = b.turn) == null ? void 0 : _b.block) && ((_c = a.turn) == null ? void 0 : _c.page) === ((_d = b.turn) == null ? void 0 : _d.page) || ((_e = a.turn) == null ? void 0 : _e.block) !== ((_f = b.turn) == null ? void 0 : _f.block);
@@ -5872,19 +5875,35 @@ function treeScenes(root) {
       world.append(unit);
       shown.push([unit, i, kid]);
       if (!kid.parent) continue;
-      const fromX = kid.parent.x + CARD_W / 2, toX = kid.x + CARD_W / 2, bus = kid.parent.y + CARD_H + GAP_Y / 2;
-      const path = document.createElementNS(SVG, "path");
-      path.setAttribute("d", `M${fromX} ${kid.parent.y + CARD_H} V${bus} H${toX} V${kid.y}`);
-      path.setAttribute("pathLength", "1");
-      lines.append(path);
-      shown.push([path, i, kid]);
+      const page = kid.turn && kid.turn.block.pages[kid.turn.page];
+      const stacked = page && page.length > 1;
+      if (stacked && page[0][0] !== kid) continue;
+      const couple = kid.parent.couple.length;
+      const fromX = kid.parent.x + kid.from * (CARD_W + 8) + CARD_W / 2;
+      const bus = kid.parent.y + CARD_H + (couple > 2 ? 12 + kid.from * Math.min(12, 40 / (couple - 1)) : GAP_Y / 2);
+      const colour = couple > 2 ? LINE_COLOURS[kid.from % LINE_COLOURS.length] : "";
+      let toX = kid.x + CARD_W / 2, toY = kid.y;
+      const draw = (tag, attrs) => {
+        const el = document.createElementNS(SVG, tag);
+        for (const [key, value2] of Object.entries(attrs)) el.setAttribute(key, value2);
+        if (colour) el.style.stroke = colour;
+        lines.append(el);
+        shown.push([el, i, kid]);
+      };
+      if (stacked) {
+        const f = frame(page.flat());
+        draw("rect", { x: f.l - 7, y: f.t - 7, width: f.r - f.l + 14, height: f.b - f.t + 14, rx: 24, pathLength: 1 });
+        toX = (f.l + f.r) / 2;
+        toY = f.t - 7;
+      }
+      draw("path", { d: `M${fromX} ${kid.parent.y + CARD_H} V${bus} H${toX} V${toY}`, pathLength: 1 });
     }
   });
   const pace = Math.max(1500, Math.min(3e3, 18e4 / steps.length));
   return steps.map((step, i) => {
     const parents = [...new Set(step.kids.map((k) => {
       var _a2;
-      return (_a2 = k.parent) == null ? void 0 : _a2.person.name;
+      return (_a2 = k.parent) == null ? void 0 : _a2.couple[k.from].name;
     }).filter(Boolean))];
     return {
       title: `Generation ${step.gen}`,
@@ -5900,8 +5919,8 @@ function treeScenes(root) {
         for (const [el, when2, kid] of shown) el.classList.toggle("on", when2 <= i && (!kid.turn || turns.get(kid.turn.block) === kid.turn.page));
         const W2 = stage.clientWidth, H2 = stage.clientHeight;
         let f = frame(withParents(step.kids));
-        if (scaleFor(f, W2, H2) < least * 0.85) f = frame(step.kids);
-        const s = Math.max(least * 0.85, scaleFor(f, W2, H2));
+        if (scaleFor(f, W2, H2) < room * 0.85) f = frame(step.kids);
+        const s = Math.max(room * 0.85, scaleFor(f, W2, H2));
         world.style.transform = `translate(${W2 / 2 - (f.l + f.r) / 2 * s}px, ${H2 / 2 - (f.t + f.b) / 2 * s}px) scale(${s})`;
       }
     };
@@ -6016,7 +6035,7 @@ function setPlaying(on2) {
 function show(i) {
   at = Math.max(0, Math.min(i, scenes.length - 1));
   const scene = scenes[at];
-  head.replaceChildren(h("h2", {}, scene.title), scene.sub ? h("p", {}, scene.sub) : null);
+  head.replaceChildren(h("h2", {}, scene.title), ...scene.sub ? [h("p", {}, scene.sub)] : []);
   scene.draw();
   hydratePictures(stage);
   bar.style.width = (at + 1) / scenes.length * 100 + "%";
