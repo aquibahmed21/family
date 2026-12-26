@@ -24,19 +24,32 @@ function years(p)
   return born && died ? `${born} – ${died}` : born ? `Born ${born}` : died ? `Died ${died}` : '';
 }
 
+function face(p)
+{
+  const pic = p.image && readLocal().cardPics !== false;
+  return h('div', { class: 'mv-face' }, pic ? h('img', { alt: '', 'data-picture': p.image }) : null, h('i', { class: 'fas fa-user', hidden: !!pic }));
+}
+
 function card(p, extra = '')
 {
   const show = readLocal();
   const story = show.cardNotes === false ? '' : cut(p.story || p.notes, 90);
-  const face = h('div', { class: 'mv-face' },
-    p.image && show.cardPics !== false ? h('img', { alt: '', 'data-picture': p.image }) : null,
-    h('i', { class: 'fas fa-user', hidden: !!(p.image && show.cardPics !== false) }));
   const when = years(p);
-  return h('div', { class: `mv-card ${String(p.gender || '').toLowerCase()} ${extra}`.trim() }, face,
+  return h('div', { class: `mv-card ${String(p.gender || '').toLowerCase()} ${extra}`.trim() }, face(p),
     h('strong', {}, p.name || 'Unnamed'),
     when ? h('span', { class: 'mv-years' }, when) : null,
     story ? h('small', {}, story) : null);
 }
+
+/** A child's parents: the one it is recorded under, and the partner when that is known. */
+function parentsOf(kid)
+{
+  const couple = kid.parent.couple;
+  const other = kid.from ? couple[kid.from] : couple.find(p => p.serial != null && p.serial === kid.person.coParent);
+  return other ? [couple[0], other] : [couple[0]];
+}
+
+const chip = (p) => h('span', { class: `mv-parent ${String(p.gender || '').toLowerCase()}` }, face(p), h('b', {}, p.name || 'Unnamed'));
 
 const storyTime = (people) => (people.some(p => p.story || p.notes) ? 1400 : 0);
 
@@ -106,6 +119,7 @@ const scaleFor = (f, W, H) => Math.min((W - 24) / (f.r - f.l), (H - 24) / (f.b -
 
 function treeScenes(root)
 {
+  box.classList.add('mv-tree');
   const W = stage.clientWidth, H = stage.clientHeight;
   // the smallest size cards may shrink to: a wide screen keeps faces large, and a short one (a phone
   // on its side) must still hold a parent above a child
@@ -124,7 +138,7 @@ function treeScenes(root)
     let open = null;
     for (const node of level) for (const kid of node.kids)
     {
-      if (open && open.kids.every(k => samePage(k, kid)) && fits(withParents([...open.kids, kid]))) open.kids.push(kid);
+      if (open && open.kids.every(k => samePage(k, kid)) && new Set([...open.kids, kid].map(k => parentsOf(k).map(p => p.serial).join())).size <= 2 && fits(withParents([...open.kids, kid]))) open.kids.push(kid);
       else steps.push(open = { kids: [kid], gen });
     }
     level = level.flatMap(n => n.kids);
@@ -172,10 +186,9 @@ function treeScenes(root)
   const pace = Math.max(1500, Math.min(3000, 180000 / steps.length));
   return steps.map((step, i) =>
   {
-    const parents = [...new Set(step.kids.map(k => k.parent?.couple[k.from].name).filter(Boolean))];
     return {
       title: `Generation ${step.gen}`,
-      sub: parents.length === 1 ? parents[0] : '',
+      parents: [...new Set(step.kids.filter(k => k.parent).flatMap(parentsOf))],   // a shared father shows once
       ms: pace + (steps.length > 80 ? 0 : storyTime(step.kids.flatMap(k => k.couple))),
       draw()
       {
@@ -317,9 +330,10 @@ function show(i)
 {
   at = Math.max(0, Math.min(i, scenes.length - 1));
   const scene = scenes[at];
-  head.replaceChildren(h('h2', {}, scene.title), ...(scene.sub ? [h('p', {}, scene.sub)] : []));
+  head.replaceChildren(h('h2', {}, scene.title), ...(scene.sub ? [h('p', {}, scene.sub)] : []),
+    ...(scene.parents?.length ? [h('div', { class: 'mv-parents' }, scene.parents.map(chip))] : []));
   scene.draw();
-  hydratePictures(stage);
+  hydratePictures(box);
   bar.style.width = ((at + 1) / scenes.length * 100) + '%';
   left = scene.ms;
   if (playing) { clearTimeout(timer); since = Date.now(); timer = setTimeout(next, left); }
@@ -373,6 +387,7 @@ function menu()
   setPlaying(false);
   stopMusic();
   scenes = [];
+  box.classList.remove('mv-tree');
   box.classList.add('choosing');
   head.replaceChildren(h('h2', {}, X.doc().familyName || 'Family'));
   stage.replaceChildren(h('div', { class: 'mv-menu' }, LOOKS.map(([key, ic, label]) =>
