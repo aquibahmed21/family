@@ -1085,8 +1085,8 @@ class WT extends Transport {
         encoderStream.readable.pipeTo(stream.writable);
         this._writer = encoderStream.writable.getWriter();
         const read2 = () => {
-          reader.read().then(({ done, value: value2 }) => {
-            if (done) {
+          reader.read().then(({ done: done2, value: value2 }) => {
+            if (done2) {
               return;
             }
             this.onPacket(value2);
@@ -2338,7 +2338,7 @@ class Socket2 extends Emitter {
       this.acks[id] = ack;
       return;
     }
-    const timer = this.io.setTimeoutFn(() => {
+    const timer2 = this.io.setTimeoutFn(() => {
       delete this.acks[id];
       for (let i = 0; i < this.sendBuffer.length; i++) {
         if (this.sendBuffer[i].id === id) {
@@ -2348,7 +2348,7 @@ class Socket2 extends Emitter {
       ack.call(this, new Error("operation has timed out"));
     }, timeout);
     const fn = (...args) => {
-      this.io.clearTimeoutFn(timer);
+      this.io.clearTimeoutFn(timer2);
       ack.apply(this, args);
     };
     fn.withError = true;
@@ -3065,16 +3065,16 @@ class Manager extends Emitter {
     const errorSub = on(socket2, "error", onError);
     if (false !== this._timeout) {
       const timeout = this._timeout;
-      const timer = this.setTimeoutFn(() => {
+      const timer2 = this.setTimeoutFn(() => {
         openSubDestroy();
         onError(new Error("timeout"));
         socket2.close();
       }, timeout);
       if (this.opts.autoUnref) {
-        timer.unref();
+        timer2.unref();
       }
       this.subs.push(() => {
-        this.clearTimeoutFn(timer);
+        this.clearTimeoutFn(timer2);
       });
     }
     this.subs.push(openSubDestroy);
@@ -3255,7 +3255,7 @@ class Manager extends Emitter {
     } else {
       const delay = this.backoff.duration();
       this._reconnecting = true;
-      const timer = this.setTimeoutFn(() => {
+      const timer2 = this.setTimeoutFn(() => {
         if (self2.skipReconnect)
           return;
         this.emitReserved("reconnect_attempt", self2.backoff.attempts);
@@ -3272,10 +3272,10 @@ class Manager extends Emitter {
         });
       }, delay);
       if (this.opts.autoUnref) {
-        timer.unref();
+        timer2.unref();
       }
       this.subs.push(() => {
-        this.clearTimeoutFn(timer);
+        this.clearTimeoutFn(timer2);
       });
     }
   }
@@ -3684,15 +3684,15 @@ async function upload(channel2, file, meta, opts = {}) {
     if (opts.thumbnail) channel2.send({ type: MSG.UPLOAD_THUMBNAIL, id, data: await opts.thumbnail.arrayBuffer() });
   }
   await sendChunks(channel2, file, id, start, { chunk, window: opts.window ?? DEFAULT_WINDOW, retry, onProgress: opts.onProgress, signal: opts.signal });
-  const done = await channel2.requestRetry({ type: MSG.UPLOAD_FINISHED, id }, [MSG.UPLOAD_FINISHED], retry);
-  if (done.type !== MSG.UPLOAD_FINISHED) throw new ProtocolError("bad-request");
+  const done2 = await channel2.requestRetry({ type: MSG.UPLOAD_FINISHED, id }, [MSG.UPLOAD_FINISHED], retry);
+  if (done2.type !== MSG.UPLOAD_FINISHED) throw new ProtocolError("bad-request");
   remember(false);
   return id;
 }
 async function sendChunks(channel2, file, id, start, o) {
   var _a2;
   const size = file.size;
-  let done = start;
+  let done2 = start;
   let sendPos = start;
   let epoch = 0;
   let stopped = false;
@@ -3710,25 +3710,25 @@ async function sendChunks(channel2, file, id, start, o) {
       const next = Number(ack.offset);
       if (!Number.isInteger(next) || next < 0 || next > size) throw new ProtocolError("bad-request", "bad offset from server");
       if (next === off + len) {
-        if (next > done) done = next;
+        if (next > done2) done2 = next;
       } else {
         epoch++;
         sendPos = next;
-        done = next;
+        done2 = next;
       }
-      (_a3 = o.onProgress) == null ? void 0 : _a3.call(o, done, size);
+      (_a3 = o.onProgress) == null ? void 0 : _a3.call(o, done2, size);
     })().catch((e) => {
       failure ?? (failure = e);
     }).finally(() => inflight.delete(p));
     inflight.add(p);
   };
   try {
-    while (done < size) {
+    while (done2 < size) {
       if (failure !== void 0) throw failure;
       if ((_a2 = o.signal) == null ? void 0 : _a2.aborted) throw new ProtocolError("closed", "upload aborted");
       if (inflight.size === 0 && sendPos >= size) {
         epoch++;
-        sendPos = done;
+        sendPos = done2;
       }
       while (inflight.size < o.window && sendPos < size) {
         const off = sendPos;
@@ -3912,7 +3912,7 @@ function lzwEncode(indices, minCodeSize) {
   let size = minCodeSize + 1;
   let next = eoi + 1;
   let table = /* @__PURE__ */ new Map();
-  const emit = (code) => {
+  const emit2 = (code) => {
     cur |= code << shift;
     shift += size;
     while (shift >= 8) {
@@ -3921,7 +3921,7 @@ function lzwEncode(indices, minCodeSize) {
       shift -= 8;
     }
   };
-  emit(clear);
+  emit2(clear);
   let prefix = indices[0];
   for (let i = 1; i < indices.length; i++) {
     const k = indices[i];
@@ -3931,9 +3931,9 @@ function lzwEncode(indices, minCodeSize) {
       prefix = hit;
       continue;
     }
-    emit(prefix);
+    emit2(prefix);
     if (next === 4096) {
-      emit(clear);
+      emit2(clear);
       next = eoi + 1;
       size = minCodeSize + 1;
       table = /* @__PURE__ */ new Map();
@@ -3943,9 +3943,9 @@ function lzwEncode(indices, minCodeSize) {
     }
     prefix = k;
   }
-  emit(prefix);
+  emit2(prefix);
   if (next < 4096 && next >= 1 << size && size < 12) size++;
-  emit(eoi);
+  emit2(eoi);
   if (shift > 0) bytes.push(cur & 255);
   return bytes;
 }
@@ -4071,10 +4071,10 @@ async function imageThumb(file, cancelled) {
   }
 }
 const once = (el, ok, ms) => new Promise((resolve, reject) => {
-  const done = (fn) => () => (clearTimeout(t), el.removeEventListener(ok, onOk), el.removeEventListener("error", onErr), fn());
-  const onOk = done(resolve);
-  const onErr = done(() => reject(new Error("video error")));
-  const t = setTimeout(done(() => reject(new Error(`timeout waiting for ${ok}`))), ms);
+  const done2 = (fn) => () => (clearTimeout(t), el.removeEventListener(ok, onOk), el.removeEventListener("error", onErr), fn());
+  const onOk = done2(resolve);
+  const onErr = done2(() => reject(new Error("video error")));
+  const t = setTimeout(done2(() => reject(new Error(`timeout waiting for ${ok}`))), ms);
   el.addEventListener(ok, onOk);
   el.addEventListener("error", onErr);
 });
@@ -4805,13 +4805,13 @@ function mountAccountUI() {
   }
   if (notice) showLogin(notice);
 }
-const icon = (name) => h("i", { class: "fas fa-" + name });
+const icon$1 = (name) => h("i", { class: "fas fa-" + name });
 const action = (iconName, text, fn, cls = "") => h(
   "button",
   { type: "button", class: "acct-action " + cls, onclick: fn },
-  h("span", { class: "acct-action-ico" }, icon(iconName)),
+  h("span", { class: "acct-action-ico" }, icon$1(iconName)),
   h("span", { class: "acct-action-txt" }, text),
-  icon("chevron-right")
+  icon$1("chevron-right")
 );
 function openAccount() {
   const s = getSession();
@@ -4857,7 +4857,7 @@ function openAccount() {
           "div",
           { class: "acct-tags" },
           h("span", { class: "acct-role " + s.role }, s.role),
-          famName ? h("span", { class: "acct-fam" }, icon("people-roof"), famName) : null
+          famName ? h("span", { class: "acct-fam" }, icon$1("people-roof"), famName) : null
         )
       )
     ),
@@ -4984,20 +4984,20 @@ function diffOps(saved, next, writer) {
       continue;
     }
     const set = {}, unset = [], was = {};
-    const note = (k) => {
+    const note2 = (k) => {
       if (k in old) was[k] = old[k];
     };
     for (const k of Object.keys(p)) if (!SKIP.includes(k) && !same(p[k], old[k])) {
       set[k] = p[k];
-      note(k);
+      note2(k);
     }
     for (const k of Object.keys(old)) if (!SKIP.includes(k) && !(k in p)) {
       unset.push(k);
-      note(k);
+      note2(k);
     }
     if (p.coParent != null && p.coParent !== old.coParent) {
       set.coParent = p.coParent;
-      note("coParent");
+      note2("coParent");
     }
     if (p.coParent == null && old.coParent != null) ops.push({ op: "unlink", serial, type: "coparent" });
     if (Object.keys(set).length || unset.length) ops.push({ op: "edit", serial, set, unset, was });
@@ -5219,14 +5219,14 @@ function effective(key) {
   if (key === "motion") return "normal";
   return LOCAL_DEFAULTS[key];
 }
-const MONTHS$1 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS$2 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 function formatYMD(p, style = effective("dateFormat")) {
   if (!p) return "";
   const dd = String(p.d).padStart(2, "0"), mm = String(p.m).padStart(2, "0");
   switch (style) {
     case "mdy":
-      return `${MONTHS$1[p.m - 1]} ${p.d}, ${p.y}`;
+      return `${MONTHS$2[p.m - 1]} ${p.d}, ${p.y}`;
     case "ymd":
       return `${p.y}-${mm}-${dd}`;
     case "num":
@@ -5234,7 +5234,7 @@ function formatYMD(p, style = effective("dateFormat")) {
     case "long":
       return `${p.d} ${LONG[p.m - 1]} ${p.y}`;
     default:
-      return `${p.d} ${MONTHS$1[p.m - 1]} ${p.y}`;
+      return `${p.d} ${MONTHS$2[p.m - 1]} ${p.y}`;
   }
 }
 function applySettings() {
@@ -5256,6 +5256,494 @@ function applySettings() {
   set("hideNotes", l.cardNotes === false);
   set("hideSerial", l.cardSerial === false);
 }
+const MONTHS$1 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const two = (n) => String(n).padStart(2, "0");
+const icon = (name) => h("i", { class: "fas fa-" + name, "aria-hidden": "true" });
+let pop = null;
+function closePop() {
+  if (!pop) return;
+  pop.box.remove();
+  pop.anchor.setAttribute("aria-expanded", "false");
+  pop = null;
+}
+function place() {
+  if (!pop) return;
+  if (!pop.anchor.isConnected) return closePop();
+  const a = (pop.anchor.closest(".filter-chip, .field-pill") || pop.anchor).getBoundingClientRect();
+  const { box } = pop;
+  const view = window.visualViewport;
+  const width = (view == null ? void 0 : view.width) || innerWidth, height = (view == null ? void 0 : view.height) || innerHeight;
+  box.style.minWidth = Math.min(a.width, width - 16) + "px";
+  const below = height - a.bottom - 12, above = a.top - 12;
+  const up = below < Math.min(box.scrollHeight, 260) && above > below;
+  box.style.maxHeight = Math.max(120, up ? above : below) + "px";
+  box.style.left = Math.max(8, Math.min(a.left, width - box.offsetWidth - 8)) + "px";
+  box.style.top = (up ? Math.max(8, a.top - box.offsetHeight - 4) : a.bottom + 4) + "px";
+}
+function openPop(anchor, cls, ...kids) {
+  closePop();
+  const box = h("div", { class: "ui-pop " + cls }, ...kids);
+  for (const type of ["click", "pointerdown"]) box.addEventListener(type, (e) => e.stopPropagation());
+  document.body.append(box);
+  anchor.setAttribute("aria-expanded", "true");
+  pop = { box, anchor };
+  place();
+  return box;
+}
+document.addEventListener("pointerdown", (e) => {
+  if (pop && !pop.box.contains(e.target) && !pop.anchor.contains(e.target)) closePop();
+}, true);
+document.addEventListener("keydown", (e) => {
+  if (!pop) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    const a = pop.anchor;
+    closePop();
+    a.focus();
+  } else if (e.key === "Tab") closePop();
+  else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && pop.box.contains(document.activeElement)) {
+    e.preventDefault();
+    const items = [...pop.box.querySelectorAll("button")];
+    const i = items.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
+    items[(i + items.length) % items.length].focus();
+  }
+}, true);
+document.addEventListener("scroll", (e) => {
+  if (pop && !pop.box.contains(e.target)) place();
+}, true);
+window.addEventListener("resize", place);
+const synced = /* @__PURE__ */ new WeakMap();
+function watchValue(el, proto, props, draw) {
+  for (const prop of props) {
+    const own = Object.getOwnPropertyDescriptor(proto, prop);
+    Object.defineProperty(el, prop, { configurable: true, get() {
+      return own.get.call(el);
+    }, set(v) {
+      own.set.call(el, v);
+      draw();
+    } });
+  }
+}
+const emit = (el) => {
+  for (const type of ["input", "change"]) el.dispatchEvent(new Event(type, { bubbles: true }));
+};
+function standIn(el, cls, draw, open) {
+  const text = h("span", { class: "ui-text" });
+  const button = h(
+    "button",
+    { type: "button", class: `ui-field ${cls} ${el.className}`.trim(), "aria-haspopup": "true", "aria-expanded": "false", "aria-label": el.getAttribute("aria-label") },
+    text,
+    icon(cls === "ui-date" ? "calendar-day" : cls === "ui-time" ? "clock" : "chevron-down")
+  );
+  el.before(button);
+  el.classList.add("ui-native");
+  el.tabIndex = -1;
+  el.setAttribute("aria-hidden", "true");
+  el.focus = () => button.focus();
+  const redraw = () => {
+    draw(text);
+    button.hidden = el.hidden;
+    button.disabled = el.disabled;
+  };
+  button.addEventListener("click", (e) => {
+    e.preventDefault();
+    if ((pop == null ? void 0 : pop.anchor) === button) closePop();
+    else open(button);
+  });
+  el.addEventListener("change", redraw);
+  synced.set(el, redraw);
+  new MutationObserver(redraw).observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden", "value"] });
+  redraw();
+}
+function upgradeSelect(el) {
+  const draw = (text) => {
+    var _a2;
+    text.textContent = ((_a2 = el.options[el.selectedIndex]) == null ? void 0 : _a2.text) ?? "";
+  };
+  standIn(el, "ui-select", draw, (anchor) => {
+    const items = [...el.options].map((o, i) => h("button", {
+      type: "button",
+      class: "ui-option" + (i === el.selectedIndex ? " current" : ""),
+      role: "option",
+      "aria-selected": String(i === el.selectedIndex),
+      disabled: o.disabled,
+      onclick: () => {
+        const changed = i !== el.selectedIndex;
+        closePop();
+        anchor.focus();
+        if (changed) {
+          el.selectedIndex = i;
+          emit(el);
+        }
+      }
+    }, o.text));
+    const box = openPop(anchor, "ui-list", ...items);
+    box.setAttribute("role", "listbox");
+    const current = box.querySelector(".current") || items[0];
+    current == null ? void 0 : current.scrollIntoView({ block: "nearest" });
+    current == null ? void 0 : current.focus({ preventScroll: true });
+  });
+  watchValue(el, HTMLSelectElement.prototype, ["value", "selectedIndex"], () => synced.get(el)());
+}
+const readDate = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || "");
+  return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+};
+function calendar(el, anchor) {
+  const now = /* @__PURE__ */ new Date();
+  const picked = readDate(el.value);
+  let y = (picked == null ? void 0 : picked.y) ?? now.getFullYear(), m = ((picked == null ? void 0 : picked.m) ?? now.getMonth() + 1) - 1, mode = "days";
+  const set = (value2) => {
+    el.value = value2;
+    closePop();
+    anchor.focus();
+    emit(el);
+  };
+  const box = openPop(anchor, "ui-cal");
+  const cell = (label, on2, onclick, extra = "") => h("button", { type: "button", class: "ui-cell" + (on2 ? " current" : "") + extra, onclick }, label);
+  const draw = () => {
+    const step = (by) => () => {
+      if (mode === "years") y += by * 20;
+      else if (mode === "months") y += by;
+      else {
+        const next = new Date(y, m + by, 1);
+        y = next.getFullYear();
+        m = next.getMonth();
+      }
+      draw();
+    };
+    const head = h(
+      "div",
+      { class: "ui-cal-head" },
+      h("button", { type: "button", class: "ui-cell", "aria-label": "Previous", onclick: step(-1) }, icon("chevron-left")),
+      h("button", { type: "button", class: "ui-cell ui-title", "data-tip": "Pick month", onclick: () => {
+        mode = "months";
+        draw();
+      } }, MONTHS$1[m]),
+      h("button", { type: "button", class: "ui-cell ui-title", "data-tip": "Pick year", onclick: () => {
+        mode = "years";
+        draw();
+      } }, String(y)),
+      h("button", { type: "button", class: "ui-cell", "aria-label": "Next", onclick: step(1) }, icon("chevron-right"))
+    );
+    let grid;
+    if (mode === "years") {
+      const from = y - y % 20;
+      grid = h("div", { class: "ui-grid cols-4" }, Array.from({ length: 20 }, (_, i) => cell(String(from + i), from + i === y, () => {
+        y = from + i;
+        mode = "months";
+        draw();
+      })));
+    } else if (mode === "months")
+      grid = h("div", { class: "ui-grid cols-4" }, MONTHS$1.map((name, i) => cell(name, i === m, () => {
+        m = i;
+        mode = "days";
+        draw();
+      })));
+    else {
+      const lead = new Date(y, m, 1).getDay(), count = new Date(y, m + 1, 0).getDate();
+      grid = h(
+        "div",
+        { class: "ui-grid cols-7" },
+        ["S", "M", "T", "W", "T", "F", "S"].map((d) => h("span", { class: "ui-dow" }, d)),
+        Array.from({ length: lead }, () => h("span")),
+        Array.from({ length: count }, (_, i) => {
+          const d = i + 1;
+          const today = y === now.getFullYear() && m === now.getMonth() && d === now.getDate();
+          return cell(String(d), picked && picked.y === y && picked.m === m + 1 && picked.d === d, () => set(`${y}-${two(m + 1)}-${two(d)}`), today ? " today" : "");
+        })
+      );
+    }
+    box.replaceChildren(head, grid, h(
+      "div",
+      { class: "ui-cal-foot" },
+      h("button", { type: "button", class: "ui-cell", onclick: () => set("") }, "Clear"),
+      h("button", { type: "button", class: "ui-cell", onclick: () => set(`${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`) }, "Today")
+    ));
+    place();
+  };
+  draw();
+}
+function clock(el, anchor) {
+  let [hh, mm] = el.value ? el.value.split(":") : [null, null];
+  const set = (value2) => {
+    el.value = value2;
+    emit(el);
+  };
+  const column = (values, current, onPick) => h("div", { class: "ui-wheel" }, values.map((v) => h("button", {
+    type: "button",
+    class: "ui-option" + (v === current ? " current" : ""),
+    onclick: (e) => {
+      for (const b of e.currentTarget.parentNode.children) b.classList.toggle("current", b === e.currentTarget);
+      onPick(v);
+      set(`${hh}:${mm}`);
+    }
+  }, v)));
+  const minutes = [.../* @__PURE__ */ new Set([...Array.from({ length: 12 }, (_, i) => two(i * 5)), ...mm ? [mm] : []])].sort();
+  const box = openPop(
+    anchor,
+    "ui-clock",
+    h(
+      "div",
+      { class: "ui-wheels" },
+      column(Array.from({ length: 24 }, (_, i) => two(i)), hh, (v) => {
+        hh = v;
+        mm ?? (mm = "00");
+      }),
+      column(minutes, mm, (v) => {
+        mm = v;
+        hh ?? (hh = "00");
+      })
+    ),
+    h(
+      "div",
+      { class: "ui-cal-foot" },
+      h("button", { type: "button", class: "ui-cell", onclick: () => {
+        set("");
+        closePop();
+        anchor.focus();
+      } }, "Clear"),
+      h("button", { type: "button", class: "ui-cell", onclick: () => {
+        closePop();
+        anchor.focus();
+      } }, "Done")
+    )
+  );
+  for (const current of box.querySelectorAll(".current")) current.scrollIntoView({ block: "nearest" });
+}
+function upgradeWhen(el) {
+  const date = el.type === "date";
+  const draw = (text) => {
+    const parsed = date && readDate(el.value);
+    text.textContent = parsed ? formatYMD(parsed) : el.value || (date ? "Pick date" : "Pick time");
+    text.classList.toggle("empty", !el.value);
+  };
+  if (el.required) {
+    el.required = false;
+    el.dataset.required = "";
+  }
+  standIn(el, date ? "ui-date" : "ui-time", draw, (anchor) => (date ? calendar : clock)(el, anchor));
+  watchValue(el, HTMLInputElement.prototype, ["value"], () => synced.get(el)());
+}
+document.addEventListener("submit", (e) => {
+  const missing = e.target.querySelector("input[data-required]");
+  if (!missing || missing.value) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  missing.previousElementSibling.click();
+}, true);
+document.addEventListener("reset", (e) => setTimeout(() => {
+  var _a2;
+  for (const el of e.target.querySelectorAll(".ui-native")) (_a2 = synced.get(el)) == null ? void 0 : _a2();
+}), true);
+function upgradeSuggest(input) {
+  const listId = input.getAttribute("list");
+  input.removeAttribute("list");
+  input.setAttribute("autocomplete", "off");
+  let picking = false;
+  const show2 = () => {
+    var _a2;
+    const typed = input.value.trim().toLowerCase();
+    const all = [...((_a2 = document.getElementById(listId)) == null ? void 0 : _a2.options) || []].map((o) => o.value);
+    const found = (all.some((v) => v.toLowerCase() === typed) ? all : all.filter((v) => v.toLowerCase().includes(typed))).slice(0, 50);
+    if (!found.length) {
+      if ((pop == null ? void 0 : pop.anchor) === input) closePop();
+      return;
+    }
+    const box = openPop(input, "ui-list", ...found.map((value2) => h("button", {
+      type: "button",
+      class: "ui-option",
+      tabindex: "-1",
+      onclick: () => {
+        picking = true;
+        input.value = value2;
+        closePop();
+        emit(input);
+        picking = false;
+      }
+    }, value2)));
+    box.addEventListener("mousedown", (e) => e.preventDefault());
+  };
+  input.addEventListener("focus", show2);
+  input.addEventListener("click", () => {
+    if ((pop == null ? void 0 : pop.anchor) !== input) show2();
+  });
+  input.addEventListener("input", () => {
+    if (!picking) show2();
+  });
+  input.addEventListener("blur", () => {
+    if ((pop == null ? void 0 : pop.anchor) === input) closePop();
+  });
+  input.addEventListener("keydown", (e) => {
+    if ((pop == null ? void 0 : pop.anchor) !== input) return;
+    const items = [...pop.box.querySelectorAll("button")];
+    let i = items.findIndex((b) => b.classList.contains("current"));
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      i = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items.forEach((b, n) => b.classList.toggle("current", n === i));
+      items[i].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && i >= 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      items[i].click();
+    }
+  });
+}
+const KINDS = 'select, input[type="date"], input[type="time"], input[list]';
+const done = /* @__PURE__ */ new WeakSet();
+function upgrade(root) {
+  if (root.nodeType !== 1) return;
+  for (const el of [root, ...root.querySelectorAll(KINDS)]) {
+    if (!el.matches(KINDS) || done.has(el) || !el.parentNode) continue;
+    done.add(el);
+    if (el.tagName === "SELECT") upgradeSelect(el);
+    else if (el.hasAttribute("list")) upgradeSuggest(el);
+    else upgradeWhen(el);
+  }
+}
+upgrade(document.body);
+new MutationObserver((records) => {
+  for (const r of records) for (const node of r.addedNodes) upgrade(node);
+  if (pop && !pop.anchor.isConnected) closePop();
+}).observe(document.body, { childList: true, subtree: true });
+function ask(title, yes = "Yes") {
+  return new Promise((resolve) => {
+    let o;
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        o.close();
+      }
+    };
+    const no = h("button", { type: "button", class: "btn btn-outline", onclick: () => o.close() }, "Cancel");
+    const go = h("button", { type: "button", class: "btn " + (/^(Delete|Remove)$/.test(yes) ? "btn-danger" : "btn-primary"), onclick: () => {
+      resolve(true);
+      o.close();
+    } }, yes);
+    o = overlay(title, h("div", { class: "ui-ask" }, no, go), { onClose: () => {
+      document.removeEventListener("keydown", onKey, true);
+      resolve(false);
+    } });
+    o.box.classList.add("ui-ask-overlay");
+    document.addEventListener("keydown", onKey, true);
+    no.focus();
+  });
+}
+function note(text) {
+  var _a2;
+  (_a2 = document.querySelector(".ui-note")) == null ? void 0 : _a2.remove();
+  const el = h("div", { class: "ui-note", role: "status" }, text);
+  document.body.append(el);
+  setTimeout(() => el.remove(), 3500);
+}
+const TARGET = '[data-tip], [title], [aria-label]:is(button, a, input), [role="button"][aria-label]';
+const HOVER_MS = 350, PRESS_MS = 450, LINGER_MS = 1600, MOVE_PX = 10;
+const tip = document.createElement("div");
+tip.className = "ui-tip";
+tip.setAttribute("role", "tooltip");
+tip.hidden = true;
+document.body.append(tip);
+let owner = null, timer = 0, press = null, swallow = false;
+function textOf(el) {
+  const title = el.getAttribute("title");
+  if (title) {
+    el.setAttribute("data-tip", title);
+    if (!el.hasAttribute("aria-label") && !el.textContent.trim()) el.setAttribute("aria-label", title);
+    el.removeAttribute("title");
+  }
+  return el.getAttribute("data-tip") || el.getAttribute("aria-label") || "";
+}
+function hide() {
+  clearTimeout(timer);
+  tip.hidden = true;
+  owner = null;
+}
+function show(el, touch) {
+  var _a2;
+  const text = textOf(el);
+  if (!text || !el.isConnected) return;
+  if (!touch && ((_a2 = el.innerText) == null ? void 0 : _a2.trim().toLowerCase()) === text.trim().toLowerCase()) return;
+  tip.textContent = text;
+  tip.hidden = false;
+  const a = el.getBoundingClientRect();
+  const width = tip.offsetWidth, height = tip.offsetHeight;
+  const above = a.top - height - 8;
+  tip.style.left = Math.max(6, Math.min(a.left + a.width / 2 - width / 2, document.documentElement.clientWidth - width - 6)) + "px";
+  tip.style.top = (above > 4 ? above : a.bottom + 8) + "px";
+}
+function later(el, ms) {
+  clearTimeout(timer);
+  timer = setTimeout(() => show(el), ms);
+}
+const targetOf = (node) => node instanceof Element ? node.closest(TARGET) : null;
+document.addEventListener("pointerover", (e) => {
+  if (e.pointerType === "touch") return;
+  const el = targetOf(e.target);
+  if (el === owner) return;
+  hide();
+  if (el) {
+    owner = el;
+    textOf(el);
+    later(el, HOVER_MS);
+  }
+}, true);
+document.addEventListener("focusin", (e) => {
+  const el = targetOf(e.target);
+  if (el && e.target.matches(":focus-visible") && !e.target.matches("input, textarea")) {
+    hide();
+    owner = el;
+    later(el, HOVER_MS);
+  }
+});
+document.addEventListener("focusout", hide);
+document.addEventListener("pointerdown", (e) => {
+  swallow = false;
+  if (e.pointerType !== "touch") {
+    clearTimeout(timer);
+    tip.hidden = true;
+    return;
+  }
+  hide();
+  const el = targetOf(e.target);
+  if (!el || el.matches("input, textarea")) return;
+  textOf(el);
+  press = { x: e.clientX, y: e.clientY };
+  timer = setTimeout(() => {
+    swallow = true;
+    show(el, true);
+  }, PRESS_MS);
+}, true);
+function release() {
+  if (!press) return;
+  press = null;
+  clearTimeout(timer);
+  if (!tip.hidden) timer = setTimeout(hide, LINGER_MS);
+}
+document.addEventListener("pointerup", release, true);
+document.addEventListener("pointercancel", release, true);
+document.addEventListener("pointermove", (e) => {
+  if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > MOVE_PX) {
+    press = null;
+    hide();
+  }
+}, true);
+document.addEventListener("scroll", hide, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") hide();
+}, true);
+document.addEventListener("click", (e) => {
+  if (swallow) {
+    swallow = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
+document.addEventListener("contextmenu", (e) => {
+  if (press && targetOf(e.target)) e.preventDefault();
+}, true);
 let X = null;
 function initExtras(hooks) {
   X = hooks;
@@ -5530,7 +6018,7 @@ function openSuggest(m) {
   const msg = status();
   const field2 = h("select", { class: "auth-input" }, ...Object.entries(SUGGEST_LABELS).map(([k, v]) => h("option", { value: k }, v)));
   const value2 = h("textarea", { class: "auth-input", rows: 4, maxlength: 3e3, placeholder: "What should it say?" });
-  const note = h("input", { class: "auth-input", type: "text", maxlength: 300, placeholder: "Why? (optional)" });
+  const note2 = h("input", { class: "auth-input", type: "text", maxlength: 300, placeholder: "Why? (optional)" });
   const from = h("input", { class: "auth-input", type: "text", maxlength: 60, placeholder: "Your name (optional)" });
   const form = h(
     "form",
@@ -5538,7 +6026,7 @@ function openSuggest(m) {
     h("p", { class: "auth-hint" }, `You are suggesting a change for ${m.name || "this person"}. An admin will look at it before anything changes.`),
     field2,
     value2,
-    note,
+    note2,
     from,
     h("button", { class: "auth-btn", type: "submit" }, "Send suggestion"),
     msg
@@ -5550,7 +6038,7 @@ function openSuggest(m) {
       const res = await serverFetch(`/public/family/${encodeURIComponent(currentFamily())}/suggestions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ serial: m.serial, field: field2.value, value: value2.value, note: note.value, from: from.value })
+        body: JSON.stringify({ serial: m.serial, field: field2.value, value: value2.value, note: note2.value, from: from.value })
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.error || "server answered " + res.status);
@@ -5573,7 +6061,7 @@ async function refreshInboxBadge() {
   if (!canManage() || !currentFamily()) return;
   try {
     const list = await api(`/family/${encodeURIComponent(currentFamily())}/suggestions`);
-    if (list.length) btn.append(h("span", { class: "inbox-badge", title: list.length + " suggestions waiting" }, String(list.length)));
+    if (list.length) btn.append(h("span", { class: "inbox-badge", title: list.length + " waiting" }, String(list.length)));
   } catch (e) {
   }
 }
@@ -5732,6 +6220,7 @@ function renderOverview() {
     h("div", { class: "ov-tabs", role: "tablist" }, ...tabs.map(([k, ic, label]) => h("button", {
       type: "button",
       role: "tab",
+      title: label,
       class: "ov-tab" + (overviewTab === k ? " on" : ""),
       "aria-selected": overviewTab === k ? "true" : "false",
       onclick: () => {
@@ -5744,8 +6233,8 @@ function renderOverview() {
   el.onclick = (e) => {
     const row = e.target.closest("[data-open]");
     if (row && row.dataset.open) openPerson(row.dataset.open);
-    const place = e.target.closest("[data-place]");
-    if (place) searchFor(place.dataset.place);
+    const place2 = e.target.closest("[data-place]");
+    if (place2) searchFor(place2.dataset.place);
   };
 }
 const personRow = (cls, path, ...kids) => h("button", { type: "button", class: cls, "data-open": path }, ...kids);
@@ -5762,9 +6251,9 @@ function upcomingPane() {
     }
     const a = parseDate(p.anniversary);
     if (a && !isGone(p)) {
-      const owner = m.ownerName;
+      const owner2 = m.ownerName;
       const at = nextOccurrence(a, today);
-      if (at) items.push({ at, days: daysBetween(today, at), icon: "ring", title: owner ? `${p.name || "Unnamed"} & ${owner}` : p.name || "Unnamed", sub: `${ordinal(at.getFullYear() - a.y)} anniversary`, path: m.path });
+      if (at) items.push({ at, days: daysBetween(today, at), icon: "ring", title: owner2 ? `${p.name || "Unnamed"} & ${owner2}` : p.name || "Unnamed", sub: `${ordinal(at.getFullYear() - a.y)} anniversary`, path: m.path });
     }
   }
   for (const ev of featureOn("events") ? getEvents() : []) {
@@ -5884,7 +6373,7 @@ function statsPane() {
     rels.length ? h("section", { class: "ov-card" }, h("h3", {}, "Religion"), ...rels.slice(0, 6).map(([k, n]) => bar(k, n, rels[0][1]))) : null,
     places.length ? h("section", { class: "ov-card" }, h("h3", {}, "Where the family lives"), ...places.slice(0, 8).map(([k, n]) => h(
       "button",
-      { type: "button", class: "ov-bar ov-bar-btn", "data-place": k, title: "Show everyone from " + k },
+      { type: "button", class: "ov-bar ov-bar-btn", "data-place": k, title: "Show people" },
       h("span", { class: "ov-bar-l" }, k),
       h("span", { class: "ov-bar-t" }, h("span", { class: "ov-bar-f", style: `width:${Math.max(4, n / places[0][1] * 100)}%` })),
       h("span", { class: "ov-bar-n" }, String(n))
@@ -6011,7 +6500,7 @@ function openEventForm(ev) {
   const title = f({ type: "text", placeholder: "Event, e.g. Eid milan", maxlength: 80, required: true, value: (ev == null ? void 0 : ev.title) || "" });
   const date = f({ type: "date", required: true, value: (ev == null ? void 0 : ev.date) || "" });
   const time = f({ type: "time", value: (ev == null ? void 0 : ev.time) || "" });
-  const place = f({ type: "text", placeholder: "Place", maxlength: 120, value: (ev == null ? void 0 : ev.place) || "" });
+  const place2 = f({ type: "text", placeholder: "Place", maxlength: 120, value: (ev == null ? void 0 : ev.place) || "" });
   const notes = h("textarea", { class: "auth-input", rows: 3, maxlength: 500, placeholder: "Notes" });
   notes.value = (ev == null ? void 0 : ev.notes) || "";
   const going = f({ type: "text", placeholder: "Who is coming (names, comma separated)", maxlength: 300, value: (ev == null ? void 0 : ev.going) || "" });
@@ -6020,7 +6509,7 @@ function openEventForm(ev) {
     { class: "auth-form" },
     title,
     h("div", { class: "ov-two" }, date, time),
-    place,
+    place2,
     notes,
     going,
     h("button", { class: "auth-btn", type: "submit" }, ev ? "Save event" : "Add event"),
@@ -6029,7 +6518,7 @@ function openEventForm(ev) {
   const o = overlay(ev ? "Edit event" : "New event", form);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    const rec = { id: (ev == null ? void 0 : ev.id) || Math.random().toString(36).slice(2, 10), title: title.value.trim(), date: date.value, time: time.value, place: place.value.trim(), notes: notes.value.trim(), going: going.value.trim() };
+    const rec = { id: (ev == null ? void 0 : ev.id) || Math.random().toString(36).slice(2, 10), title: title.value.trim(), date: date.value, time: time.value, place: place2.value.trim(), notes: notes.value.trim(), going: going.value.trim() };
     if (!rec.title || !rec.date) {
       say(msg, "A title and a date are needed");
       return;
@@ -6393,20 +6882,20 @@ function parseBulk(text, targetGender) {
     }
     const node = { name: nameRaw, gender, maritalStatus: spouse ? "Married" : "Single", status: "alive", spouses: [], children: [] };
     if (dobRaw) node.dob = dobRaw;
-    let owner = null;
+    let owner2 = null;
     if (spouse) {
-      owner = lastAt[depth] || null;
-      if (!owner && depth === 0) owner = { target: true, spouses: top, gender: targetGender, isTarget: true };
-      if (!owner) {
+      owner2 = lastAt[depth] || null;
+      if (!owner2 && depth === 0) owner2 = { target: true, spouses: top, gender: targetGender, isTarget: true };
+      if (!owner2) {
         errors.push(`Line ${line}: a + line must come right after the person it belongs to`);
         return;
       }
-      if (!gender) gender = owner.gender === "Female" ? "Male" : owner.gender === "Male" ? "Female" : "Male";
+      if (!gender) gender = owner2.gender === "Female" ? "Male" : owner2.gender === "Male" ? "Female" : "Male";
       node.gender = gender;
-      if (owner.isTarget) top.push({ ...node, asSpouse: true });
+      if (owner2.isTarget) top.push({ ...node, asSpouse: true });
       else {
-        owner.spouses.push(node);
-        owner.maritalStatus = "Married";
+        owner2.spouses.push(node);
+        owner2.maritalStatus = "Married";
       }
     } else {
       if (!gender) {
@@ -6612,10 +7101,10 @@ function openChecks() {
 }
 function askDuplicate(type, name, matches) {
   return new Promise((resolve) => {
-    let done = false;
+    let done2 = false;
     const finish = (v) => {
-      if (done) return;
-      done = true;
+      if (done2) return;
+      done2 = true;
       o.close();
       resolve(v);
     };
@@ -6777,7 +7266,7 @@ async function markNewDot() {
     return;
   }
   const fresh = (await loadChanges()).filter((c) => c.at > seen2).length;
-  if (fresh) btn.append(h("span", { class: "new-dot", title: fresh + " recent changes" }, String(Math.min(fresh, 9))));
+  if (fresh) btn.append(h("span", { class: "new-dot", title: fresh + " new changes" }, String(Math.min(fresh, 9))));
 }
 function newsPane() {
   const box = h("div", { class: "ov-pane" }, h("p", { class: "auth-hint" }, "Loading…"));
@@ -7042,12 +7531,12 @@ function renderDiagramView() {
       </div>
       <div class="diagram-tools">
       <div class="diagram-zoom" role="group" aria-label="Branches">
-        <button type="button" class="diagram-text-btn" data-act="expand" title="Expand all branches"><i class="fas fa-expand-arrows-alt"></i> Expand all</button>
-        <button type="button" class="diagram-text-btn" data-act="collapse" title="Collapse all branches"><i class="fas fa-compress-arrows-alt"></i> Collapse all</button>
+        <button type="button" class="diagram-text-btn" data-act="expand" title="Expand all"><i class="fas fa-expand-arrows-alt"></i> Expand all</button>
+        <button type="button" class="diagram-text-btn" data-act="collapse" title="Collapse all"><i class="fas fa-compress-arrows-alt"></i> Collapse all</button>
       </div>
       <div class="diagram-zoom" role="group" aria-label="Layout">
-        <button type="button" class="diagram-text-btn${diagramLayout === "vertical" ? " active" : ""}" data-layout="vertical" title="Top-down layout"><i class="fas fa-arrow-down-long"></i> Top-down</button>
-        <button type="button" class="diagram-text-btn${diagramLayout === "horizontal" ? " active" : ""}" data-layout="horizontal" title="Left-to-right layout"><i class="fas fa-arrow-right-long"></i> Left-right</button>
+        <button type="button" class="diagram-text-btn${diagramLayout === "vertical" ? " active" : ""}" data-layout="vertical" title="Top down"><i class="fas fa-arrow-down-long"></i> Top-down</button>
+        <button type="button" class="diagram-text-btn${diagramLayout === "horizontal" ? " active" : ""}" data-layout="horizontal" title="Left to right"><i class="fas fa-arrow-right-long"></i> Left-right</button>
       </div>
       <div class="diagram-zoom" role="group" aria-label="Zoom">
         <button type="button" class="icon-btn" data-zoom="-" title="Zoom out" aria-label="Zoom out"><i class="fas fa-minus"></i></button>
@@ -7135,7 +7624,7 @@ function isDeceasedMember(m) {
 function personChip(m, path, role) {
   const name = m.name || "Unnamed";
   const cls = `${m.gender === "Female" ? "female" : "male"}${isDeceasedMember(m) ? " deceased" : ""}`;
-  return `<button type="button" class="person-chip ${cls}" data-path="${path}" title="Open ${name} in the tree">
+  return `<button type="button" class="person-chip ${cls}" data-path="${path}" title="Open in tree">
     <span class="mini-avatar">${personInitial(m)}</span>${name}<small>#${m.serial ?? "N/A"}</small></button>`;
 }
 let relA = null;
@@ -7302,7 +7791,7 @@ function renderRelationsView() {
   const nodes = buildRelationGraph(role);
   const label = (n) => `${n.m.name || "Unnamed"} #${n.m.serial ?? "N/A"}`;
   const byLabel = new Map([...nodes.values()].map((n) => [label(n), n.path]));
-  const textOf = (path) => path && nodes.has(path) ? label(nodes.get(path)) : "";
+  const textOf2 = (path) => path && nodes.has(path) ? label(nodes.get(path)) : "";
   if (!relA) {
     const mp = meContext().mePath;
     if (mp && nodes.has(mp)) relA = mp;
@@ -7326,10 +7815,10 @@ function renderRelationsView() {
     <datalist id="relPeople">${[...byLabel.keys()].map((k) => `<option value="${k.replace(/"/g, "")}"></option>`).join("")}</datalist>
     <div class="rel-form">
       <label class="field-pill"><span class="rel-cap">From</span>
-        <input id="relA" list="relPeople" placeholder="First person" value="${textOf(relA).replace(/"/g, "")}" autocomplete="off"></label>
-      <button type="button" class="icon-btn" id="relSwap" title="Swap" aria-label="Swap people"><i class="fas fa-right-left"></i></button>
+        <input id="relA" list="relPeople" placeholder="First person" value="${textOf2(relA).replace(/"/g, "")}" autocomplete="off"></label>
+      <button type="button" class="icon-btn" id="relSwap" title="Swap people" aria-label="Swap people"><i class="fas fa-right-left"></i></button>
       <label class="field-pill"><span class="rel-cap">To</span>
-        <input id="relB" list="relPeople" placeholder="Second person" value="${textOf(relB).replace(/"/g, "")}" autocomplete="off"></label>
+        <input id="relB" list="relPeople" placeholder="Second person" value="${textOf2(relB).replace(/"/g, "")}" autocomplete="off"></label>
     </div>
     <div class="rel-result">${result}</div>`;
   const bind = (id, set) => el.querySelector(id).addEventListener("change", (e) => {
@@ -7713,7 +8202,7 @@ function buildFocusBar(path) {
     const last = i === prefixes.length - 1;
     return last ? `<span class="crumb current" aria-current="page">${nm}</span>` : `<button type="button" class="crumb" onclick="focusOn('${p}')">${nm}</button><i class="fas fa-chevron-right crumb-sep"></i>`;
   }).join("");
-  bar.innerHTML = `<button type="button" class="focus-exit" onclick="focusOn(null)" title="Show the full tree"><i class="fas fa-arrow-left"></i><span>Full tree</span></button>
+  bar.innerHTML = `<button type="button" class="focus-exit" onclick="focusOn(null)" title="Show full tree"><i class="fas fa-arrow-left"></i><span>Full tree</span></button>
     <div class="crumbs">${crumbs}</div>`;
   return bar;
 }
@@ -7783,7 +8272,7 @@ function collectMembers() {
   const role = getCurrentRole();
   const visible = (p) => !!p;
   const names = (list) => (list || []).filter(visible).map((p) => p.name).filter(Boolean);
-  function walk(member, path, owner, relation) {
+  function walk(member, path, owner2, relation) {
     if (!member) return;
     results.push({
       name: member.name || "",
@@ -7802,7 +8291,7 @@ function collectMembers() {
       generation: (path.match(/\.children\[/g) || []).length + 1,
       // Relatives, so a result can be recognised without opening it
       relation,
-      ownerName: visible(owner) && owner.name || "",
+      ownerName: visible(owner2) && owner2.name || "",
       spouseNames: [...names(member.spouses), ...linkedRelatives(member, "spouse", role).map((r) => r.name).filter(Boolean)],
       childNames: [...names(member.children), ...linkedChildren(member, role).map((r) => r.name).filter(Boolean)],
       coParentName: (coParentOf(member, role) || {}).name || "",
@@ -7855,7 +8344,7 @@ function matchQuery(m, q) {
   const placeText = foldText(m.address);
   const placeWords = placeText.split(/[^a-z0-9]+/).filter(Boolean);
   const years = [m.dob, m.dod].map((d) => (/^(\d{4})/.exec(d || "") || [])[1]).filter(Boolean);
-  let place = false;
+  let place2 = false;
   for (const t of tokens) {
     const bare = t.replace(/^#/, "");
     if (t.startsWith("#") || /^\d+$/.test(t)) {
@@ -7865,20 +8354,20 @@ function matchQuery(m, q) {
     }
     if (nameWords.some((w) => w.includes(t))) continue;
     if (placeText.includes(t)) {
-      place = true;
+      place2 = true;
       continue;
     }
     if (t.length >= 4) {
       const tol = t.length >= 8 ? 2 : 1;
       if (nameWords.some((w) => withinEdits(t, w.slice(0, Math.max(t.length, 1)), tol) || withinEdits(t, w, tol))) continue;
       if (placeWords.some((w) => withinEdits(t, w, tol))) {
-        place = true;
+        place2 = true;
         continue;
       }
     }
     return null;
   }
-  return { place };
+  return { place: place2 };
 }
 function setupSearchAndFilters() {
   const input = document.getElementById("searchInput");
@@ -8290,7 +8779,7 @@ function openLinkModal(path) {
   const member = getByPath(path);
   if (!member) return;
   if (member.serial == null) {
-    alert("This member has no serial number yet, so it cannot be linked.");
+    note("No serial number");
     return;
   }
   linkTarget = member.serial;
@@ -8343,10 +8832,10 @@ function addLink() {
   input.value = "";
   input.focus();
 }
-function removeLink(owner, other, type) {
+function removeLink(owner2, other, type) {
   const idx = getRelationIndex();
-  const holder = idx.bySerial.get(owner).member;
-  const target = owner === linkTarget ? other : linkTarget;
+  const holder = idx.bySerial.get(owner2).member;
+  const target = owner2 === linkTarget ? other : linkTarget;
   holder.links = (holder.links || []).filter((l) => !(l.type === type && l.serial === target));
   if (!holder.links.length) delete holder.links;
   afterLinkChange();
@@ -8410,7 +8899,7 @@ function renderPinnedBar() {
   bar.hidden = !people.length;
   bar.innerHTML = people.length ? `<span class="pinned-label"><i class="fas fa-thumbtack"></i> Pinned</span>
     ${people.map((p) => `<span class="pin-chip ${p.member.gender === "Female" ? "female" : "male"}">
-      <button type="button" class="pin-go" data-serial="${p.serial}" title="Go to ${p.member.name || "this person"}">
+      <button type="button" class="pin-go" data-serial="${p.serial}" title="Go to person">
         <span class="mini-avatar">${(p.member.name || "?").trim().charAt(0).toUpperCase()}</span><span class="pin-name">${p.member.name || "Unnamed"}</span></button>
       <button type="button" class="pin-x" data-pin="${p.serial}" title="Unpin" aria-label="Unpin"><i class="fas fa-times"></i></button></span>`).join("")}` : "";
 }
@@ -8524,12 +9013,12 @@ function openChipMenu(chip) {
   menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.top = `${below ? rect.bottom + 6 : rect.top - height - 6}px`;
 }
-function applyInlineChange(path, field2, value2) {
+async function applyInlineChange(path, field2, value2) {
   invalidateRelationIndex();
   const member = getByPath(path);
   if (!member) return;
   if (field2 === "status") {
-    if (value2 === "alive" && member.dod && !confirm("This will clear the date of death. Continue?")) return;
+    if (value2 === "alive" && member.dod && !await ask("Clear death date?")) return;
     if (value2 === "alive") delete member.dod;
   }
   member[field2] = value2;
@@ -8554,10 +9043,10 @@ function startNameEdit(nameEl) {
   nameEl.replaceWith(input);
   input.focus();
   input.select();
-  let done = false;
+  let done2 = false;
   const finish = (commit) => {
-    if (done) return;
-    done = true;
+    if (done2) return;
+    done2 = true;
     const value2 = input.value.trim();
     if (commit && value2 && value2 !== (member.name || "")) applyInlineChange(path, "name", value2);
     else input.replaceWith(nameEl);
@@ -8664,14 +9153,14 @@ function renderMember(member, parent, path, level, cardOnly = false) {
           </div>
           <div class="card-corner">
             <button type="button" class="corner-btn" onclick="openPerson('${path}')" title="Open profile" aria-label="Open profile"><i class="fas fa-id-card"></i></button>
-            ${hasBranch || path !== "root" ? `<button type="button" class="corner-btn" onclick="focusOn('${path}')" title="Focus on this branch" aria-label="Focus on this branch"><i class="fas fa-bullseye"></i></button>` : ""}
+            ${hasBranch || path !== "root" ? `<button type="button" class="corner-btn" onclick="focusOn('${path}')" title="Focus branch" aria-label="Focus branch"><i class="fas fa-bullseye"></i></button>` : ""}
             <button type="button" class="corner-btn more-btn" onclick="toggleCardTools(this)" title="More actions" aria-label="More actions" aria-expanded="false"><i class="fas fa-ellipsis"></i></button>
           </div>
           <div class="card-tools">
           <div class="branch-actions">
-            ${member.serial != null ? `<button type="button" class="tool-btn pin-btn" onclick="togglePin(${member.serial})" title="Pin to the top" aria-label="Pin to the top"><i class="fas fa-thumbtack"></i></button>` : ""}
-            ${hasBranch ? `<button type="button" class="tool-btn" onclick="setBranchExpanded('${path}', true)" title="Expand all spouses and children below" aria-label="Expand everything below"><i class="fas fa-angles-down"></i></button>
-            <button type="button" class="tool-btn" onclick="setBranchExpanded('${path}', false)" title="Collapse all spouses and children below" aria-label="Collapse everything below"><i class="fas fa-angles-up"></i></button>` : ""}
+            ${member.serial != null ? `<button type="button" class="tool-btn pin-btn" onclick="togglePin(${member.serial})" title="Pin to top" aria-label="Pin to top"><i class="fas fa-thumbtack"></i></button>` : ""}
+            ${hasBranch ? `<button type="button" class="tool-btn" onclick="setBranchExpanded('${path}', true)" title="Expand below" aria-label="Expand everything below"><i class="fas fa-angles-down"></i></button>
+            <button type="button" class="tool-btn" onclick="setBranchExpanded('${path}', false)" title="Collapse below" aria-label="Collapse everything below"><i class="fas fa-angles-up"></i></button>` : ""}
           </div>
           <div class="card-actions">
             <button class="btn btn-success btn-sm" onclick="showModal('spouse', '${path}')" title="Add Spouse" aria-label="Add Spouse">
@@ -8680,7 +9169,7 @@ function renderMember(member, parent, path, level, cardOnly = false) {
             <button class="btn btn-primary btn-sm" onclick="showModal('child', '${path}')" title="Add Child" aria-label="Add Child">
               <i class="fas fa-baby"></i><span class="btn-label">Add Child</span>
             </button>
-            <button class="btn btn-primary btn-sm btn-link-rel" onclick="openLinkModal('${path}')" title="Link relatives (siblings, cousins)" aria-label="Link relatives">
+            <button class="btn btn-primary btn-sm btn-link-rel" onclick="openLinkModal('${path}')" title="Link relatives" aria-label="Link relatives">
               <i class="fas fa-people-arrows"></i><span class="btn-label">Link</span>
             </button>
             <button class="btn btn-warning btn-sm" onclick="showModal('edit', '${path}')" title="Edit" aria-label="Edit">
@@ -8720,7 +9209,7 @@ function renderSectionItems(member, memberPath, type, level) {
     ));
   } else {
     linkedChildren(member).forEach((rel) => items.push(
-      renderLinkedCard(memberPath, rel, `unlinkCoParent(${rel.serial})`, "Remove this parent link", type)
+      renderLinkedCard(memberPath, rel, `unlinkCoParent(${rel.serial})`, "Remove parent link", type)
     ));
   }
   return items;
@@ -8734,7 +9223,7 @@ function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle, section) {
   card.classList.add("linked-card");
   (_a2 = card.querySelector(".branch-actions")) == null ? void 0 : _a2.remove();
   card.querySelector(".card-actions").innerHTML = `
-    <button class="btn btn-primary btn-sm btn-link-rel" onclick="navigateToPath('${rel.path}')" title="Open in their own family" aria-label="Open in their own family">
+    <button class="btn btn-primary btn-sm btn-link-rel" onclick="navigateToPath('${rel.path}')" title="Open own family" aria-label="Open own family">
       <i class="fas fa-arrow-up-right-from-square"></i></button>
     <button class="btn btn-warning btn-sm btn-link-rel" onclick="${unlinkCall}" title="${unlinkTitle}" aria-label="${unlinkTitle}">
       <i class="fas fa-link-slash"></i></button>`;
@@ -8750,7 +9239,7 @@ function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle, section) {
   }
   card.querySelector(".member-name").insertAdjacentHTML(
     "beforeend",
-    '<span class="linked-badge" title="Lives in another branch of the tree"><i class="fas fa-link"></i> linked</span>'
+    '<span class="linked-badge" title="Other branch"><i class="fas fa-link"></i> linked</span>'
   );
   const node = document.createElement("div");
   node.className = "member-node linked-node";
@@ -8759,8 +9248,8 @@ function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle, section) {
   node.appendChild(card);
   return node;
 }
-function unlinkCoParent(childSerial) {
-  if (!confirm("Remove this parent link? The child stays under their other parent.")) return;
+async function unlinkCoParent(childSerial) {
+  if (!await ask("Remove parent link?", "Remove")) return;
   const hit = getRelationIndex().bySerial.get(childSerial);
   if (!hit) return;
   delete hit.member.coParent;
@@ -8770,8 +9259,8 @@ function unlinkCoParent(childSerial) {
   updateStats();
   uploadDataToServer();
 }
-function unlinkSpouse(a, b) {
-  if (!confirm("Remove this spouse link? Both people stay in the tree.")) return;
+async function unlinkSpouse(a, b) {
+  if (!await ask("Remove spouse link?", "Remove")) return;
   const link = directLinks(a).find((l) => l.type === "spouse" && l.other === b);
   if (!link) return;
   const holder = getRelationIndex().bySerial.get(link.owner).member;
@@ -8910,10 +9399,10 @@ function syncModalPreview() {
 function prepareCoParent(type, path) {
   const group2 = document.getElementById("coParentGroup");
   const select = document.getElementById("coParentSelect");
-  let owner = null;
-  if (type === "child") owner = safeGetByPath(path);
-  else if (type === "edit" && /\.children\[\d+\]$/.test(path)) owner = safeGetByPath(path.replace(/\.children\[\d+\]$/, ""));
-  const spouses = owner ? linkedRelatives(owner, "spouse") : [];
+  let owner2 = null;
+  if (type === "child") owner2 = safeGetByPath(path);
+  else if (type === "edit" && /\.children\[\d+\]$/.test(path)) owner2 = safeGetByPath(path.replace(/\.children\[\d+\]$/, ""));
+  const spouses = owner2 ? linkedRelatives(owner2, "spouse") : [];
   select.innerHTML = '<option value="">Not recorded</option>' + spouses.map((s) => `<option value="${s.serial}">${(s.name || "Unnamed").replace(/"/g, "")} #${s.serial}</option>`).join("");
   group2.hidden = !spouses.length;
   if (type === "child" && spouses.length === 1) select.value = String(spouses[0].serial);
@@ -9237,15 +9726,16 @@ const sync = createSync({
     updateStats();
     document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
   },
-  idle: () => !document.querySelector(".modal.show, .auth-overlay, .chip-menu:not([hidden]), .container[data-edit]"),
+  idle: () => !document.querySelector(".modal.show, .auth-overlay, .chip-menu:not([hidden]), .ui-pop, .container[data-edit]"),
   state: (pending2, conflicts) => {
     const chip = document.getElementById("syncChip");
     chip.hidden = !pending2 && !conflicts.length;
+    chip.title = conflicts.length ? "Resolve clashes" : "Send changes";
     chip.querySelector("span").textContent = conflicts.length ? `Conflicts ${conflicts.length}` : `Unsent ${pending2}`;
     if (conflicts.length > clashes && !document.querySelector(".modal.show, .auth-overlay")) setTimeout(showConflicts, 0);
     clashes = conflicts.length;
   },
-  queued: () => alert("Sent to admin")
+  queued: () => note("Sent to admin")
 });
 let clashes = 0;
 const showConflicts = () => openConflicts({ list: sync.conflicts, resolve: sync.resolve });
@@ -9271,8 +9761,8 @@ function uploadDataToServer(whole) {
     const response = await serverFetch(familyPath() + "?base=" + serverDate, { method: "POST", headers: { "Content-Type": "application/json" }, body: jsonStr });
     if (response.status === 409) {
       localStorage.removeItem(localKey());
-      alert("Changed elsewhere, reloading");
-      location.reload();
+      note("Changed, reloading");
+      setTimeout(() => location.reload(), 1500);
       return new Promise(() => {
       });
     }
@@ -9281,16 +9771,16 @@ function uploadDataToServer(whole) {
     localStorage.setItem(localKey(), jsonStr);
     localStorage.removeItem(oldKey());
     sync.reset(JSON.parse(jsonStr));
-  }).catch((error) => alert("Save failed: " + error.message));
+  }).catch((error) => note("Save failed: " + error.message));
   return saving;
 }
-function deleteMember(path) {
+async function deleteMember(path) {
   if (uiRole() === "writer") {
-    if (confirm("Ask admin to delete this person and their descendants?")) sync.capture([{ op: "delete", serial: getByPath(path).serial }]);
+    if (await ask("Ask admin delete?", "Ask")) sync.capture([{ op: "delete", serial: getByPath(path).serial }]);
     return;
   }
   invalidateRelationIndex();
-  if (!confirm("Are you sure you want to delete this member and all their descendants?")) {
+  if (!await ask("Delete whole branch?", "Delete")) {
     return;
   }
   const pathParts = path.split(".");
@@ -9375,7 +9865,7 @@ function formatDate(dateString) {
 }
 async function exportJSON() {
   if (!data) {
-    alert("No data to export");
+    note("No data");
     return;
   }
   const jsonStr = JSON.stringify(data, null, 2);
@@ -9405,10 +9895,10 @@ function importJSON(event) {
         uploadDataToServer(true);
         console.log("Family tree imported successfully!");
       } else {
-        alert("Invalid family tree JSON structure.");
+        note("Wrong file");
       }
     } catch (err) {
-      alert("Error parsing JSON: " + err.message);
+      note("Wrong file");
     }
   };
   reader.readAsText(file);
@@ -9527,8 +10017,8 @@ function renderModalPics() {
     <div class="photo-cell" data-i="${i}">
       <img data-picture="${escAttr(id)}" alt="Picture ${i + 1}" loading="lazy">
       <div class="photo-cell-tools">
-        <button type="button" class="tool-btn" data-act="profile" title="Use as profile picture"${id === modalPics.image ? " disabled" : ""}><i class="fas fa-user-circle"></i></button>
-        <button type="button" class="tool-btn" data-act="remove" title="Remove from this person"><i class="fas fa-trash"></i></button>
+        <button type="button" class="tool-btn" data-act="profile" title="Use as profile"${id === modalPics.image ? " disabled" : ""}><i class="fas fa-user-circle"></i></button>
+        <button type="button" class="tool-btn" data-act="remove" title="Remove picture"><i class="fas fa-trash"></i></button>
       </div>
     </div>`).join("") || '<p class="form-hint">No pictures yet.</p>';
   hydratePictures(grid);
@@ -9564,17 +10054,17 @@ function renderModalPics() {
   photoInput.addEventListener("change", async () => {
     const files = [...photoInput.files];
     photoInput.value = "";
-    let done = 0;
+    let done2 = 0;
     const failed = [];
     for (const file of files) {
-      setStatus("photoStatus", `Uploading ${done + 1} of ${files.length}…`);
+      setStatus("photoStatus", `Uploading ${done2 + 1} of ${files.length}…`);
       try {
-        const id = await uploadPicture(file, (sent, total) => setStatus("photoStatus", `Uploading ${done + 1} of ${files.length}… ${Math.round(sent / total * 100)}%`));
+        const id = await uploadPicture(file, (sent, total) => setStatus("photoStatus", `Uploading ${done2 + 1} of ${files.length}… ${Math.round(sent / total * 100)}%`));
         if (!modalPics.photos.includes(id)) modalPics.photos.push(id);
       } catch (e) {
         failed.push(e.message);
       }
-      done++;
+      done2++;
     }
     setStatus("photoStatus", failed.length ? failed.join(" · ") : "", !!failed.length);
     renderModalPics();
