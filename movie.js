@@ -41,10 +41,11 @@ const storyTime = (people) => (people.some(p => p.story || p.notes) ? 1400 : 0);
 
 // ---- look 1: the tree grows ------------------------------------------------------------------
 /**
- * A tidy tree with one row per generation. Only childless brothers and sisters standing next to each
- * other are stacked into a small block (up to `cols` wide), so a parent stays close to the children.
+ * A tidy tree with one row per generation. Childless brothers and sisters standing next to each other
+ * form a block of at most `cols` by `rows`. A bigger family takes turns: each page of the block sits
+ * in the same place under the parent, so the parent never leaves the screen.
  */
-function layout(root, cols)
+function layout(root, cols, rows)
 {
   const size = (person) =>
   {
@@ -61,10 +62,11 @@ function layout(root, cols)
     for (const block of node.blocks.filter(x => x.grid))
     {
       const per = Math.max(1, Math.min(cols, Math.ceil(Math.sqrt(block.items.length * 2))));
-      block.rows = Array.from({ length: Math.ceil(block.items.length / per) }, (_, i) => block.items.slice(i * per, (i + 1) * per));
-      block.widths = block.rows.map(r => r.reduce((sum, k) => sum + k.own + GAP_X, -GAP_X));
-      block.w = Math.max(...block.widths);
-      block.h = block.rows.length * (CARD_H + GAP_Y) - GAP_Y;
+      const lines = Array.from({ length: Math.ceil(block.items.length / per) }, (_, i) => block.items.slice(i * per, (i + 1) * per));
+      block.pages = Array.from({ length: Math.ceil(lines.length / rows) }, (_, i) => lines.slice(i * rows, (i + 1) * rows));
+      const width = (r) => r.reduce((sum, k) => sum + k.own + GAP_X, -GAP_X);
+      block.w = Math.max(...lines.map(width));
+      block.h = Math.min(lines.length, rows) * (CARD_H + GAP_Y) - GAP_Y;
     }
     node.kidsW = node.blocks.reduce((sum, x) => sum + x.w + GAP_X, -GAP_X);
     node.w = Math.max(own, node.kidsW);
@@ -80,11 +82,11 @@ function layout(root, cols)
     for (const block of node.blocks)
     {
       if (!block.grid) place(block.items[0], bx, ky);
-      else block.rows.forEach((row, i) =>
+      else block.pages.forEach((page, p) => page.forEach((row, i) =>
       {
-        let rx = bx + (block.w - block.widths[i]) / 2;
-        for (const kid of row) { place(kid, rx, ky + i * (CARD_H + GAP_Y)); rx += kid.own + GAP_X; }
-      });
+        let rx = bx + (block.w - row.reduce((sum, k) => sum + k.own + GAP_X, -GAP_X)) / 2;
+        for (const kid of row) { place(kid, rx, ky + i * (CARD_H + GAP_Y)); kid.turn = { block, page: p }; rx += kid.own + GAP_X; }
+      }));
       bx += block.w + GAP_X;
     }
     for (const kid of node.kids) kid.parent = node;
@@ -103,9 +105,15 @@ const scaleFor = (f, W, H) => Math.min((W - 24) / (f.r - f.l), (H - 24) / (f.b -
 function treeScenes(root)
 {
   const W = stage.clientWidth, H = stage.clientHeight;
-  const least = W > 900 ? 0.8 : X.members().length > BIG ? 0.5 : 0.6;   // a wide screen keeps faces large
-  const top = layout(root, Math.max(2, Math.floor(W / 0.7 / (CARD_W + GAP_X))));
+  // the smallest size cards may shrink to: a wide screen keeps faces large, and a short one (a phone
+  // on its side) must still hold a parent above a child
+  const least = Math.min(W > 900 ? 0.8 : X.members().length > BIG ? 0.5 : 0.6, (H - 24) / (2 * CARD_H + GAP_Y));
+  const cols = Math.max(2, Math.floor(W / 0.7 / (CARD_W + GAP_X)));
+  // as many rows as still fit under the parent at the size a full row is shown
+  const shownAt = Math.max(least, Math.min(1.35, (W - 24) / (cols * (CARD_W + GAP_X) - GAP_X)));
+  const top = layout(root, cols, Math.max(1, Math.floor(((H - 24) / Math.min(shownAt, Math.max(least, 0.7)) - CARD_H) / (CARD_H + GAP_Y))));
   const fits = (kids) => scaleFor(frame(kids), W, H) >= least;
+  const samePage = (a, b) => !a.turn && !b.turn || a.turn?.block === b.turn?.block && a.turn?.page === b.turn?.page || a.turn?.block !== b.turn?.block;
   // generation by generation; neighbouring families share a scene while they all stay readable
   const steps = [{ kids: [top], gen: 1 }];
   for (let gen = 2, level = [top]; level.length; gen++)
@@ -113,7 +121,7 @@ function treeScenes(root)
     let open = null;
     for (const node of level) for (const kid of node.kids)
     {
-      if (open && fits([...open.kids, kid])) open.kids.push(kid);
+      if (open && open.kids.every(k => samePage(k, kid)) && fits(withParents([...open.kids, kid]))) open.kids.push(kid);
       else steps.push(open = { kids: [kid], gen });
     }
     level = level.flatMap(n => n.kids);
@@ -121,21 +129,21 @@ function treeScenes(root)
   const lines = document.createElementNS(SVG, 'svg');
   lines.setAttribute('class', 'mv-lines');
   const world = h('div', { class: 'mv-world' }, lines);
-  const shown = [];   // [element, the step that reveals it]
+  const shown = [];   // [element, the step that reveals it, the child it belongs to]
   steps.forEach((step, i) =>
   {
     for (const kid of step.kids)
     {
       const unit = h('div', { class: 'mv-unit', style: `left:${kid.x}px;top:${kid.y}px` }, kid.couple.map((p, n) => card(p, n ? 'spouse' : '')));
       world.append(unit);
-      shown.push([unit, i]);
+      shown.push([unit, i, kid]);
       if (!kid.parent) continue;
       const fromX = kid.parent.x + CARD_W / 2, toX = kid.x + CARD_W / 2, bus = kid.parent.y + CARD_H + GAP_Y / 2;
       const path = document.createElementNS(SVG, 'path');
       path.setAttribute('d', `M${fromX} ${kid.parent.y + CARD_H} V${bus} H${toX} V${kid.y}`);
       path.setAttribute('pathLength', '1');
       lines.append(path);
-      shown.push([path, i]);
+      shown.push([path, i, kid]);
     }
   });
   // a huge family plays each step faster and does not stop for stories
@@ -151,12 +159,14 @@ function treeScenes(root)
       {
         if (world.parentNode !== stage) stage.replaceChildren(world);
         world.getBoundingClientRect();          // lets the newly revealed pieces animate from hidden
-        for (const [el, when] of shown) el.classList.toggle('on', when <= i);
+        const turns = new Map();              // block -> the page on show
+        steps.slice(0, i + 1).forEach(s => s.kids.forEach(k => { if (k.turn) turns.set(k.turn.block, k.turn.page); }));
+        for (const [el, when, kid] of shown) el.classList.toggle('on', when <= i && (!kid.turn || turns.get(kid.turn.block) === kid.turn.page));
         // the camera frames the parents and the newcomers; when both cannot fit, the newcomers win
         const W = stage.clientWidth, H = stage.clientHeight;
         let f = frame(withParents(step.kids));
-        if (scaleFor(f, W, H) < least) f = frame(step.kids);
-        const s = Math.max(W > 900 ? 0.8 : 0.5, scaleFor(f, W, H));
+        if (scaleFor(f, W, H) < least * 0.85) f = frame(step.kids);
+        const s = Math.max(least * 0.85, scaleFor(f, W, H));
         world.style.transform = `translate(${W / 2 - (f.l + f.r) / 2 * s}px, ${H / 2 - (f.t + f.b) / 2 * s}px) scale(${s})`;
       }
     };
