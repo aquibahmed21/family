@@ -3,6 +3,7 @@ import { serverFetch, api, showLogin, familyPath, localKey, currentFamily, canWr
 import { createSync } from './sync.js';
 import { ask, note } from './controls.js';
 import './tip.js';
+import { openMovie } from './movie.js';
 import { setFamilyDoc, applySettings, effective, formatYMD } from './settings.js';
 import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate, openConflicts } from './extras.js';
 
@@ -978,6 +979,12 @@ function afterTreeLoaded()
 {
   if (bootDone) return;
   bootDone = true;
+  document.getElementById('movieBtn').onclick = () => openMovie({
+    doc: () => data,
+    members: collectMembers,
+    person: safeGetByPath,
+    me: () => { const s = meSerial(); return s == null || !pathBySerial(s) ? null : { path: pathBySerial(s) }; }
+  });
   initExtras({
     person: safeGetByPath,
     members: collectMembers,
@@ -3010,7 +3017,7 @@ const sync = createSync({
     updateStats();
     document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
   },
-  idle: () => !document.querySelector('.modal.show, .auth-overlay, .chip-menu:not([hidden]), .ui-pop, .container[data-edit]'),
+  idle: () => !document.querySelector('.modal.show, .auth-overlay, .chip-menu:not([hidden]), .ui-pop, .movie, .container[data-edit]'),
   state: (pending, conflicts) =>
   {
     const chip = document.getElementById('syncChip');

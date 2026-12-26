@@ -34,6 +34,7 @@ Homepage: https://aquibahmed21.github.io/family
 - **Call and WhatsApp** buttons next to a phone number (a 10-digit number is treated as +91).
 - **Compare** two people: facts side by side, how they are related, and their closest shared ancestor.
 - **What's new** (Overview, *New* tab): recent changes for everybody, with a red dot on Overview when something changed since your last visit.
+- **Movie:** the *Movie* button plays the family generation by generation, full screen, with soft music: the tree grows, one screen per generation, your family line, or all three. It shows only what the viewer may already see (`movie.js`).
 - **Own family:** an admin links each writer to a person. The writer may change that person's parent and everyone below. Deleting or unlinking only asks an admin, who decides in *Suggestions & history*. An unlinked writer cannot edit.
 - **Users** (Settings, admin and root): list people with role, add one (name, PIN, role, and for a writer the person they are, also set from that person's profile), change role, set a new PIN, switch off, delete. An admin manages viewers and writers of their own family; only root manages admins.
 - **Start tree:** on an empty family an admin or root sees *Start tree* to add the first person. Only root can delete a tree, export or import it.
