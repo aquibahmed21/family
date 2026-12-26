@@ -2036,8 +2036,8 @@ class Decoder extends Emitter {
     } else {
       p.nsp = "/";
     }
-    const next = str.charAt(i + 1);
-    if ("" !== next && Number(next) == next) {
+    const next2 = str.charAt(i + 1);
+    if ("" !== next2 && Number(next2) == next2) {
       const start = i + 1;
       while (++i) {
         const c = str.charAt(i);
@@ -3707,14 +3707,14 @@ async function sendChunks(channel2, file, id, start, o) {
       if (stopped) return;
       const ack = await channel2.requestRetry({ type: MSG.UPLOAD_CHUNK, id, offset: off, data: data2 }, [MSG.UPLOAD_CHUNK], o.retry);
       if (stopped || myEpoch !== epoch) return;
-      const next = Number(ack.offset);
-      if (!Number.isInteger(next) || next < 0 || next > size) throw new ProtocolError("bad-request", "bad offset from server");
-      if (next === off + len) {
-        if (next > done2) done2 = next;
+      const next2 = Number(ack.offset);
+      if (!Number.isInteger(next2) || next2 < 0 || next2 > size) throw new ProtocolError("bad-request", "bad offset from server");
+      if (next2 === off + len) {
+        if (next2 > done2) done2 = next2;
       } else {
         epoch++;
-        sendPos = next;
-        done2 = next;
+        sendPos = next2;
+        done2 = next2;
       }
       (_a3 = o.onProgress) == null ? void 0 : _a3.call(o, done2, size);
     })().catch((e) => {
@@ -3817,9 +3817,9 @@ function buildPalette(frames, pixels, maxColors) {
   }
   const all = [];
   for (const [k, n] of hist) all.push({ r: k >> 10 & 31, g: k >> 5 & 31, b: k & 31, n });
-  const range = (box) => {
+  const range = (box2) => {
     let rMin = 31, rMax = 0, gMin = 31, gMax = 0, bMin = 31, bMax = 0, total = 0;
-    for (const e of box) {
+    for (const e of box2) {
       if (e.r < rMin) rMin = e.r;
       if (e.r > rMax) rMax = e.r;
       if (e.g < gMin) gMin = e.g;
@@ -3846,22 +3846,22 @@ function buildPalette(frames, pixels, maxColors) {
       }
     }
     if (best < 0) break;
-    const box = boxes[best];
-    const { channel: channel2, total } = range(box);
-    box.sort((a, b) => a[channel2] - b[channel2]);
+    const box2 = boxes[best];
+    const { channel: channel2, total } = range(box2);
+    box2.sort((a, b) => a[channel2] - b[channel2]);
     let acc = 0;
-    let cut = 1;
-    for (let i = 0; i < box.length - 1; i++) {
-      acc += box[i].n;
-      cut = i + 1;
+    let cut2 = 1;
+    for (let i = 0; i < box2.length - 1; i++) {
+      acc += box2[i].n;
+      cut2 = i + 1;
       if (acc * 2 >= total) break;
     }
-    boxes.splice(best, 1, box.slice(0, cut), box.slice(cut));
+    boxes.splice(best, 1, box2.slice(0, cut2), box2.slice(cut2));
   }
   const out = new Uint8Array(Math.max(boxes.length, 1) * 3);
-  boxes.forEach((box, i) => {
+  boxes.forEach((box2, i) => {
     let r = 0, g = 0, b = 0, n = 0;
-    for (const e of box) {
+    for (const e of box2) {
       r += e.r * e.n;
       g += e.g * e.n;
       b += e.b * e.n;
@@ -3910,7 +3910,7 @@ function lzwEncode(indices, minCodeSize) {
   let cur = 0;
   let shift = 0;
   let size = minCodeSize + 1;
-  let next = eoi + 1;
+  let next2 = eoi + 1;
   let table = /* @__PURE__ */ new Map();
   const emit2 = (code) => {
     cur |= code << shift;
@@ -3932,19 +3932,19 @@ function lzwEncode(indices, minCodeSize) {
       continue;
     }
     emit2(prefix);
-    if (next === 4096) {
+    if (next2 === 4096) {
       emit2(clear);
-      next = eoi + 1;
+      next2 = eoi + 1;
       size = minCodeSize + 1;
       table = /* @__PURE__ */ new Map();
     } else {
-      if (next >= 1 << size) size++;
-      table.set(key, next++);
+      if (next2 >= 1 << size) size++;
+      table.set(key, next2++);
     }
     prefix = k;
   }
   emit2(prefix);
-  if (next < 4096 && next >= 1 << size && size < 12) size++;
+  if (next2 < 4096 && next2 >= 1 << size && size < 12) size++;
   emit2(eoi);
   if (shift > 0) bytes.push(cur & 255);
   return bytes;
@@ -4270,13 +4270,13 @@ const baseUrl = () => {
   const b = cfg == null ? void 0 : cfg.base;
   return (typeof b === "function" ? b() : b ?? "").replace(/\/+$/, "");
 };
-async function configureFiles(next) {
-  cfg = next;
+async function configureFiles(next2) {
+  cfg = next2;
   socket == null ? void 0 : socket.close();
   socket = null;
   channel == null ? void 0 : channel.close();
   channel = null;
-  await store$1.setStorable(next.storable, baseUrl());
+  await store$1.setStorable(next2.storable, baseUrl());
 }
 function getChannel() {
   if (!cfg) throw new Error("files not configured");
@@ -4606,10 +4606,10 @@ function h(tag, props, ...kids) {
 }
 function overlay(title, body, { closable = true, onClose } = {}) {
   const close = () => {
-    box.remove();
+    box2.remove();
     onClose == null ? void 0 : onClose();
   };
-  const box = h(
+  const box2 = h(
     "div",
     { class: "auth-overlay", role: "dialog", "aria-modal": "true" },
     h(
@@ -4619,11 +4619,11 @@ function overlay(title, body, { closable = true, onClose } = {}) {
       body
     )
   );
-  if (closable) box.addEventListener("click", (e) => {
-    if (e.target === box) close();
+  if (closable) box2.addEventListener("click", (e) => {
+    if (e.target === box2) close();
   });
-  document.body.append(box);
-  return { box, close };
+  document.body.append(box2);
+  return { box: box2, close };
 }
 const status = () => h("p", { class: "auth-msg", role: "status" });
 const say = (el, text, bad = true) => {
@@ -4772,9 +4772,9 @@ function openDeleteFamily(id) {
   });
 }
 function openChangePin() {
-  const current = pinInput("Current PIN"), next = pinInput("New PIN");
-  formDialog("Change PIN", [current, next], "Save", async ({ msg, close }) => {
-    const out = await api("/auth/change-pin", "POST", { current: current.value, pin: next.value });
+  const current = pinInput("Current PIN"), next2 = pinInput("New PIN");
+  formDialog("Change PIN", [current, next2], "Save", async ({ msg, close }) => {
+    const out = await api("/auth/change-pin", "POST", { current: current.value, pin: next2.value });
     setSession({ ...getSession(), token: out.token });
     say(msg, "PIN changed", false);
     setTimeout(close, 900);
@@ -4805,13 +4805,13 @@ function mountAccountUI() {
   }
   if (notice) showLogin(notice);
 }
-const icon$1 = (name) => h("i", { class: "fas fa-" + name });
+const icon$2 = (name) => h("i", { class: "fas fa-" + name });
 const action = (iconName, text, fn, cls = "") => h(
   "button",
   { type: "button", class: "acct-action " + cls, onclick: fn },
-  h("span", { class: "acct-action-ico" }, icon$1(iconName)),
+  h("span", { class: "acct-action-ico" }, icon$2(iconName)),
   h("span", { class: "acct-action-txt" }, text),
-  icon$1("chevron-right")
+  icon$2("chevron-right")
 );
 function openAccount() {
   const s = getSession();
@@ -4857,7 +4857,7 @@ function openAccount() {
           "div",
           { class: "acct-tags" },
           h("span", { class: "acct-role " + s.role }, s.role),
-          famName ? h("span", { class: "acct-fam" }, icon$1("people-roof"), famName) : null
+          famName ? h("span", { class: "acct-fam" }, icon$2("people-roof"), famName) : null
         )
       )
     ),
@@ -4973,9 +4973,9 @@ function docOps(before, after, path, ops) {
     for (const k of /* @__PURE__ */ new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) docOps(before == null ? void 0 : before[k], after == null ? void 0 : after[k], [...path, k], ops);
   } else ops.push({ op: "doc", path, value: after, was: before });
 }
-function diffOps(saved, next, writer) {
+function diffOps(saved, next2, writer) {
   var _a2;
-  const before = index(saved), after = index(next);
+  const before = index(saved), after = index(next2);
   const ops = [];
   for (const [serial, { p, parent, rel }] of after) {
     const old = (_a2 = before.get(serial)) == null ? void 0 : _a2.p;
@@ -5008,9 +5008,9 @@ function diffOps(saved, next, writer) {
   if (writer) return ops;
   for (const [serial, { p, parent }] of before)
     if (!after.has(serial) && parent && after.has(parent.serial)) ops.push({ op: "delete", serial, was: branch(p) });
-  for (const key of ["familyName", "tagline", "settings"]) docOps(saved == null ? void 0 : saved[key], next[key], [key], ops);
+  for (const key of ["familyName", "tagline", "settings"]) docOps(saved == null ? void 0 : saved[key], next2[key], [key], ops);
   const olds = new Map(((saved == null ? void 0 : saved.events) || []).map((e) => [e.id, e]));
-  for (const e of next.events || []) {
+  for (const e of next2.events || []) {
     if (!same(olds.get(e.id), e)) ops.push({ op: "event", id: e.id, value: e, was: olds.get(e.id) ?? null });
     olds.delete(e.id);
   }
@@ -5123,11 +5123,11 @@ function createSync(cfg2) {
       flush();
     },
     /** Sends what waits, then takes other people's changes. */
-    async refresh(since) {
+    async refresh(since2) {
       await flush();
       if (queue().length || !cfg2.idle()) return;
       if (waiting) return apply(waiting);
-      const doc = await cfg2.fetch(since).catch(() => null);
+      const doc = await cfg2.fetch(since2).catch(() => null);
       if (doc) apply(doc);
     },
     unsaved,
@@ -5258,7 +5258,7 @@ function applySettings() {
 }
 const MONTHS$1 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const two = (n) => String(n).padStart(2, "0");
-const icon = (name) => h("i", { class: "fas fa-" + name, "aria-hidden": "true" });
+const icon$1 = (name) => h("i", { class: "fas fa-" + name, "aria-hidden": "true" });
 let pop = null;
 function closePop() {
   if (!pop) return;
@@ -5270,25 +5270,25 @@ function place() {
   if (!pop) return;
   if (!pop.anchor.isConnected) return closePop();
   const a = (pop.anchor.closest(".filter-chip, .field-pill") || pop.anchor).getBoundingClientRect();
-  const { box } = pop;
+  const { box: box2 } = pop;
   const view = window.visualViewport;
   const width = (view == null ? void 0 : view.width) || innerWidth, height = (view == null ? void 0 : view.height) || innerHeight;
-  box.style.minWidth = Math.min(a.width, width - 16) + "px";
+  box2.style.minWidth = Math.min(a.width, width - 16) + "px";
   const below = height - a.bottom - 12, above = a.top - 12;
-  const up = below < Math.min(box.scrollHeight, 260) && above > below;
-  box.style.maxHeight = Math.max(120, up ? above : below) + "px";
-  box.style.left = Math.max(8, Math.min(a.left, width - box.offsetWidth - 8)) + "px";
-  box.style.top = (up ? Math.max(8, a.top - box.offsetHeight - 4) : a.bottom + 4) + "px";
+  const up = below < Math.min(box2.scrollHeight, 260) && above > below;
+  box2.style.maxHeight = Math.max(120, up ? above : below) + "px";
+  box2.style.left = Math.max(8, Math.min(a.left, width - box2.offsetWidth - 8)) + "px";
+  box2.style.top = (up ? Math.max(8, a.top - box2.offsetHeight - 4) : a.bottom + 4) + "px";
 }
 function openPop(anchor, cls, ...kids) {
   closePop();
-  const box = h("div", { class: "ui-pop " + cls }, ...kids);
-  for (const type of ["click", "pointerdown"]) box.addEventListener(type, (e) => e.stopPropagation());
-  document.body.append(box);
+  const box2 = h("div", { class: "ui-pop " + cls }, ...kids);
+  for (const type of ["click", "pointerdown"]) box2.addEventListener(type, (e) => e.stopPropagation());
+  document.body.append(box2);
   anchor.setAttribute("aria-expanded", "true");
-  pop = { box, anchor };
+  pop = { box: box2, anchor };
   place();
-  return box;
+  return box2;
 }
 document.addEventListener("pointerdown", (e) => {
   if (pop && !pop.box.contains(e.target) && !pop.anchor.contains(e.target)) closePop();
@@ -5334,7 +5334,7 @@ function standIn(el, cls, draw, open) {
     "button",
     { type: "button", class: `ui-field ${cls} ${el.className}`.trim(), "aria-haspopup": "true", "aria-expanded": "false", "aria-label": el.getAttribute("aria-label") },
     text,
-    icon(cls === "ui-date" ? "calendar-day" : cls === "ui-time" ? "clock" : "chevron-down")
+    icon$1(cls === "ui-date" ? "calendar-day" : cls === "ui-time" ? "clock" : "chevron-down")
   );
   el.before(button);
   el.classList.add("ui-native");
@@ -5378,9 +5378,9 @@ function upgradeSelect(el) {
         }
       }
     }, o.text));
-    const box = openPop(anchor, "ui-list", ...items);
-    box.setAttribute("role", "listbox");
-    const current = box.querySelector(".current") || items[0];
+    const box2 = openPop(anchor, "ui-list", ...items);
+    box2.setAttribute("role", "listbox");
+    const current = box2.querySelector(".current") || items[0];
     current == null ? void 0 : current.scrollIntoView({ block: "nearest" });
     current == null ? void 0 : current.focus({ preventScroll: true });
   });
@@ -5400,23 +5400,23 @@ function calendar(el, anchor) {
     anchor.focus();
     emit(el);
   };
-  const box = openPop(anchor, "ui-cal");
+  const box2 = openPop(anchor, "ui-cal");
   const cell = (label, on2, onclick, extra = "") => h("button", { type: "button", class: "ui-cell" + (on2 ? " current" : "") + extra, onclick }, label);
   const draw = () => {
     const step = (by) => () => {
       if (mode === "years") y += by * 20;
       else if (mode === "months") y += by;
       else {
-        const next = new Date(y, m + by, 1);
-        y = next.getFullYear();
-        m = next.getMonth();
+        const next2 = new Date(y, m + by, 1);
+        y = next2.getFullYear();
+        m = next2.getMonth();
       }
       draw();
     };
-    const head = h(
+    const head2 = h(
       "div",
       { class: "ui-cal-head" },
-      h("button", { type: "button", class: "ui-cell", "aria-label": "Previous", onclick: step(-1) }, icon("chevron-left")),
+      h("button", { type: "button", class: "ui-cell", "aria-label": "Previous", onclick: step(-1) }, icon$1("chevron-left")),
       h("button", { type: "button", class: "ui-cell ui-title", "data-tip": "Pick month", onclick: () => {
         mode = "months";
         draw();
@@ -5425,7 +5425,7 @@ function calendar(el, anchor) {
         mode = "years";
         draw();
       } }, String(y)),
-      h("button", { type: "button", class: "ui-cell", "aria-label": "Next", onclick: step(1) }, icon("chevron-right"))
+      h("button", { type: "button", class: "ui-cell", "aria-label": "Next", onclick: step(1) }, icon$1("chevron-right"))
     );
     let grid;
     if (mode === "years") {
@@ -5455,7 +5455,7 @@ function calendar(el, anchor) {
         })
       );
     }
-    box.replaceChildren(head, grid, h(
+    box2.replaceChildren(head2, grid, h(
       "div",
       { class: "ui-cal-foot" },
       h("button", { type: "button", class: "ui-cell", onclick: () => set("") }, "Clear"),
@@ -5481,7 +5481,7 @@ function clock(el, anchor) {
     }
   }, v)));
   const minutes = [.../* @__PURE__ */ new Set([...Array.from({ length: 12 }, (_, i) => two(i * 5)), ...mm ? [mm] : []])].sort();
-  const box = openPop(
+  const box2 = openPop(
     anchor,
     "ui-clock",
     h(
@@ -5510,7 +5510,7 @@ function clock(el, anchor) {
       } }, "Done")
     )
   );
-  for (const current of box.querySelectorAll(".current")) current.scrollIntoView({ block: "nearest" });
+  for (const current of box2.querySelectorAll(".current")) current.scrollIntoView({ block: "nearest" });
 }
 function upgradeWhen(el) {
   const date = el.type === "date";
@@ -5551,7 +5551,7 @@ function upgradeSuggest(input) {
       if ((pop == null ? void 0 : pop.anchor) === input) closePop();
       return;
     }
-    const box = openPop(input, "ui-list", ...found.map((value2) => h("button", {
+    const box2 = openPop(input, "ui-list", ...found.map((value2) => h("button", {
       type: "button",
       class: "ui-option",
       tabindex: "-1",
@@ -5563,7 +5563,7 @@ function upgradeSuggest(input) {
         picking = false;
       }
     }, value2)));
-    box.addEventListener("mousedown", (e) => e.preventDefault());
+    box2.addEventListener("mousedown", (e) => e.preventDefault());
   };
   input.addEventListener("focus", show2);
   input.addEventListener("click", () => {
@@ -5611,7 +5611,7 @@ new MutationObserver((records) => {
 function ask(title, yes = "Yes") {
   return new Promise((resolve) => {
     let o;
-    const onKey = (e) => {
+    const onKey2 = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -5624,11 +5624,11 @@ function ask(title, yes = "Yes") {
       o.close();
     } }, yes);
     o = overlay(title, h("div", { class: "ui-ask" }, no, go), { onClose: () => {
-      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("keydown", onKey2, true);
       resolve(false);
     } });
     o.box.classList.add("ui-ask-overlay");
-    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("keydown", onKey2, true);
     no.focus();
   });
 }
@@ -5646,7 +5646,7 @@ tip.className = "ui-tip";
 tip.setAttribute("role", "tooltip");
 tip.hidden = true;
 document.body.append(tip);
-let owner = null, timer = 0, press = null, swallow = false;
+let owner = null, timer$1 = 0, press = null, swallow = false;
 function textOf(el) {
   const title = el.getAttribute("title");
   if (title) {
@@ -5657,11 +5657,11 @@ function textOf(el) {
   return el.getAttribute("data-tip") || el.getAttribute("aria-label") || "";
 }
 function hide() {
-  clearTimeout(timer);
+  clearTimeout(timer$1);
   tip.hidden = true;
   owner = null;
 }
-function show(el, touch) {
+function show$1(el, touch) {
   var _a2;
   const text = textOf(el);
   if (!text || !el.isConnected) return;
@@ -5675,8 +5675,8 @@ function show(el, touch) {
   tip.style.top = (above > 4 ? above : a.bottom + 8) + "px";
 }
 function later(el, ms) {
-  clearTimeout(timer);
-  timer = setTimeout(() => show(el), ms);
+  clearTimeout(timer$1);
+  timer$1 = setTimeout(() => show$1(el), ms);
 }
 const targetOf = (node) => node instanceof Element ? node.closest(TARGET) : null;
 document.addEventListener("pointerover", (e) => {
@@ -5702,7 +5702,7 @@ document.addEventListener("focusout", hide);
 document.addEventListener("pointerdown", (e) => {
   swallow = false;
   if (e.pointerType !== "touch") {
-    clearTimeout(timer);
+    clearTimeout(timer$1);
     tip.hidden = true;
     return;
   }
@@ -5711,16 +5711,16 @@ document.addEventListener("pointerdown", (e) => {
   if (!el || el.matches("input, textarea")) return;
   textOf(el);
   press = { x: e.clientX, y: e.clientY };
-  timer = setTimeout(() => {
+  timer$1 = setTimeout(() => {
     swallow = true;
-    show(el, true);
+    show$1(el, true);
   }, PRESS_MS);
 }, true);
 function release() {
   if (!press) return;
   press = null;
-  clearTimeout(timer);
-  if (!tip.hidden) timer = setTimeout(hide, LINGER_MS);
+  clearTimeout(timer$1);
+  if (!tip.hidden) timer$1 = setTimeout(hide, LINGER_MS);
 }
 document.addEventListener("pointerup", release, true);
 document.addEventListener("pointercancel", release, true);
@@ -5744,6 +5744,401 @@ document.addEventListener("click", (e) => {
 document.addEventListener("contextmenu", (e) => {
   if (press && targetOf(e.target)) e.preventDefault();
 }, true);
+const CARD_W = 132, CARD_H = 186, GAP_X = 18, GAP_Y = 62;
+const SVG = "http://www.w3.org/2000/svg";
+const BIG = 150;
+const LOOKS = [["tree", "sitemap", "Tree grows"], ["screens", "table-cells", "Screens"], ["line", "arrow-down-long", "My line"], ["all", "play", "Play all"]];
+const icon = (name) => h("i", { class: "fas fa-" + name, "aria-hidden": "true" });
+const cut = (text, n) => {
+  const t = String(text || "").trim().split("\n")[0];
+  return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
+};
+const yearOf = (s) => {
+  var _a2;
+  return (_a2 = /^\d{4}/.exec(s || "")) == null ? void 0 : _a2[0];
+};
+let X$1 = null, box = null, stage, head, bar, playBtn, soundBtn;
+let scenes = [], at = 0, playing = false, timer = 0, left = 0, since = 0;
+function years(p) {
+  const born = yearOf(p.dob), died = yearOf(p.dod);
+  return born && died ? `${born} – ${died}` : born ? `Born ${born}` : died ? `Died ${died}` : "";
+}
+function card(p, extra = "") {
+  const show2 = readLocal();
+  const story = show2.cardNotes === false ? "" : cut(p.story || p.notes, 90);
+  const face = h(
+    "div",
+    { class: "mv-face" },
+    p.image && show2.cardPics !== false ? h("img", { alt: "", "data-picture": p.image }) : null,
+    h("i", { class: "fas fa-user", hidden: !!(p.image && show2.cardPics !== false) })
+  );
+  const when2 = years(p);
+  return h(
+    "div",
+    { class: `mv-card ${String(p.gender || "").toLowerCase()} ${extra}`.trim() },
+    face,
+    h("strong", {}, p.name || "Unnamed"),
+    when2 ? h("span", { class: "mv-years" }, when2) : null,
+    story ? h("small", {}, story) : null
+  );
+}
+const storyTime = (people) => people.some((p) => p.story || p.notes) ? 1400 : 0;
+function layout(root, cols) {
+  const size = (person) => {
+    const couple = [person, ...person.spouses || []];
+    const own = couple.length * CARD_W + (couple.length - 1) * 8;
+    const node = { person, couple, own, kids: (person.children || []).map(size), blocks: [] };
+    let leaves = null;
+    for (const kid of node.kids) {
+      if (kid.kids.length) {
+        node.blocks.push({ items: [kid], w: kid.w, h: kid.h });
+        leaves = null;
+        continue;
+      }
+      if (!leaves) node.blocks.push(leaves = { items: [], grid: true });
+      leaves.items.push(kid);
+    }
+    for (const block of node.blocks.filter((x) => x.grid)) {
+      const per = Math.max(1, Math.min(cols, Math.ceil(Math.sqrt(block.items.length * 2))));
+      block.rows = Array.from({ length: Math.ceil(block.items.length / per) }, (_, i) => block.items.slice(i * per, (i + 1) * per));
+      block.widths = block.rows.map((r) => r.reduce((sum, k) => sum + k.own + GAP_X, -GAP_X));
+      block.w = Math.max(...block.widths);
+      block.h = block.rows.length * (CARD_H + GAP_Y) - GAP_Y;
+    }
+    node.kidsW = node.blocks.reduce((sum, x) => sum + x.w + GAP_X, -GAP_X);
+    node.w = Math.max(own, node.kidsW);
+    node.h = CARD_H + (node.blocks.length ? GAP_Y + Math.max(...node.blocks.map((x) => x.h)) : 0);
+    return node;
+  };
+  const top = size(root);
+  const place2 = (node, x, y) => {
+    node.x = x + (node.w - node.own) / 2;
+    node.y = y;
+    let bx = x + (node.w - node.kidsW) / 2;
+    const ky = y + CARD_H + GAP_Y;
+    for (const block of node.blocks) {
+      if (!block.grid) place2(block.items[0], bx, ky);
+      else block.rows.forEach((row, i) => {
+        let rx = bx + (block.w - block.widths[i]) / 2;
+        for (const kid of row) {
+          place2(kid, rx, ky + i * (CARD_H + GAP_Y));
+          rx += kid.own + GAP_X;
+        }
+      });
+      bx += block.w + GAP_X;
+    }
+    for (const kid of node.kids) kid.parent = node;
+  };
+  place2(top, 0, 0);
+  return top;
+}
+const frame = (nodes) => ({
+  l: Math.min(...nodes.map((u) => u.x)),
+  r: Math.max(...nodes.map((u) => u.x + u.own)),
+  t: Math.min(...nodes.map((u) => u.y)),
+  b: Math.max(...nodes.map((u) => u.y + CARD_H))
+});
+const withParents = (kids) => [.../* @__PURE__ */ new Set([...kids, ...kids.map((k) => k.parent).filter(Boolean)])];
+const scaleFor = (f, W, H) => Math.min((W - 24) / (f.r - f.l), (H - 24) / (f.b - f.t), 1.35);
+function treeScenes(root) {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const least = W > 900 ? 0.8 : X$1.members().length > BIG ? 0.5 : 0.6;
+  const top = layout(root, Math.max(2, Math.floor(W / 0.7 / (CARD_W + GAP_X))));
+  const fits = (kids) => scaleFor(frame(kids), W, H) >= least;
+  const steps = [{ kids: [top], gen: 1 }];
+  for (let gen = 2, level = [top]; level.length; gen++) {
+    let open = null;
+    for (const node of level) for (const kid of node.kids) {
+      if (open && fits([...open.kids, kid])) open.kids.push(kid);
+      else steps.push(open = { kids: [kid], gen });
+    }
+    level = level.flatMap((n) => n.kids);
+  }
+  const lines = document.createElementNS(SVG, "svg");
+  lines.setAttribute("class", "mv-lines");
+  const world = h("div", { class: "mv-world" }, lines);
+  const shown = [];
+  steps.forEach((step, i) => {
+    for (const kid of step.kids) {
+      const unit = h("div", { class: "mv-unit", style: `left:${kid.x}px;top:${kid.y}px` }, kid.couple.map((p, n) => card(p, n ? "spouse" : "")));
+      world.append(unit);
+      shown.push([unit, i]);
+      if (!kid.parent) continue;
+      const fromX = kid.parent.x + CARD_W / 2, toX = kid.x + CARD_W / 2, bus = kid.parent.y + CARD_H + GAP_Y / 2;
+      const path = document.createElementNS(SVG, "path");
+      path.setAttribute("d", `M${fromX} ${kid.parent.y + CARD_H} V${bus} H${toX} V${kid.y}`);
+      path.setAttribute("pathLength", "1");
+      lines.append(path);
+      shown.push([path, i]);
+    }
+  });
+  const pace = Math.max(1500, Math.min(3e3, 18e4 / steps.length));
+  return steps.map((step, i) => {
+    const parents = [...new Set(step.kids.map((k) => {
+      var _a2;
+      return (_a2 = k.parent) == null ? void 0 : _a2.person.name;
+    }).filter(Boolean))];
+    return {
+      title: `Generation ${step.gen}`,
+      sub: parents.length === 1 ? parents[0] : "",
+      ms: pace + (steps.length > 80 ? 0 : storyTime(step.kids.flatMap((k) => k.couple))),
+      draw() {
+        if (world.parentNode !== stage) stage.replaceChildren(world);
+        world.getBoundingClientRect();
+        for (const [el, when2] of shown) el.classList.toggle("on", when2 <= i);
+        const W2 = stage.clientWidth, H2 = stage.clientHeight;
+        let f = frame(withParents(step.kids));
+        if (scaleFor(f, W2, H2) < least) f = frame(step.kids);
+        const s = Math.max(W2 > 900 ? 0.8 : 0.5, scaleFor(f, W2, H2));
+        world.style.transform = `translate(${W2 / 2 - (f.l + f.r) / 2 * s}px, ${H2 / 2 - (f.t + f.b) / 2 * s}px) scale(${s})`;
+      }
+    };
+  });
+}
+function screenScenes(members) {
+  const zoom = members.length > BIG ? 0.75 : 1;
+  const cols = Math.max(2, Math.floor((stage.clientWidth - 16) / zoom / (CARD_W + 10)));
+  const rows = Math.max(1, Math.floor((stage.clientHeight - 16) / zoom / (CARD_H + 10)));
+  const fit = cols * rows;
+  const byGen = /* @__PURE__ */ new Map();
+  for (const m of members) (byGen.get(m.generation) || byGen.set(m.generation, []).get(m.generation)).push(X$1.person(m.path));
+  const pages = [...byGen].sort((a, b) => a[0] - b[0]).flatMap(([gen, people]) => Array.from({ length: Math.ceil(people.length / fit) }, (_, i) => ({ gen, total: people.length, people: people.slice(i * fit, (i + 1) * fit) })));
+  const pace = Math.max(2500, Math.min(4e3, 18e4 / pages.length));
+  return pages.map((page) => ({
+    title: `Generation ${page.gen}`,
+    sub: `${page.total} ${page.total === 1 ? "person" : "people"}`,
+    ms: pace + storyTime(page.people),
+    draw() {
+      stage.replaceChildren(h("div", { class: "mv-grid", style: `zoom:${zoom}` }, page.people.map((p, i) => {
+        const c = card(p, "in");
+        c.style.animationDelay = Math.min(i * 90, 900) + "ms";
+        return c;
+      })));
+    }
+  }));
+}
+function lineScenes(path) {
+  const parts2 = path.split(".");
+  const chain = parts2.map((_, i) => parts2.slice(0, i + 1).join(".")).map((p) => X$1.person(p)).filter(Boolean);
+  return chain.map((p, i) => ({
+    title: i === chain.length - 1 ? p.name || "Unnamed" : "My line",
+    sub: `${i + 1} of ${chain.length}`,
+    ms: 3e3 + storyTime([p]),
+    draw() {
+      stage.replaceChildren(h("div", { class: "mv-one" }, card(p, "big in")));
+    }
+  }));
+}
+const SOUND_KEY = "fam_movie_sound";
+const CHORDS = [[220, 261.6, 329.6], [174.6, 220, 261.6], [261.6, 329.6, 392], [196, 246.9, 293.7]];
+const soundOn = () => {
+  try {
+    return localStorage.getItem(SOUND_KEY) !== "off";
+  } catch (e) {
+    return true;
+  }
+};
+let audio = null, master = null, loop = 0, nextAt = 0, chord = 0;
+function tone(freq, start, length, volume, type) {
+  const osc = audio.createOscillator(), gain = audio.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(volume, start + length * 0.3);
+  gain.gain.linearRampToValueAtTime(0, start + length);
+  osc.connect(gain).connect(master);
+  osc.start(start);
+  osc.stop(start + length);
+}
+function schedule() {
+  while (nextAt < audio.currentTime + 1.5) {
+    const notes = CHORDS[chord++ % CHORDS.length];
+    for (const f of notes) tone(f, nextAt, 5, 0.05, "sine");
+    tone(notes[0] / 2, nextAt, 5, 0.06, "triangle");
+    notes.forEach((f, i) => tone(f * 2, nextAt + 0.4 + i, 1.8, 0.025, "sine"));
+    nextAt += 4;
+  }
+}
+function startMusic() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!audio) {
+    audio = new Ctx();
+    master = audio.createGain();
+    const soft = audio.createBiquadFilter();
+    soft.type = "lowpass";
+    soft.frequency.value = 1400;
+    master.connect(soft).connect(audio.destination);
+    master.gain.value = soundOn() ? 1 : 0;
+    nextAt = 0.1;
+    chord = 0;
+    loop = setInterval(schedule, 400);
+  }
+  audio.resume();
+}
+function stopMusic() {
+  clearInterval(loop);
+  audio == null ? void 0 : audio.close();
+  audio = master = null;
+}
+function showSound() {
+  const on2 = soundOn();
+  soundBtn.replaceChildren(icon(on2 ? "volume-high" : "volume-xmark"));
+  soundBtn.title = on2 ? "Sound off" : "Sound on";
+  soundBtn.setAttribute("aria-label", soundBtn.title);
+  if (master) master.gain.value = on2 ? 1 : 0;
+}
+function setPlaying(on2) {
+  clearTimeout(timer);
+  if (playing) left = Math.max(400, left - (Date.now() - since));
+  playing = on2;
+  if (on2) {
+    since = Date.now();
+    timer = setTimeout(next, left);
+    audio == null ? void 0 : audio.resume();
+  } else audio == null ? void 0 : audio.suspend();
+  playBtn.replaceChildren(icon(on2 ? "pause" : "play"));
+  playBtn.title = on2 ? "Pause" : "Play";
+  playBtn.setAttribute("aria-label", playBtn.title);
+}
+function show(i) {
+  at = Math.max(0, Math.min(i, scenes.length - 1));
+  const scene = scenes[at];
+  head.replaceChildren(h("h2", {}, scene.title), scene.sub ? h("p", {}, scene.sub) : null);
+  scene.draw();
+  hydratePictures(stage);
+  bar.style.width = (at + 1) / scenes.length * 100 + "%";
+  left = scene.ms;
+  if (playing) {
+    clearTimeout(timer);
+    since = Date.now();
+    timer = setTimeout(next, left);
+  }
+}
+function next() {
+  if (at < scenes.length - 1) return show(at + 1);
+  setPlaying(false);
+  left = 0;
+}
+function toggle() {
+  if (!scenes.length) return;
+  if (!playing && at === scenes.length - 1 && left <= 400) {
+    playing = false;
+    show(0);
+  }
+  setPlaying(!playing);
+}
+function play(look, linePath) {
+  box.classList.remove("choosing");
+  const data2 = X$1.doc();
+  const make = {
+    tree: () => treeScenes(data2.rootPerson),
+    screens: () => screenScenes(X$1.members()),
+    line: () => linePath ? lineScenes(linePath) : []
+  };
+  scenes = look === "all" ? [...make.tree(), ...make.screens(), ...make.line()] : make[look]();
+  startMusic();
+  playing = false;
+  at = 0;
+  show(0);
+  setPlaying(true);
+  playBtn.focus();
+}
+function choose(look) {
+  var _a2;
+  const me = (_a2 = X$1.me()) == null ? void 0 : _a2.path;
+  if (look !== "line" && look !== "all") return play(look);
+  if (me) return play(look, me);
+  const select = h("select", { class: "auth-input", "aria-label": "Person" }, X$1.members().map((m) => h("option", { value: m.path }, `${m.name || "Unnamed"} #${m.serial ?? ""}`)));
+  stage.replaceChildren(h(
+    "div",
+    { class: "mv-menu" },
+    h("h3", {}, "Whose line?"),
+    select,
+    h("button", { type: "button", class: "auth-btn", onclick: () => play(look, select.value) }, "Play")
+  ));
+}
+function menu() {
+  setPlaying(false);
+  stopMusic();
+  scenes = [];
+  box.classList.add("choosing");
+  head.replaceChildren(h("h2", {}, X$1.doc().familyName || "Family"));
+  stage.replaceChildren(h("div", { class: "mv-menu" }, LOOKS.map(([key, ic, label]) => h("button", { type: "button", class: "mv-look", "data-look": key, onclick: () => choose(key) }, icon(ic), h("span", {}, label)))));
+  stage.querySelector("button").focus();
+}
+function onKey(e) {
+  var _a2, _b;
+  if (document.querySelector(".ui-pop")) return;
+  const act = { Escape: closeMovie, " ": toggle, ArrowRight: () => scenes.length && show(at + 1), ArrowLeft: () => scenes.length && show(at - 1) }[e.key];
+  if (!act || e.key === " " && ((_b = (_a2 = e.target).closest) == null ? void 0 : _b.call(_a2, "button"))) return;
+  e.preventDefault();
+  e.stopPropagation();
+  act();
+}
+const onHide = () => {
+  if (document.hidden && playing) setPlaying(false);
+};
+const onResize = () => {
+  if (scenes.length) scenes[at].draw();
+  hydratePictures(stage);
+};
+function closeMovie() {
+  if (!box) return;
+  setPlaying(false);
+  stopMusic();
+  document.removeEventListener("keydown", onKey, true);
+  document.removeEventListener("visibilitychange", onHide);
+  window.removeEventListener("resize", onResize);
+  box.remove();
+  box = null;
+  document.body.classList.remove("mv-open");
+}
+function openMovie(hooks) {
+  var _a2;
+  X$1 = hooks;
+  if (box || !((_a2 = X$1.doc()) == null ? void 0 : _a2.rootPerson)) return;
+  const button = (ic, tip2, onclick) => h("button", { type: "button", class: "mv-btn", title: tip2, "aria-label": tip2, onclick }, icon(ic));
+  head = h("div", { class: "mv-head" });
+  stage = h("div", { class: "mv-stage", onclick: (e) => {
+    if (scenes.length && !e.target.closest("button")) toggle();
+  } });
+  bar = h("i");
+  playBtn = button("play", "Play", toggle);
+  soundBtn = button("volume-high", "Sound off", () => {
+    try {
+      localStorage.setItem(SOUND_KEY, soundOn() ? "off" : "on");
+    } catch (e) {
+    }
+    showSound();
+  });
+  box = h(
+    "div",
+    { class: "movie", role: "dialog", "aria-modal": "true", "aria-label": "Family movie" },
+    head,
+    button("xmark", "Close", closeMovie),
+    stage,
+    h(
+      "div",
+      { class: "mv-controls" },
+      button("table-cells-large", "Change look", menu),
+      button("backward-step", "Back", () => show(at - 1)),
+      playBtn,
+      button("forward-step", "Next", () => show(at + 1)),
+      soundBtn,
+      h("div", { class: "mv-bar" }, bar)
+    )
+  );
+  box.children[1].classList.add("mv-close");
+  document.body.append(box);
+  document.body.classList.add("mv-open");
+  document.addEventListener("keydown", onKey, true);
+  document.addEventListener("visibilitychange", onHide);
+  window.addEventListener("resize", onResize);
+  playing = false;
+  showSound();
+  menu();
+}
 let X = null;
 function initExtras(hooks) {
   X = hooks;
@@ -5770,15 +6165,15 @@ function phoneRow(phone) {
   const raw = String(phone || "").trim();
   const digits = raw.replace(/\D/g, "");
   if (!raw) return null;
-  const box = h("span", { class: "ps-phone" }, h("span", {}, raw));
+  const box2 = h("span", { class: "ps-phone" }, h("span", {}, raw));
   if (digits.length >= 7) {
     const intl = digits.length === 10 ? "91" + digits : digits.replace(/^00/, "").replace(/^0(?=\d{10}$)/, "91");
-    box.append(
+    box2.append(
       h("a", { class: "ps-call", href: "tel:+" + intl, "aria-label": "Call" }, h("i", { class: "fas fa-phone" }), " Call"),
       h("a", { class: "ps-call wa", href: "https://wa.me/" + intl, target: "_blank", rel: "noopener", "aria-label": "WhatsApp" }, h("i", { class: "fab fa-whatsapp" }), " WhatsApp")
     );
   }
-  return box;
+  return box2;
 }
 const pluralize = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 function nextOccurrence(p, from = startOfToday()) {
@@ -5977,17 +6372,17 @@ function openPerson(path) {
 function writerSection(m) {
   var _a2;
   if (!["admin", "root"].includes((_a2 = getSession()) == null ? void 0 : _a2.role) || m.serial == null) return null;
-  const box = h("section", { class: "ps-section", hidden: true });
+  const box2 = h("section", { class: "ps-section", hidden: true });
   const url2 = `/family/${encodeURIComponent(currentFamily())}/users`;
   const msg = status();
   const draw = async () => {
     const writers = (await api(url2)).filter((u) => u.role === "writer");
-    box.hidden = !writers.length;
+    box2.hidden = !writers.length;
     const elsewhere = (u) => {
       var _a3;
       return u.person == null || u.person === m.serial ? null : ((_a3 = X.members().find((x) => x.serial === u.person)) == null ? void 0 : _a3.name) || "#" + u.person;
     };
-    box.replaceChildren(h("h3", {}, "Writer"), switches(...writers.map((u) => switchRow(u.label, elsewhere(u), u.person === m.serial, async (on2) => {
+    box2.replaceChildren(h("h3", {}, "Writer"), switches(...writers.map((u) => switchRow(u.label, elsewhere(u), u.person === m.serial, async (on2) => {
       try {
         await api(`${url2}/${u.id}`, "PATCH", { person: on2 ? m.serial : null });
         await draw();
@@ -5999,7 +6394,7 @@ function writerSection(m) {
   };
   draw().catch(() => {
   });
-  return box;
+  return box2;
 }
 const SUGGEST_LABELS = {
   name: "Name",
@@ -6172,8 +6567,8 @@ function openManage() {
   return o;
 }
 function openConflicts({ list, resolve }) {
-  const box = h("div", { class: "mg-list" });
-  const o = overlay("Choose version", h("div", { class: "auth-form acct" }, box));
+  const box2 = h("div", { class: "mg-list" });
+  const o = overlay("Choose version", h("div", { class: "auth-form acct" }, box2));
   const text = (v) => v === void 0 || v === null || v === "" ? "Empty" : typeof v === "object" ? Object.values(v).join(", ") : String(v);
   const typed = (op) => op.op === "add" ? op.person.name : op.set ? Object.entries(op.set).map(([k, v]) => `${k}: ${text(v)}`).join("\n") : op.op === "doc" || op.op === "event" ? text(op.value) : op.op;
   const draw = () => {
@@ -6182,7 +6577,7 @@ function openConflicts({ list, resolve }) {
       o.close();
       return;
     }
-    box.replaceChildren(...items.map((c) => {
+    box2.replaceChildren(...items.map((c) => {
       var _a2;
       const act = (mine2) => {
         resolve(c.cid, mine2);
@@ -6246,22 +6641,22 @@ function upcomingPane() {
     if (!p) continue;
     const b = parseDate(p.dob);
     if (b && !isGone(p)) {
-      const at = nextOccurrence(b, today);
-      if (at) items.push({ at, days: daysBetween(today, at), icon: "cake-candles", title: p.name || "Unnamed", sub: `turns ${at.getFullYear() - b.y}`, path: m.path });
+      const at2 = nextOccurrence(b, today);
+      if (at2) items.push({ at: at2, days: daysBetween(today, at2), icon: "cake-candles", title: p.name || "Unnamed", sub: `turns ${at2.getFullYear() - b.y}`, path: m.path });
     }
     const a = parseDate(p.anniversary);
     if (a && !isGone(p)) {
       const owner2 = m.ownerName;
-      const at = nextOccurrence(a, today);
-      if (at) items.push({ at, days: daysBetween(today, at), icon: "ring", title: owner2 ? `${p.name || "Unnamed"} & ${owner2}` : p.name || "Unnamed", sub: `${ordinal(at.getFullYear() - a.y)} anniversary`, path: m.path });
+      const at2 = nextOccurrence(a, today);
+      if (at2) items.push({ at: at2, days: daysBetween(today, at2), icon: "ring", title: owner2 ? `${p.name || "Unnamed"} & ${owner2}` : p.name || "Unnamed", sub: `${ordinal(at2.getFullYear() - a.y)} anniversary`, path: m.path });
     }
   }
   for (const ev of featureOn("events") ? getEvents() : []) {
     const d = parseDate(ev.date);
     if (!d) continue;
-    const at = new Date(d.y, d.m - 1, d.d);
-    const days = daysBetween(today, at);
-    if (days >= 0) items.push({ at, days, icon: "champagne-glasses", title: ev.title, sub: [ev.time, ev.place].filter(Boolean).join(" · ") || "Family event", path: null, event: true });
+    const at2 = new Date(d.y, d.m - 1, d.d);
+    const days = daysBetween(today, at2);
+    if (days >= 0) items.push({ at: at2, days, icon: "champagne-glasses", title: ev.title, sub: [ev.time, ev.place].filter(Boolean).join(" · ") || "Family event", path: null, event: true });
   }
   items.sort((x, y) => x.days - y.days);
   const shown = items.filter((i) => i.days <= 90);
@@ -6338,7 +6733,7 @@ function statsPane() {
     h("b", {}, String(value2)),
     h("small", {}, label)
   );
-  const bar = (label, n, max, suffix = "") => h(
+  const bar2 = (label, n, max, suffix = "") => h(
     "div",
     { class: "ov-bar" },
     h("span", { class: "ov-bar-l" }, label),
@@ -6369,8 +6764,8 @@ function statsPane() {
       livingAged.length > 1 ? personRow("ov-row", livingAged[livingAged.length - 1].m.path, h("span", { class: "ov-ico" }, h("i", { class: "fas fa-baby" })), h("span", { class: "ov-main" }, h("strong", {}, livingAged[livingAged.length - 1].p.name || "Unnamed"), h("small", {}, `Youngest, ${livingAged[livingAged.length - 1].age}`))) : null,
       longest ? personRow("ov-row", longest.m.path, h("span", { class: "ov-ico" }, h("i", { class: "fas fa-hourglass-end" })), h("span", { class: "ov-main" }, h("strong", {}, longest.p.name || "Unnamed"), h("small", {}, `Longest life, ${longest.age} years`))) : null
     ) : null,
-    h("section", { class: "ov-card" }, h("h3", {}, "People per generation"), ...gens.map(([g, n]) => bar("Gen " + g, n, maxGen))),
-    rels.length ? h("section", { class: "ov-card" }, h("h3", {}, "Religion"), ...rels.slice(0, 6).map(([k, n]) => bar(k, n, rels[0][1]))) : null,
+    h("section", { class: "ov-card" }, h("h3", {}, "People per generation"), ...gens.map(([g, n]) => bar2("Gen " + g, n, maxGen))),
+    rels.length ? h("section", { class: "ov-card" }, h("h3", {}, "Religion"), ...rels.slice(0, 6).map(([k, n]) => bar2(k, n, rels[0][1]))) : null,
     places.length ? h("section", { class: "ov-card" }, h("h3", {}, "Where the family lives"), ...places.slice(0, 8).map(([k, n]) => h(
       "button",
       { type: "button", class: "ov-bar ov-bar-btn", "data-place": k, title: "Show people" },
@@ -6378,7 +6773,7 @@ function statsPane() {
       h("span", { class: "ov-bar-t" }, h("span", { class: "ov-bar-f", style: `width:${Math.max(4, n / places[0][1] * 100)}%` })),
       h("span", { class: "ov-bar-n" }, String(n))
     ))) : null,
-    topNames.length ? h("section", { class: "ov-card" }, h("h3", {}, "Most common first names"), ...topNames.map(([k, n]) => bar(k.charAt(0).toUpperCase() + k.slice(1), n, topNames[0][1]))) : null
+    topNames.length ? h("section", { class: "ov-card" }, h("h3", {}, "Most common first names"), ...topNames.map(([k, n]) => bar2(k.charAt(0).toUpperCase() + k.slice(1), n, topNames[0][1]))) : null
   );
 }
 function timelinePane() {
@@ -6442,12 +6837,12 @@ function eventsPane() {
   const list = getEvents().map((ev) => ({ ev, d: parseDate(ev.date) })).filter((x) => x.d).map((x) => ({ ...x, at: new Date(x.d.y, x.d.m - 1, x.d.d) }));
   const coming = list.filter((x) => x.at >= today).sort((a, b) => a.at - b.at);
   const past = list.filter((x) => x.at < today).sort((a, b) => b.at - a.at).slice(0, 12);
-  const card = ({ ev, at }) => {
-    const days = daysBetween(today, at);
+  const card2 = ({ ev, at: at2 }) => {
+    const days = daysBetween(today, at2);
     return h(
       "div",
       { class: "ov-event" },
-      h("span", { class: "ov-date" }, h("b", {}, String(at.getDate())), h("small", {}, MONTHS[at.getMonth()] + " " + String(at.getFullYear()).slice(2))),
+      h("span", { class: "ov-date" }, h("b", {}, String(at2.getDate())), h("small", {}, MONTHS[at2.getMonth()] + " " + String(at2.getFullYear()).slice(2))),
       h(
         "div",
         { class: "ov-main" },
@@ -6488,9 +6883,9 @@ function eventsPane() {
     { class: "ov-pane" },
     canEditEvents() ? h("button", { type: "button", class: "ps-btn ok ov-add", onclick: () => openEventForm(null) }, h("i", { class: "fas fa-plus" }), " Add an event") : null,
     coming.length ? h("h3", { class: "ov-h" }, "Coming up") : null,
-    ...coming.map(card),
+    ...coming.map(card2),
     past.length ? h("h3", { class: "ov-h" }, "Earlier") : null,
-    ...past.map(card),
+    ...past.map(card2),
     !coming.length && !past.length ? h("div", { class: "ov-empty" }, h("i", { class: "fas fa-champagne-glasses" }), h("strong", {}, "No events yet")) : null
   );
 }
@@ -6534,8 +6929,8 @@ function openEventForm(ev) {
 const VIEW_CHOICES = [["tree", "Tree"], ["diagram", "Chart"], ["relations", "Connections"], ["columns", "Browse"], ["list", "Directory"], ["overview", "Overview"]];
 const DATE_CHOICES = [["dmy", "5 Jan 2001"], ["mdy", "Jan 5, 2001"], ["ymd", "2001-01-05"], ["num", "05/01/2001"], ["long", "5 January 2001"]];
 function segRow(title, hint, opts, current, onPick) {
-  const box = h("div", { class: "seg disp-seg" });
-  const draw = (cur) => box.replaceChildren(...opts.map(([v, label, icon2]) => h(
+  const box2 = h("div", { class: "seg disp-seg" });
+  const draw = (cur) => box2.replaceChildren(...opts.map(([v, label, icon2]) => h(
     "button",
     { type: "button", class: "seg-option" + (cur === v ? " on" : ""), onclick: () => {
       onPick(v);
@@ -6544,7 +6939,7 @@ function segRow(title, hint, opts, current, onPick) {
     h("span", {}, icon2 ? h("i", { class: "fas fa-" + icon2 }) : null, icon2 ? " " : "", label)
   )));
   draw(current);
-  return h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, title), null, box);
+  return h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, title), null, box2);
 }
 function selectRow(title, hint, opts, current, onPick) {
   const sel = h("select", { class: "auth-input" }, ...opts.map(([v, label]) => h("option", { value: v }, label)));
@@ -7269,12 +7664,12 @@ async function markNewDot() {
   if (fresh) btn.append(h("span", { class: "new-dot", title: fresh + " new changes" }, String(Math.min(fresh, 9))));
 }
 function newsPane() {
-  const box = h("div", { class: "ov-pane" }, h("p", { class: "auth-hint" }, "Loading…"));
+  const box2 = h("div", { class: "ov-pane" }, h("p", { class: "auth-hint" }, "Loading…"));
   const seen2 = Number(localStorage.getItem(seenKey()) || 0);
   loadChanges().then((list) => {
     var _a2;
     if (!list.length) {
-      box.replaceChildren(h("div", { class: "ov-empty" }, h("i", { class: "fas fa-bell" }), h("strong", {}, "Nothing new yet")));
+      box2.replaceChildren(h("div", { class: "ov-empty" }, h("i", { class: "fas fa-bell" }), h("strong", {}, "Nothing new yet")));
       return;
     }
     const day = (t) => new Date(t).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
@@ -7293,14 +7688,14 @@ function newsPane() {
         h("span", { class: "ov-main" }, h("strong", {}, c.text), h("small", {}, new Date(c.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })))
       ));
     });
-    box.replaceChildren(...nodes);
+    box2.replaceChildren(...nodes);
     try {
       localStorage.setItem(seenKey(), String(Date.now()));
     } catch (e) {
     }
     (_a2 = document.querySelector('.view-btn[data-view="overview"] .new-dot')) == null ? void 0 : _a2.remove();
   });
-  return box;
+  return box2;
 }
 const extras = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
@@ -7452,7 +7847,7 @@ function renderListView() {
   if (listSort === "name") members.sort((a, b) => (a.name || "~").localeCompare(b.name || "~"));
   else if (listSort === "serial") members.sort((a, b) => (a.serial ?? Infinity) - (b.serial ?? Infinity));
   else if (listSort === "generation") members = members.map((m, i) => [m, i]).sort((a, b) => a[0].generation - b[0].generation || a[1] - b[1]).map((p) => p[0]);
-  const card = (m) => {
+  const card2 = (m) => {
     const displayName = m.name || "Unnamed";
     const initial = displayName.trim().charAt(0).toUpperCase();
     const age = ageOf(m);
@@ -7482,8 +7877,8 @@ function renderListView() {
   if (listSort === "generation") {
     const groups = {};
     members.forEach((m) => (groups[m.generation] = groups[m.generation] || []).push(m));
-    body = Object.keys(groups).map((g) => `<h3 class="person-group">Generation ${g} <span>${groups[g].length}</span></h3><div class="person-grid">${groups[g].map(card).join("")}</div>`).join("");
-  } else body = `<div class="person-grid">${members.map(card).join("")}</div>`;
+    body = Object.keys(groups).map((g) => `<h3 class="person-group">Generation ${g} <span>${groups[g].length}</span></h3><div class="person-grid">${groups[g].map(card2).join("")}</div>`).join("");
+  } else body = `<div class="person-grid">${members.map(card2).join("")}</div>`;
   listEl.innerHTML = `
     <div class="list-bar">
       <span class="list-count">${members.length} ${members.length === 1 ? "person" : "people"}</span>
@@ -7694,16 +8089,16 @@ function findRelationPath(nodes, from, to) {
     if (cur === to) break;
     const n = nodes.get(cur);
     [["up", n.up], ["down", n.down], ["spouse", n.spouse], ["sibling", n.sibling], ["cousin", n.cousin]].forEach(([kind, list]) => {
-      list.forEach((next) => {
-        if (prev.has(next)) return;
-        prev.set(next, { from: cur, kind });
-        queue.push(next);
+      list.forEach((next2) => {
+        if (prev.has(next2)) return;
+        prev.set(next2, { from: cur, kind });
+        queue.push(next2);
       });
     });
   }
   if (!prev.has(to)) return null;
   const chain = [];
-  for (let at = to; at; at = (_a2 = prev.get(at)) == null ? void 0 : _a2.from) chain.unshift({ path: at, via: ((_b = prev.get(at)) == null ? void 0 : _b.kind) || null });
+  for (let at2 = to; at2; at2 = (_a2 = prev.get(at2)) == null ? void 0 : _a2.from) chain.unshift({ path: at2, via: ((_b = prev.get(at2)) == null ? void 0 : _b.kind) || null });
   return chain;
 }
 function bloodTerm(ups, downs, female) {
@@ -7874,8 +8269,8 @@ function renderColumnsView() {
   const columns = [`<div class="col"><h4 class="col-title"><i class="fas fa-seedling"></i> Family head</h4>${row(data.rootPerson, "root", columnsSel[0] === "root")}</div>`];
   columnsSel.forEach((path, i) => {
     const parent = safeGetByPath(path);
-    const next = columnsSel[i + 1];
-    const body = section("Spouses", "fa-ring", path, "spouses", parent.spouses || [], next) + section("Children", "fa-users", path, "children", parent.children || [], next);
+    const next2 = columnsSel[i + 1];
+    const body = section("Spouses", "fa-ring", path, "spouses", parent.spouses || [], next2) + section("Children", "fa-users", path, "children", parent.children || [], next2);
     columns.push(`<div class="col">${body || '<p class="col-empty">No spouses or children recorded.</p>'}</div>`);
   });
   const last = columnsSel[columnsSel.length - 1];
@@ -7986,7 +8381,7 @@ function showTree() {
   afterTreeLoaded();
 }
 function offerStartTree(serverDoc) {
-  const box = document.getElementById("loadingState");
+  const box2 = document.getElementById("loadingState");
   const offer = (icon2, label, fn) => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -7994,7 +8389,7 @@ function offerStartTree(serverDoc) {
     btn.style.marginTop = ".5rem";
     btn.innerHTML = `<i class="fas fa-${icon2}"></i> ${label}`;
     btn.addEventListener("click", fn);
-    box.append(btn);
+    box2.append(btn);
   };
   offer("plus", "Start tree", () => {
     data = { ...serverDoc, familyName: serverDoc.familyName || localStorage.getItem("fam_family_name") || "", rootPerson: { serial: 1, name: "", spouses: [], children: [] }, date: Date.now() };
@@ -8099,6 +8494,15 @@ function rememberPerson(path) {
 function afterTreeLoaded() {
   if (bootDone) return;
   bootDone = true;
+  document.getElementById("movieBtn").onclick = () => openMovie({
+    doc: () => data,
+    members: collectMembers,
+    person: safeGetByPath,
+    me: () => {
+      const s = meSerial();
+      return s == null || !pathBySerial(s) ? null : { path: pathBySerial(s) };
+    }
+  });
   initExtras({
     person: safeGetByPath,
     members: collectMembers,
@@ -8193,22 +8597,22 @@ function buildFocusBar(path) {
     acc += m[0];
     prefixes.push(acc);
   }
-  const bar = document.createElement("nav");
-  bar.className = "focus-bar";
-  bar.setAttribute("aria-label", "Branch path");
+  const bar2 = document.createElement("nav");
+  bar2.className = "focus-bar";
+  bar2.setAttribute("aria-label", "Branch path");
   const crumbs = prefixes.map((p, i) => {
     const mem = safeGetByPath(p);
     const nm = (mem && mem.name ? mem.name : "Unnamed").split(" ")[0];
     const last = i === prefixes.length - 1;
     return last ? `<span class="crumb current" aria-current="page">${nm}</span>` : `<button type="button" class="crumb" onclick="focusOn('${p}')">${nm}</button><i class="fas fa-chevron-right crumb-sep"></i>`;
   }).join("");
-  bar.innerHTML = `<button type="button" class="focus-exit" onclick="focusOn(null)" title="Show full tree"><i class="fas fa-arrow-left"></i><span>Full tree</span></button>
+  bar2.innerHTML = `<button type="button" class="focus-exit" onclick="focusOn(null)" title="Show full tree"><i class="fas fa-arrow-left"></i><span>Full tree</span></button>
     <div class="crumbs">${crumbs}</div>`;
-  return bar;
+  return bar2;
 }
 function toggleCardTools(btn) {
-  const card = btn.closest(".member-card");
-  const open = card.classList.toggle("tools-open");
+  const card2 = btn.closest(".member-card");
+  const open = card2.classList.toggle("tools-open");
   btn.setAttribute("aria-expanded", open);
 }
 function renderTree() {
@@ -8343,13 +8747,13 @@ function matchQuery(m, q) {
   const nameWords = foldText(`${m.name} ${m.alternateName} ${m.religion}`).split(/[^a-z0-9]+/).filter(Boolean);
   const placeText = foldText(m.address);
   const placeWords = placeText.split(/[^a-z0-9]+/).filter(Boolean);
-  const years = [m.dob, m.dod].map((d) => (/^(\d{4})/.exec(d || "") || [])[1]).filter(Boolean);
+  const years2 = [m.dob, m.dod].map((d) => (/^(\d{4})/.exec(d || "") || [])[1]).filter(Boolean);
   let place2 = false;
   for (const t of tokens) {
     const bare = t.replace(/^#/, "");
     if (t.startsWith("#") || /^\d+$/.test(t)) {
       if (m.serial !== null && String(m.serial) === bare) continue;
-      if (/^\d{4}$/.test(bare) && years.includes(bare)) continue;
+      if (/^\d{4}$/.test(bare) && years2.includes(bare)) continue;
       return null;
     }
     if (nameWords.some((w) => w.includes(t))) continue;
@@ -8408,8 +8812,8 @@ function setupSearchAndFilters() {
     const mark = (name) => {
       const safe = esc(name);
       if (!needle) return safe;
-      const at = name.toLowerCase().indexOf(needle);
-      return at < 0 ? safe : `${esc(name.slice(0, at))}<mark>${esc(name.slice(at, at + needle.length))}</mark>${esc(name.slice(at + needle.length))}`;
+      const at2 = name.toLowerCase().indexOf(needle);
+      return at2 < 0 ? safe : `${esc(name.slice(0, at2))}<mark>${esc(name.slice(at2, at2 + needle.length))}</mark>${esc(name.slice(at2 + needle.length))}`;
     };
     unifiedList.innerHTML = filtered.length ? filtered.map((m) => {
       const displayName = m.name || "Unnamed";
@@ -8580,12 +8984,12 @@ async function navigateToPath(path) {
     }
   }
   await new Promise((r) => requestAnimationFrame(r));
-  const card = document.querySelector(`.member-card[data-path="${path}"]`);
-  if (card) {
-    card.scrollIntoView({ behavior: "smooth", block: "center" });
-    card.classList.add("highlight");
-    card.addEventListener("animationend", () => {
-      card.classList.remove("highlight");
+  const card2 = document.querySelector(`.member-card[data-path="${path}"]`);
+  if (card2) {
+    card2.scrollIntoView({ behavior: "smooth", block: "center" });
+    card2.classList.add("highlight");
+    card2.addEventListener("animationend", () => {
+      card2.classList.remove("highlight");
     }, { once: true });
   }
 }
@@ -8882,22 +9286,22 @@ function isPinned(serial) {
 }
 function togglePin(serial) {
   const pins = readPins();
-  const next = pins.includes(serial) ? pins.filter((s) => s !== serial) : [...pins, serial];
+  const next2 = pins.includes(serial) ? pins.filter((s) => s !== serial) : [...pins, serial];
   try {
-    localStorage.setItem("pinnedPeople", JSON.stringify(next));
+    localStorage.setItem("pinnedPeople", JSON.stringify(next2));
   } catch (e) {
   }
-  document.querySelectorAll(`.member-card[data-serial="${serial}"]`).forEach((c) => c.classList.toggle("pinned", next.includes(serial)));
+  document.querySelectorAll(`.member-card[data-serial="${serial}"]`).forEach((c) => c.classList.toggle("pinned", next2.includes(serial)));
   renderPinnedBar();
 }
 function renderPinnedBar() {
-  const bar = document.getElementById("pinnedBar");
-  if (!bar) return;
+  const bar2 = document.getElementById("pinnedBar");
+  if (!bar2) return;
   const role = getCurrentRole();
   const idx = data && data.rootPerson ? getRelationIndex() : null;
   const people = !idx ? [] : readPins().map((serial) => ({ serial, ...idx.bySerial.get(serial) })).filter((p) => p.member && canSee(p.member, role));
-  bar.hidden = !people.length;
-  bar.innerHTML = people.length ? `<span class="pinned-label"><i class="fas fa-thumbtack"></i> Pinned</span>
+  bar2.hidden = !people.length;
+  bar2.innerHTML = people.length ? `<span class="pinned-label"><i class="fas fa-thumbtack"></i> Pinned</span>
     ${people.map((p) => `<span class="pin-chip ${p.member.gender === "Female" ? "female" : "male"}">
       <button type="button" class="pin-go" data-serial="${p.serial}" title="Go to person">
         <span class="mini-avatar">${(p.member.name || "?").trim().charAt(0).toUpperCase()}</span><span class="pin-name">${p.member.name || "Unnamed"}</span></button>
@@ -8982,8 +9386,8 @@ function setEditMode(on2) {
   syncEditButton();
 }
 function closeChipMenu() {
-  const menu = document.getElementById("chipMenu");
-  if (menu) menu.hidden = true;
+  const menu2 = document.getElementById("chipMenu");
+  if (menu2) menu2.hidden = true;
 }
 function openChipMenu(chip) {
   var _a2;
@@ -8991,27 +9395,27 @@ function openChipMenu(chip) {
   const path = (_a2 = chip.closest(".member-card")) == null ? void 0 : _a2.dataset.path;
   const options = inlineEditOptions(field2);
   if (!path || !options.length) return;
-  let menu = document.getElementById("chipMenu");
-  if (!menu) {
-    menu = document.createElement("div");
-    menu.id = "chipMenu";
-    menu.className = "chip-menu";
-    menu.setAttribute("role", "menu");
-    document.body.appendChild(menu);
+  let menu2 = document.getElementById("chipMenu");
+  if (!menu2) {
+    menu2 = document.createElement("div");
+    menu2.id = "chipMenu";
+    menu2.className = "chip-menu";
+    menu2.setAttribute("role", "menu");
+    document.body.appendChild(menu2);
   }
-  menu.innerHTML = options.map(([value2, label]) => `<button type="button" role="menuitemradio" aria-checked="${value2 === chip.dataset.value}" class="chip-menu-item${value2 === chip.dataset.value ? " current" : ""}" data-value="${value2}">${label}</button>`).join("");
-  menu.onclick = (e) => {
+  menu2.innerHTML = options.map(([value2, label]) => `<button type="button" role="menuitemradio" aria-checked="${value2 === chip.dataset.value}" class="chip-menu-item${value2 === chip.dataset.value ? " current" : ""}" data-value="${value2}">${label}</button>`).join("");
+  menu2.onclick = (e) => {
     const item = e.target.closest(".chip-menu-item");
     if (!item) return;
     closeChipMenu();
     if (item.dataset.value !== chip.dataset.value) applyInlineChange(path, field2, item.dataset.value);
   };
-  menu.hidden = false;
+  menu2.hidden = false;
   const rect = chip.getBoundingClientRect();
-  const height = menu.offsetHeight;
+  const height = menu2.offsetHeight;
   const below = rect.bottom + 6 + height <= window.innerHeight;
-  menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8))}px`;
-  menu.style.top = `${below ? rect.bottom + 6 : rect.top - height - 6}px`;
+  menu2.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu2.offsetWidth - 8))}px`;
+  menu2.style.top = `${below ? rect.bottom + 6 : rect.top - height - 6}px`;
 }
 async function applyInlineChange(path, field2, value2) {
   invalidateRelationIndex();
@@ -9089,13 +9493,13 @@ function renderMember(member, parent, path, level, cardOnly = false) {
   node.className = "member-node";
   node.setAttribute("data-path", path);
   markGeneration(node, path);
-  const card = document.createElement("div");
-  card.className = "member-card" + (member.gender == "Female" ? " female" : " male");
-  card.setAttribute("data-path", path);
-  if (isLockedPerson(member)) card.setAttribute("data-locked", "");
-  if (member.mark) card.dataset.mark = member.mark;
+  const card2 = document.createElement("div");
+  card2.className = "member-card" + (member.gender == "Female" ? " female" : " male");
+  card2.setAttribute("data-path", path);
+  if (isLockedPerson(member)) card2.setAttribute("data-locked", "");
+  if (member.mark) card2.dataset.mark = member.mark;
   const isDeceased = member.dod && member.dod.trim() !== "" || member.status && member.status.toLowerCase() === "deceased";
-  if (isDeceased) card.classList.add("deceased");
+  if (isDeceased) card2.classList.add("deceased");
   const statusColor = isDeceased ? "var(--text-muted)" : "var(--success-color)";
   const showPics = true;
   const avatarHTML = member.image && showPics ? `<img data-picture="${escAttr(member.image)}" alt="${escAttr(member.name)}">
@@ -9127,7 +9531,7 @@ function renderMember(member, parent, path, level, cardOnly = false) {
         </div>
       `).join("");
   const hasBranch = sectionCount(member, "spouses") > 0 || sectionCount(member, "children") > 0;
-  card.innerHTML = `
+  card2.innerHTML = `
         <div class="card-header">
           <div class="avatar-container">
             <div class="avatar"${member.image && showPics || photoCount ? ` data-photos-path="${path}"` : ""}>
@@ -9181,11 +9585,11 @@ function renderMember(member, parent, path, level, cardOnly = false) {
         </div>
       `;
   if (member.serial != null) {
-    card.dataset.serial = member.serial;
-    if (isPinned(member.serial)) card.classList.add("pinned");
+    card2.dataset.serial = member.serial;
+    if (isPinned(member.serial)) card2.classList.add("pinned");
   }
-  node.appendChild(card);
-  hydratePictures(card);
+  node.appendChild(card2);
+  hydratePictures(card2);
   if (cardOnly) return node;
   if (sectionCount(member, "spouses") > 0) {
     const spousesSection = createSection("spouses", path, member, "Spouses", "ring");
@@ -9216,18 +9620,18 @@ function renderSectionItems(member, memberPath, type, level) {
 }
 function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle, section) {
   var _a2;
-  const card = renderMember(rel.member, null, rel.path, 0, true).querySelector(".member-card");
+  const card2 = renderMember(rel.member, null, rel.path, 0, true).querySelector(".member-card");
   const fakePath = `${ownerPath}~link${rel.serial}`;
-  card.dataset.path = fakePath;
-  card.dataset.linkedPath = rel.path;
-  card.classList.add("linked-card");
-  (_a2 = card.querySelector(".branch-actions")) == null ? void 0 : _a2.remove();
-  card.querySelector(".card-actions").innerHTML = `
+  card2.dataset.path = fakePath;
+  card2.dataset.linkedPath = rel.path;
+  card2.classList.add("linked-card");
+  (_a2 = card2.querySelector(".branch-actions")) == null ? void 0 : _a2.remove();
+  card2.querySelector(".card-actions").innerHTML = `
     <button class="btn btn-primary btn-sm btn-link-rel" onclick="navigateToPath('${rel.path}')" title="Open own family" aria-label="Open own family">
       <i class="fas fa-arrow-up-right-from-square"></i></button>
     <button class="btn btn-warning btn-sm btn-link-rel" onclick="${unlinkCall}" title="${unlinkTitle}" aria-label="${unlinkTitle}">
       <i class="fas fa-link-slash"></i></button>`;
-  const otherParentRow = card.querySelector(".other-parent");
+  const otherParentRow = card2.querySelector(".other-parent");
   if (otherParentRow) {
     const real = safeGetByPath(rel.path.replace(/\.(children|spouses)\[\d+\]$/, ""));
     if (real && real.serial != null && canSee()) {
@@ -9237,7 +9641,7 @@ function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle, section) {
       chip.textContent = real.name || "Unnamed";
     } else otherParentRow.remove();
   }
-  card.querySelector(".member-name").insertAdjacentHTML(
+  card2.querySelector(".member-name").insertAdjacentHTML(
     "beforeend",
     '<span class="linked-badge" title="Other branch"><i class="fas fa-link"></i> linked</span>'
   );
@@ -9245,7 +9649,7 @@ function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle, section) {
   node.className = "member-node linked-node";
   node.dataset.path = fakePath;
   markGeneration(node, `${ownerPath}.${section}[0]`);
-  node.appendChild(card);
+  node.appendChild(card2);
   return node;
 }
 async function unlinkCoParent(childSerial) {
@@ -9665,10 +10069,10 @@ document.getElementById("memberForm").addEventListener("submit", function(e) {
 });
 function bulkAddPeople(parentPath, people) {
   const parent = getByPath(parentPath);
-  let next = getNextSerial(data.rootPerson);
+  let next2 = getNextSerial(data.rootPerson);
   let added = 0;
   const stamp = (n) => {
-    n.serial = ++next;
+    n.serial = ++next2;
     added++;
     delete n.asSpouse;
     n.spouses = (n.spouses || []).map(stamp);
@@ -9709,8 +10113,8 @@ const sync = createSync({
     const res = await serverFetch(familyPath() + "/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     return { status: res.status, body: await res.json().catch(() => ({})) };
   },
-  fetch: async (since) => {
-    const res = await serverFetch(familyPath() + "?since=" + since);
+  fetch: async (since2) => {
+    const res = await serverFetch(familyPath() + "?since=" + since2);
     if (res.status !== 200) return null;
     const doc = await res.json();
     return (doc == null ? void 0 : doc.rootPerson) ? doc : null;
@@ -9726,7 +10130,7 @@ const sync = createSync({
     updateStats();
     document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
   },
-  idle: () => !document.querySelector(".modal.show, .auth-overlay, .chip-menu:not([hidden]), .ui-pop, .container[data-edit]"),
+  idle: () => !document.querySelector(".modal.show, .auth-overlay, .chip-menu:not([hidden]), .ui-pop, .movie, .container[data-edit]"),
   state: (pending2, conflicts) => {
     const chip = document.getElementById("syncChip");
     chip.hidden = !pending2 && !conflicts.length;
