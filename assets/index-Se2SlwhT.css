@@ -3328,14 +3328,7 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
   .brand-icon { width: 44px; height: 44px; min-width: 44px; font-size: 1.15rem; }
   .brand-text h1 { font-size: 1.45rem; }
   .tagline { font-size: .78rem; margin-top: .1rem; }
-  .header-stats {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    width: 100%;
-    gap: .4rem;
-    scrollbar-width: none;
-  }
-  .header-stats::-webkit-scrollbar { display: none; }
+  .header-stats { width: 100%; gap: .4rem; }
   .stat-pill { padding: .3rem .65rem; font-size: .74rem; gap: .35rem; }
 
   .view-row { gap: .5rem; margin-bottom: .7rem; }
