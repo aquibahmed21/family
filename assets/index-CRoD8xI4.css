@@ -4332,8 +4332,8 @@ body:has(#backToResultsBtn:not([style*="none"])) .container { padding-bottom: 5r
    ====================================================================== */
 body.mv-open { overflow: hidden; }
 .movie { position: fixed; inset: 0; z-index: 1500; display: grid; grid-template-rows: auto 1fr auto; color: #f3f6f2; background: radial-gradient(120% 90% at 50% 0%, #24493f 0%, #101a18 55%, #0b0f10 100%); animation: ui-in 0.4s ease-out; }
-.mv-head { text-align: center; padding: 1rem 3.5rem 0.25rem; min-height: 4.2rem; }
-.mv-head h2 { font: 600 1.6rem/1.2 var(--font-display); }
+.mv-head { text-align: center; padding: 1rem 4.2rem 0.25rem; min-height: 4.2rem; }
+.mv-head h2 { font: 600 clamp(1.15rem, 5.2vw, 1.6rem)/1.2 var(--font-display); overflow-wrap: anywhere; }
 .mv-head p { font-size: 0.82rem; color: rgba(243, 246, 242, 0.65); }
 .mv-stage { position: relative; overflow: hidden; min-height: 0; cursor: pointer; }
 .movie.choosing .mv-stage { cursor: default; display: flex; align-items: center; justify-content: center; }

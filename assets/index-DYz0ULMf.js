@@ -5783,7 +5783,7 @@ function card(p, extra = "") {
   );
 }
 const storyTime = (people) => people.some((p) => p.story || p.notes) ? 1400 : 0;
-function layout(root, cols) {
+function layout(root, cols, rows) {
   const size = (person) => {
     const couple = [person, ...person.spouses || []];
     const own = couple.length * CARD_W + (couple.length - 1) * 8;
@@ -5800,10 +5800,11 @@ function layout(root, cols) {
     }
     for (const block of node.blocks.filter((x) => x.grid)) {
       const per = Math.max(1, Math.min(cols, Math.ceil(Math.sqrt(block.items.length * 2))));
-      block.rows = Array.from({ length: Math.ceil(block.items.length / per) }, (_, i) => block.items.slice(i * per, (i + 1) * per));
-      block.widths = block.rows.map((r) => r.reduce((sum, k) => sum + k.own + GAP_X, -GAP_X));
-      block.w = Math.max(...block.widths);
-      block.h = block.rows.length * (CARD_H + GAP_Y) - GAP_Y;
+      const lines = Array.from({ length: Math.ceil(block.items.length / per) }, (_, i) => block.items.slice(i * per, (i + 1) * per));
+      block.pages = Array.from({ length: Math.ceil(lines.length / rows) }, (_, i) => lines.slice(i * rows, (i + 1) * rows));
+      const width = (r) => r.reduce((sum, k) => sum + k.own + GAP_X, -GAP_X);
+      block.w = Math.max(...lines.map(width));
+      block.h = Math.min(lines.length, rows) * (CARD_H + GAP_Y) - GAP_Y;
     }
     node.kidsW = node.blocks.reduce((sum, x) => sum + x.w + GAP_X, -GAP_X);
     node.w = Math.max(own, node.kidsW);
@@ -5818,13 +5819,14 @@ function layout(root, cols) {
     const ky = y + CARD_H + GAP_Y;
     for (const block of node.blocks) {
       if (!block.grid) place2(block.items[0], bx, ky);
-      else block.rows.forEach((row, i) => {
-        let rx = bx + (block.w - block.widths[i]) / 2;
+      else block.pages.forEach((page, p) => page.forEach((row, i) => {
+        let rx = bx + (block.w - row.reduce((sum, k) => sum + k.own + GAP_X, -GAP_X)) / 2;
         for (const kid of row) {
           place2(kid, rx, ky + i * (CARD_H + GAP_Y));
+          kid.turn = { block, page: p };
           rx += kid.own + GAP_X;
         }
-      });
+      }));
       bx += block.w + GAP_X;
     }
     for (const kid of node.kids) kid.parent = node;
@@ -5842,14 +5844,20 @@ const withParents = (kids) => [.../* @__PURE__ */ new Set([...kids, ...kids.map(
 const scaleFor = (f, W, H) => Math.min((W - 24) / (f.r - f.l), (H - 24) / (f.b - f.t), 1.35);
 function treeScenes(root) {
   const W = stage.clientWidth, H = stage.clientHeight;
-  const least = W > 900 ? 0.8 : X$1.members().length > BIG ? 0.5 : 0.6;
-  const top = layout(root, Math.max(2, Math.floor(W / 0.7 / (CARD_W + GAP_X))));
+  const least = Math.min(W > 900 ? 0.8 : X$1.members().length > BIG ? 0.5 : 0.6, (H - 24) / (2 * CARD_H + GAP_Y));
+  const cols = Math.max(2, Math.floor(W / 0.7 / (CARD_W + GAP_X)));
+  const shownAt = Math.max(least, Math.min(1.35, (W - 24) / (cols * (CARD_W + GAP_X) - GAP_X)));
+  const top = layout(root, cols, Math.max(1, Math.floor(((H - 24) / Math.min(shownAt, Math.max(least, 0.7)) - CARD_H) / (CARD_H + GAP_Y))));
   const fits = (kids) => scaleFor(frame(kids), W, H) >= least;
+  const samePage = (a, b) => {
+    var _a2, _b, _c, _d, _e, _f;
+    return !a.turn && !b.turn || ((_a2 = a.turn) == null ? void 0 : _a2.block) === ((_b = b.turn) == null ? void 0 : _b.block) && ((_c = a.turn) == null ? void 0 : _c.page) === ((_d = b.turn) == null ? void 0 : _d.page) || ((_e = a.turn) == null ? void 0 : _e.block) !== ((_f = b.turn) == null ? void 0 : _f.block);
+  };
   const steps = [{ kids: [top], gen: 1 }];
   for (let gen = 2, level = [top]; level.length; gen++) {
     let open = null;
     for (const node of level) for (const kid of node.kids) {
-      if (open && fits([...open.kids, kid])) open.kids.push(kid);
+      if (open && open.kids.every((k) => samePage(k, kid)) && fits(withParents([...open.kids, kid]))) open.kids.push(kid);
       else steps.push(open = { kids: [kid], gen });
     }
     level = level.flatMap((n) => n.kids);
@@ -5862,14 +5870,14 @@ function treeScenes(root) {
     for (const kid of step.kids) {
       const unit = h("div", { class: "mv-unit", style: `left:${kid.x}px;top:${kid.y}px` }, kid.couple.map((p, n) => card(p, n ? "spouse" : "")));
       world.append(unit);
-      shown.push([unit, i]);
+      shown.push([unit, i, kid]);
       if (!kid.parent) continue;
       const fromX = kid.parent.x + CARD_W / 2, toX = kid.x + CARD_W / 2, bus = kid.parent.y + CARD_H + GAP_Y / 2;
       const path = document.createElementNS(SVG, "path");
       path.setAttribute("d", `M${fromX} ${kid.parent.y + CARD_H} V${bus} H${toX} V${kid.y}`);
       path.setAttribute("pathLength", "1");
       lines.append(path);
-      shown.push([path, i]);
+      shown.push([path, i, kid]);
     }
   });
   const pace = Math.max(1500, Math.min(3e3, 18e4 / steps.length));
@@ -5885,11 +5893,15 @@ function treeScenes(root) {
       draw() {
         if (world.parentNode !== stage) stage.replaceChildren(world);
         world.getBoundingClientRect();
-        for (const [el, when2] of shown) el.classList.toggle("on", when2 <= i);
+        const turns = /* @__PURE__ */ new Map();
+        steps.slice(0, i + 1).forEach((s2) => s2.kids.forEach((k) => {
+          if (k.turn) turns.set(k.turn.block, k.turn.page);
+        }));
+        for (const [el, when2, kid] of shown) el.classList.toggle("on", when2 <= i && (!kid.turn || turns.get(kid.turn.block) === kid.turn.page));
         const W2 = stage.clientWidth, H2 = stage.clientHeight;
         let f = frame(withParents(step.kids));
-        if (scaleFor(f, W2, H2) < least) f = frame(step.kids);
-        const s = Math.max(W2 > 900 ? 0.8 : 0.5, scaleFor(f, W2, H2));
+        if (scaleFor(f, W2, H2) < least * 0.85) f = frame(step.kids);
+        const s = Math.max(least * 0.85, scaleFor(f, W2, H2));
         world.style.transform = `translate(${W2 / 2 - (f.l + f.r) / 2 * s}px, ${H2 / 2 - (f.t + f.b) / 2 * s}px) scale(${s})`;
       }
     };
