@@ -5764,25 +5764,29 @@ function years(p) {
   const born = yearOf(p.dob), died = yearOf(p.dod);
   return born && died ? `${born} – ${died}` : born ? `Born ${born}` : died ? `Died ${died}` : "";
 }
+function face(p) {
+  const pic = p.image && readLocal().cardPics !== false;
+  return h("div", { class: "mv-face" }, pic ? h("img", { alt: "", "data-picture": p.image }) : null, h("i", { class: "fas fa-user", hidden: !!pic }));
+}
 function card(p, extra = "") {
   const show2 = readLocal();
   const story = show2.cardNotes === false ? "" : cut(p.story || p.notes, 90);
-  const face = h(
-    "div",
-    { class: "mv-face" },
-    p.image && show2.cardPics !== false ? h("img", { alt: "", "data-picture": p.image }) : null,
-    h("i", { class: "fas fa-user", hidden: !!(p.image && show2.cardPics !== false) })
-  );
   const when2 = years(p);
   return h(
     "div",
     { class: `mv-card ${String(p.gender || "").toLowerCase()} ${extra}`.trim() },
-    face,
+    face(p),
     h("strong", {}, p.name || "Unnamed"),
     when2 ? h("span", { class: "mv-years" }, when2) : null,
     story ? h("small", {}, story) : null
   );
 }
+function parentsOf(kid) {
+  const couple = kid.parent.couple;
+  const other = kid.from ? couple[kid.from] : couple.find((p) => p.serial != null && p.serial === kid.person.coParent);
+  return other ? [couple[0], other] : [couple[0]];
+}
+const chip = (p) => h("span", { class: `mv-parent ${String(p.gender || "").toLowerCase()}` }, face(p), h("b", {}, p.name || "Unnamed"));
 const storyTime = (people) => people.some((p) => p.story || p.notes) ? 1400 : 0;
 function layout(root, cols, rows) {
   const size = (person) => {
@@ -5845,6 +5849,7 @@ const frame = (nodes) => ({
 const withParents = (kids) => [.../* @__PURE__ */ new Set([...kids, ...kids.map((k) => k.parent).filter(Boolean)])];
 const scaleFor = (f, W, H) => Math.min((W - 24) / (f.r - f.l), (H - 24) / (f.b - f.t), 1.35);
 function treeScenes(root) {
+  box.classList.add("mv-tree");
   const W = stage.clientWidth, H = stage.clientHeight;
   const least = Math.min(W > 900 ? 0.8 : X$1.members().length > BIG ? 0.5 : 0.6, (H - 24) / (2 * CARD_H + GAP_Y));
   const cols = Math.max(2, Math.floor(W / 0.7 / (CARD_W + GAP_X)));
@@ -5860,7 +5865,7 @@ function treeScenes(root) {
   for (let gen = 2, level = [top]; level.length; gen++) {
     let open = null;
     for (const node of level) for (const kid of node.kids) {
-      if (open && open.kids.every((k) => samePage(k, kid)) && fits(withParents([...open.kids, kid]))) open.kids.push(kid);
+      if (open && open.kids.every((k) => samePage(k, kid)) && new Set([...open.kids, kid].map((k) => parentsOf(k).map((p) => p.serial).join())).size <= 2 && fits(withParents([...open.kids, kid]))) open.kids.push(kid);
       else steps.push(open = { kids: [kid], gen });
     }
     level = level.flatMap((n) => n.kids);
@@ -5901,13 +5906,10 @@ function treeScenes(root) {
   });
   const pace = Math.max(1500, Math.min(3e3, 18e4 / steps.length));
   return steps.map((step, i) => {
-    const parents = [...new Set(step.kids.map((k) => {
-      var _a2;
-      return (_a2 = k.parent) == null ? void 0 : _a2.couple[k.from].name;
-    }).filter(Boolean))];
     return {
       title: `Generation ${step.gen}`,
-      sub: parents.length === 1 ? parents[0] : "",
+      parents: [...new Set(step.kids.filter((k) => k.parent).flatMap(parentsOf))],
+      // a shared father shows once
       ms: pace + (steps.length > 80 ? 0 : storyTime(step.kids.flatMap((k) => k.couple))),
       draw() {
         if (world.parentNode !== stage) stage.replaceChildren(world);
@@ -6033,11 +6035,16 @@ function setPlaying(on2) {
   playBtn.setAttribute("aria-label", playBtn.title);
 }
 function show(i) {
+  var _a2;
   at = Math.max(0, Math.min(i, scenes.length - 1));
   const scene = scenes[at];
-  head.replaceChildren(h("h2", {}, scene.title), ...scene.sub ? [h("p", {}, scene.sub)] : []);
+  head.replaceChildren(
+    h("h2", {}, scene.title),
+    ...scene.sub ? [h("p", {}, scene.sub)] : [],
+    ...((_a2 = scene.parents) == null ? void 0 : _a2.length) ? [h("div", { class: "mv-parents" }, scene.parents.map(chip))] : []
+  );
   scene.draw();
-  hydratePictures(stage);
+  hydratePictures(box);
   bar.style.width = (at + 1) / scenes.length * 100 + "%";
   left = scene.ms;
   if (playing) {
@@ -6093,6 +6100,7 @@ function menu() {
   setPlaying(false);
   stopMusic();
   scenes = [];
+  box.classList.remove("mv-tree");
   box.classList.add("choosing");
   head.replaceChildren(h("h2", {}, X$1.doc().familyName || "Family"));
   stage.replaceChildren(h("div", { class: "mv-menu" }, LOOKS.map(([key, ic, label]) => h("button", { type: "button", class: "mv-look", "data-look": key, onclick: () => choose(key) }, icon(ic), h("span", {}, label)))));
@@ -8263,10 +8271,10 @@ function renderRelationsView() {
     renderRelationsView();
   };
   el.onclick = (e) => {
-    const chip = e.target.closest(".person-chip");
-    if (!chip) return;
+    const chip2 = e.target.closest(".person-chip");
+    if (!chip2) return;
     setView("tree");
-    navigateToPath(chip.dataset.path);
+    navigateToPath(chip2.dataset.path);
   };
 }
 let columnsSel = ["root"];
@@ -9300,9 +9308,9 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && document.getElementById("linkModal").classList.contains("show")) closeLinkModal();
 });
 document.addEventListener("click", (e) => {
-  const chip = e.target.closest(".link-chip");
-  if (!chip || !data) return;
-  const hit = getRelationIndex().bySerial.get(+chip.dataset.serial);
+  const chip2 = e.target.closest(".link-chip");
+  if (!chip2 || !data) return;
+  const hit = getRelationIndex().bySerial.get(+chip2.dataset.serial);
   if (hit) navigateToPath(hit.path);
 });
 function readPins() {
@@ -9420,10 +9428,10 @@ function closeChipMenu() {
   const menu2 = document.getElementById("chipMenu");
   if (menu2) menu2.hidden = true;
 }
-function openChipMenu(chip) {
+function openChipMenu(chip2) {
   var _a2;
-  const field2 = chip.dataset.field;
-  const path = (_a2 = chip.closest(".member-card")) == null ? void 0 : _a2.dataset.path;
+  const field2 = chip2.dataset.field;
+  const path = (_a2 = chip2.closest(".member-card")) == null ? void 0 : _a2.dataset.path;
   const options = inlineEditOptions(field2);
   if (!path || !options.length) return;
   let menu2 = document.getElementById("chipMenu");
@@ -9434,15 +9442,15 @@ function openChipMenu(chip) {
     menu2.setAttribute("role", "menu");
     document.body.appendChild(menu2);
   }
-  menu2.innerHTML = options.map(([value2, label]) => `<button type="button" role="menuitemradio" aria-checked="${value2 === chip.dataset.value}" class="chip-menu-item${value2 === chip.dataset.value ? " current" : ""}" data-value="${value2}">${label}</button>`).join("");
+  menu2.innerHTML = options.map(([value2, label]) => `<button type="button" role="menuitemradio" aria-checked="${value2 === chip2.dataset.value}" class="chip-menu-item${value2 === chip2.dataset.value ? " current" : ""}" data-value="${value2}">${label}</button>`).join("");
   menu2.onclick = (e) => {
     const item = e.target.closest(".chip-menu-item");
     if (!item) return;
     closeChipMenu();
-    if (item.dataset.value !== chip.dataset.value) applyInlineChange(path, field2, item.dataset.value);
+    if (item.dataset.value !== chip2.dataset.value) applyInlineChange(path, field2, item.dataset.value);
   };
   menu2.hidden = false;
-  const rect = chip.getBoundingClientRect();
+  const rect = chip2.getBoundingClientRect();
   const height = menu2.offsetHeight;
   const below = rect.bottom + 6 + height <= window.innerHeight;
   menu2.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu2.offsetWidth - 8))}px`;
@@ -9496,7 +9504,7 @@ function startNameEdit(nameEl) {
   input.addEventListener("blur", () => finish(true));
 }
 document.addEventListener("click", (e) => {
-  const chip = e.target.closest(".chip-editable");
+  const chip2 = e.target.closest(".chip-editable");
   const container = document.querySelector(".container");
   const nameEl = e.target.closest(".member-card:not(.linked-card) .name");
   if (nameEl && (container == null ? void 0 : container.hasAttribute("data-edit")) && canEditInline()) {
@@ -9504,9 +9512,9 @@ document.addEventListener("click", (e) => {
     startNameEdit(nameEl);
     return;
   }
-  if (chip && !chip.closest(".linked-card") && (container == null ? void 0 : container.hasAttribute("data-edit")) && canEditInline()) {
+  if (chip2 && !chip2.closest(".linked-card") && (container == null ? void 0 : container.hasAttribute("data-edit")) && canEditInline()) {
     e.stopPropagation();
-    openChipMenu(chip);
+    openChipMenu(chip2);
     return;
   }
   if (!e.target.closest("#chipMenu")) closeChipMenu();
@@ -9667,9 +9675,9 @@ function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle, section) {
     const real = safeGetByPath(rel.path.replace(/\.(children|spouses)\[\d+\]$/, ""));
     if (real && real.serial != null && canSee()) {
       otherParentRow.querySelector(".link-label").textContent = "Parent";
-      const chip = otherParentRow.querySelector(".link-chip");
-      chip.dataset.serial = real.serial;
-      chip.textContent = real.name || "Unnamed";
+      const chip2 = otherParentRow.querySelector(".link-chip");
+      chip2.dataset.serial = real.serial;
+      chip2.textContent = real.name || "Unnamed";
     } else otherParentRow.remove();
   }
   card2.querySelector(".member-name").insertAdjacentHTML(
@@ -10163,10 +10171,10 @@ const sync = createSync({
   },
   idle: () => !document.querySelector(".modal.show, .auth-overlay, .chip-menu:not([hidden]), .ui-pop, .movie, .container[data-edit]"),
   state: (pending2, conflicts) => {
-    const chip = document.getElementById("syncChip");
-    chip.hidden = !pending2 && !conflicts.length;
-    chip.title = conflicts.length ? "Resolve clashes" : "Send changes";
-    chip.querySelector("span").textContent = conflicts.length ? `Conflicts ${conflicts.length}` : `Unsent ${pending2}`;
+    const chip2 = document.getElementById("syncChip");
+    chip2.hidden = !pending2 && !conflicts.length;
+    chip2.title = conflicts.length ? "Resolve clashes" : "Send changes";
+    chip2.querySelector("span").textContent = conflicts.length ? `Conflicts ${conflicts.length}` : `Unsent ${pending2}`;
     if (conflicts.length > clashes && !document.querySelector(".modal.show, .auth-overlay")) setTimeout(showConflicts, 0);
     clashes = conflicts.length;
   },
