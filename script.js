@@ -1,6 +1,8 @@
 import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
 import { serverFetch, api, showLogin, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, getSession, adoptSharedFamily, forgetMissingFamily, CHOOSE_FAMILY } from './session.js';
 import { createSync } from './sync.js';
+import { ask, note } from './controls.js';
+import './tip.js';
 import { setFamilyDoc, applySettings, effective, formatYMD } from './settings.js';
 import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate, openConflicts } from './extras.js';
 
@@ -277,12 +279,12 @@ function renderDiagramView()
       </div>
       <div class="diagram-tools">
       <div class="diagram-zoom" role="group" aria-label="Branches">
-        <button type="button" class="diagram-text-btn" data-act="expand" title="Expand all branches"><i class="fas fa-expand-arrows-alt"></i> Expand all</button>
-        <button type="button" class="diagram-text-btn" data-act="collapse" title="Collapse all branches"><i class="fas fa-compress-arrows-alt"></i> Collapse all</button>
+        <button type="button" class="diagram-text-btn" data-act="expand" title="Expand all"><i class="fas fa-expand-arrows-alt"></i> Expand all</button>
+        <button type="button" class="diagram-text-btn" data-act="collapse" title="Collapse all"><i class="fas fa-compress-arrows-alt"></i> Collapse all</button>
       </div>
       <div class="diagram-zoom" role="group" aria-label="Layout">
-        <button type="button" class="diagram-text-btn${diagramLayout === 'vertical' ? ' active' : ''}" data-layout="vertical" title="Top-down layout"><i class="fas fa-arrow-down-long"></i> Top-down</button>
-        <button type="button" class="diagram-text-btn${diagramLayout === 'horizontal' ? ' active' : ''}" data-layout="horizontal" title="Left-to-right layout"><i class="fas fa-arrow-right-long"></i> Left-right</button>
+        <button type="button" class="diagram-text-btn${diagramLayout === 'vertical' ? ' active' : ''}" data-layout="vertical" title="Top down"><i class="fas fa-arrow-down-long"></i> Top-down</button>
+        <button type="button" class="diagram-text-btn${diagramLayout === 'horizontal' ? ' active' : ''}" data-layout="horizontal" title="Left to right"><i class="fas fa-arrow-right-long"></i> Left-right</button>
       </div>
       <div class="diagram-zoom" role="group" aria-label="Zoom">
         <button type="button" class="icon-btn" data-zoom="-" title="Zoom out" aria-label="Zoom out"><i class="fas fa-minus"></i></button>
@@ -395,7 +397,7 @@ function personChip(m, path, role)
 {
   const name = maskNames(role) ? 'Private' : (m.name || 'Unnamed');
   const cls = `${m.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(m) ? ' deceased' : ''}`;
-  return `<button type="button" class="person-chip ${cls}" data-path="${path}" title="Open ${name} in the tree">
+  return `<button type="button" class="person-chip ${cls}" data-path="${path}" title="Open in tree">
     <span class="mini-avatar">${personInitial(m, role)}</span>${name}<small>#${m.serial ?? 'N/A'}</small></button>`;
 }
 
@@ -639,7 +641,7 @@ function renderRelationsView()
     <div class="rel-form">
       <label class="field-pill"><span class="rel-cap">From</span>
         <input id="relA" list="relPeople" placeholder="First person" value="${textOf(relA).replace(/"/g, '')}" autocomplete="off"></label>
-      <button type="button" class="icon-btn" id="relSwap" title="Swap" aria-label="Swap people"><i class="fas fa-right-left"></i></button>
+      <button type="button" class="icon-btn" id="relSwap" title="Swap people" aria-label="Swap people"><i class="fas fa-right-left"></i></button>
       <label class="field-pill"><span class="rel-cap">To</span>
         <input id="relB" list="relPeople" placeholder="Second person" value="${textOf(relB).replace(/"/g, '')}" autocomplete="off"></label>
     </div>
@@ -1056,7 +1058,7 @@ function buildFocusBar(path)
       ? `<span class="crumb current" aria-current="page">${nm}</span>`
       : `<button type="button" class="crumb" onclick="focusOn('${p}')">${nm}</button><i class="fas fa-chevron-right crumb-sep"></i>`;
   }).join('');
-  bar.innerHTML = `<button type="button" class="focus-exit" onclick="focusOn(null)" title="Show the full tree"><i class="fas fa-arrow-left"></i><span>Full tree</span></button>
+  bar.innerHTML = `<button type="button" class="focus-exit" onclick="focusOn(null)" title="Show full tree"><i class="fas fa-arrow-left"></i><span>Full tree</span></button>
     <div class="crumbs">${crumbs}</div>`;
   return bar;
 }
@@ -1756,7 +1758,7 @@ function openLinkModal(path)
   if (!member) return;
   if (member.serial == null)
   {
-    alert('This member has no serial number yet, so it cannot be linked.');
+    note('No serial number');
     return;
   }
   linkTarget = member.serial;
@@ -1911,7 +1913,7 @@ function renderPinnedBar()
   bar.hidden = !people.length;
   bar.innerHTML = people.length ? `<span class="pinned-label"><i class="fas fa-thumbtack"></i> Pinned</span>
     ${people.map(p => `<span class="pin-chip ${p.member.gender === 'Female' ? 'female' : 'male'}">
-      <button type="button" class="pin-go" data-serial="${p.serial}" title="Go to ${p.member.name || 'this person'}">
+      <button type="button" class="pin-go" data-serial="${p.serial}" title="Go to person">
         <span class="mini-avatar">${(p.member.name || '?').trim().charAt(0).toUpperCase()}</span><span class="pin-name">${p.member.name || 'Unnamed'}</span></button>
       <button type="button" class="pin-x" data-pin="${p.serial}" title="Unpin" aria-label="Unpin"><i class="fas fa-times"></i></button></span>`).join('')}` : '';
 }
@@ -2053,7 +2055,7 @@ function openChipMenu(chip)
   menu.style.top = `${below ? rect.bottom + 6 : rect.top - height - 6}px`;
 }
 
-function applyInlineChange(path, field, value)
+async function applyInlineChange(path, field, value)
 {
   invalidateRelationIndex();
   const member = getByPath(path);
@@ -2062,7 +2064,7 @@ function applyInlineChange(path, field, value)
   if (field === 'status')
   {
     // A date of death outranks the status flag, so reviving someone has to clear it
-    if (value === 'alive' && member.dod && !confirm('This will clear the date of death. Continue?')) return;
+    if (value === 'alive' && member.dod && !await ask('Clear death date?')) return;
     if (value === 'alive') delete member.dod;
   }
   member[field] = value;
@@ -2239,14 +2241,14 @@ function renderMember(member, parent, path, level, cardOnly = false)
           </div>
           <div class="card-corner">
             <button type="button" class="corner-btn" onclick="openPerson('${path}')" title="Open profile" aria-label="Open profile"><i class="fas fa-id-card"></i></button>
-            ${hasBranch || path !== 'root' ? `<button type="button" class="corner-btn" onclick="focusOn('${path}')" title="Focus on this branch" aria-label="Focus on this branch"><i class="fas fa-bullseye"></i></button>` : ''}
+            ${hasBranch || path !== 'root' ? `<button type="button" class="corner-btn" onclick="focusOn('${path}')" title="Focus branch" aria-label="Focus branch"><i class="fas fa-bullseye"></i></button>` : ''}
             <button type="button" class="corner-btn more-btn" onclick="toggleCardTools(this)" title="More actions" aria-label="More actions" aria-expanded="false"><i class="fas fa-ellipsis"></i></button>
           </div>
           <div class="card-tools">
           <div class="branch-actions">
-            ${member.serial != null ? `<button type="button" class="tool-btn pin-btn" onclick="togglePin(${member.serial})" title="Pin to the top" aria-label="Pin to the top"><i class="fas fa-thumbtack"></i></button>` : ''}
-            ${hasBranch ? `<button type="button" class="tool-btn" onclick="setBranchExpanded('${path}', true)" title="Expand all spouses and children below" aria-label="Expand everything below"><i class="fas fa-angles-down"></i></button>
-            <button type="button" class="tool-btn" onclick="setBranchExpanded('${path}', false)" title="Collapse all spouses and children below" aria-label="Collapse everything below"><i class="fas fa-angles-up"></i></button>` : ''}
+            ${member.serial != null ? `<button type="button" class="tool-btn pin-btn" onclick="togglePin(${member.serial})" title="Pin to top" aria-label="Pin to top"><i class="fas fa-thumbtack"></i></button>` : ''}
+            ${hasBranch ? `<button type="button" class="tool-btn" onclick="setBranchExpanded('${path}', true)" title="Expand below" aria-label="Expand everything below"><i class="fas fa-angles-down"></i></button>
+            <button type="button" class="tool-btn" onclick="setBranchExpanded('${path}', false)" title="Collapse below" aria-label="Collapse everything below"><i class="fas fa-angles-up"></i></button>` : ''}
           </div>
           <div class="card-actions">
             <button class="btn btn-success btn-sm" onclick="showModal('spouse', '${path}')" title="Add Spouse" aria-label="Add Spouse">
@@ -2255,7 +2257,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
             <button class="btn btn-primary btn-sm" onclick="showModal('child', '${path}')" title="Add Child" aria-label="Add Child">
               <i class="fas fa-baby"></i><span class="btn-label">Add Child</span>
             </button>
-            <button class="btn btn-primary btn-sm btn-link-rel" onclick="openLinkModal('${path}')" title="Link relatives (siblings, cousins)" aria-label="Link relatives">
+            <button class="btn btn-primary btn-sm btn-link-rel" onclick="openLinkModal('${path}')" title="Link relatives" aria-label="Link relatives">
               <i class="fas fa-people-arrows"></i><span class="btn-label">Link</span>
             </button>
             <button class="btn btn-warning btn-sm" onclick="showModal('edit', '${path}')" title="Edit" aria-label="Edit">
@@ -2313,7 +2315,7 @@ function renderSectionItems(member, memberPath, type, level)
   else
   {
     linkedChildren(member).forEach(rel => items.push(
-      renderLinkedCard(memberPath, rel, `unlinkCoParent(${rel.serial})`, 'Remove this parent link', type)));
+      renderLinkedCard(memberPath, rel, `unlinkCoParent(${rel.serial})`, 'Remove parent link', type)));
   }
   return items;
 }
@@ -2329,7 +2331,7 @@ function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle, section)
   card.classList.add('linked-card');
   card.querySelector('.branch-actions')?.remove();
   card.querySelector('.card-actions').innerHTML = `
-    <button class="btn btn-primary btn-sm btn-link-rel" onclick="navigateToPath('${rel.path}')" title="Open in their own family" aria-label="Open in their own family">
+    <button class="btn btn-primary btn-sm btn-link-rel" onclick="navigateToPath('${rel.path}')" title="Open own family" aria-label="Open own family">
       <i class="fas fa-arrow-up-right-from-square"></i></button>
     <button class="btn btn-warning btn-sm btn-link-rel" onclick="${unlinkCall}" title="${unlinkTitle}" aria-label="${unlinkTitle}">
       <i class="fas fa-link-slash"></i></button>`;
@@ -2348,7 +2350,7 @@ function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle, section)
     else otherParentRow.remove();
   }
   card.querySelector('.member-name').insertAdjacentHTML('beforeend',
-    '<span class="linked-badge" title="Lives in another branch of the tree"><i class="fas fa-link"></i> linked</span>');
+    '<span class="linked-badge" title="Other branch"><i class="fas fa-link"></i> linked</span>');
   const node = document.createElement('div');
   node.className = 'member-node linked-node';
   node.dataset.path = fakePath;
@@ -2357,9 +2359,9 @@ function renderLinkedCard(ownerPath, rel, unlinkCall, unlinkTitle, section)
   return node;
 }
 
-function unlinkCoParent(childSerial)
+async function unlinkCoParent(childSerial)
 {
-  if (!confirm('Remove this parent link? The child stays under their other parent.')) return;
+  if (!await ask('Remove parent link?', 'Remove')) return;
   const hit = getRelationIndex().bySerial.get(childSerial);
   if (!hit) return;
   delete hit.member.coParent;
@@ -2370,9 +2372,9 @@ function unlinkCoParent(childSerial)
   uploadDataToServer();
 }
 
-function unlinkSpouse(a, b)
+async function unlinkSpouse(a, b)
 {
-  if (!confirm('Remove this spouse link? Both people stay in the tree.')) return;
+  if (!await ask('Remove spouse link?', 'Remove')) return;
   const link = directLinks(a).find(l => l.type === 'spouse' && l.other === b);
   if (!link) return;
   const holder = getRelationIndex().bySerial.get(link.owner).member;
@@ -3008,17 +3010,18 @@ const sync = createSync({
     updateStats();
     document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
   },
-  idle: () => !document.querySelector('.modal.show, .auth-overlay, .chip-menu:not([hidden]), .container[data-edit]'),
+  idle: () => !document.querySelector('.modal.show, .auth-overlay, .chip-menu:not([hidden]), .ui-pop, .container[data-edit]'),
   state: (pending, conflicts) =>
   {
     const chip = document.getElementById('syncChip');
     chip.hidden = !pending && !conflicts.length;
+    chip.title = conflicts.length ? 'Resolve clashes' : 'Send changes';
     chip.querySelector('span').textContent = conflicts.length ? `Conflicts ${conflicts.length}` : `Unsent ${pending}`;
     // a new clash is shown at once, when nothing else is open
     if (conflicts.length > clashes && !document.querySelector('.modal.show, .auth-overlay')) setTimeout(showConflicts, 0);
     clashes = conflicts.length;
   },
-  queued: () => alert('Sent to admin')
+  queued: () => note('Sent to admin')
 });
 let clashes = 0;
 
@@ -3048,8 +3051,8 @@ function uploadDataToServer(whole)
     if (response.status === 409)
     {
       localStorage.removeItem(localKey());
-      alert('Changed elsewhere, reloading');
-      location.reload();
+      note('Changed, reloading');
+      setTimeout(() => location.reload(), 1500);
       return new Promise(() => {});     // the page is going away: nothing else may be sent
     }
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);
@@ -3057,20 +3060,20 @@ function uploadDataToServer(whole)
     localStorage.setItem(localKey(), jsonStr);
     localStorage.removeItem(oldKey());
     sync.reset(JSON.parse(jsonStr));
-  }).catch(error => alert('Save failed: ' + error.message));
+  }).catch(error => note('Save failed: ' + error.message));
   return saving;
 }
 
 // Delete member
-function deleteMember(path)
+async function deleteMember(path)
 {
   if (uiRole() === 'writer')
   {
-    if (confirm('Ask admin to delete this person and their descendants?')) sync.capture([{ op: 'delete', serial: getByPath(path).serial }]);
+    if (await ask('Ask admin delete?', 'Ask')) sync.capture([{ op: 'delete', serial: getByPath(path).serial }]);
     return;
   }
   invalidateRelationIndex();
-  if (!confirm('Are you sure you want to delete this member and all their descendants?'))
+  if (!await ask('Delete whole branch?', 'Delete'))
   {
     return;
   }
@@ -3194,7 +3197,7 @@ async function exportJSON()
 {
   if (!data)
   {
-    alert('No data to export');
+    note('No data');
     return;
   }
 
@@ -3236,11 +3239,11 @@ function importJSON(event)
         console.log('Family tree imported successfully!');
       } else
       {
-        alert('Invalid family tree JSON structure.');
+        note('Wrong file');
       }
     } catch (err)
     {
-      alert('Error parsing JSON: ' + err.message);
+      note('Wrong file');
     }
   };
   reader.readAsText(file);
@@ -3402,8 +3405,8 @@ function renderModalPics()
     <div class="photo-cell" data-i="${i}">
       <img data-picture="${escAttr(id)}" alt="Picture ${i + 1}" loading="lazy">
       <div class="photo-cell-tools">
-        <button type="button" class="tool-btn" data-act="profile" title="Use as profile picture"${id === modalPics.image ? ' disabled' : ''}><i class="fas fa-user-circle"></i></button>
-        <button type="button" class="tool-btn" data-act="remove" title="Remove from this person"><i class="fas fa-trash"></i></button>
+        <button type="button" class="tool-btn" data-act="profile" title="Use as profile"${id === modalPics.image ? ' disabled' : ''}><i class="fas fa-user-circle"></i></button>
+        <button type="button" class="tool-btn" data-act="remove" title="Remove picture"><i class="fas fa-trash"></i></button>
       </div>
     </div>`).join('') || '<p class="form-hint">No pictures yet.</p>';
   hydratePictures(grid);

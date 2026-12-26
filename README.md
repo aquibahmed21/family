@@ -40,6 +40,7 @@ Homepage: https://aquibahmed21.github.io/family
 - **Editing together:** every save is sent as changes and merged, so people editing different things both keep their work. If two change the same field, the second is shown both values and picks. Changes stay on the device until the server confirms them (**Unsent** chip), and others' changes appear without reloading.
 - **Account:** *Change PIN*; root also *Rename family* and *Delete family* (type the name).
 - **Delete tree:** Settings, Family, *Delete tree* (the version stays in history).
+- **Help and controls:** hover (or long-press on a phone) any icon or menu to see what it does. Dropdowns, date and time pickers, suggestion lists and confirm boxes are drawn by the app (`controls.js`, `tip.js`).
 - **Invite link:** the link button on a user row shares sign-in with family and name filled in, never the PIN.
 - **Install:** add to the home screen; opens without a connection using the copy kept in the browser.
 - **This is me:** on any profile, tap *This is me*. Cards, the directory and search then say how everyone is related to you ("your paternal aunt"), and Connections starts from you. It is remembered on that phone only, for visitors too. Settings can switch the words to Urdu / Hindi (dada, nani, chacha, mamu, khala, phupho…) and clear the choice.

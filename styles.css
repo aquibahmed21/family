@@ -703,88 +703,6 @@ body {
   border-color: var(--primary-light);
 }
 
-.filter-chip select {
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text-primary);
-  font: 600 0.8rem var(--font-body);
-  padding: 0 0.4rem;
-  height: 100%;
-  cursor: pointer;
-}
-
-.filter-chip select option {
-  background: var(--surface-color);
-  color: var(--text-primary);
-}
-
-/* Themed dropdown popup where the browser supports it (Chromium 135+) */
-@supports (appearance: base-select) {
-  .filter-chip select,
-  .filter-chip select::picker(select) {
-    appearance: base-select;
-  }
-
-  .filter-chip select {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    height: 100%;
-    padding: 0 0.6rem 0 0.2rem;
-    line-height: 1;
-  }
-
-  .filter-chip select::picker(select) {
-    inset: auto;
-    position-anchor: --filter-chip;
-    position-area: bottom span-right;
-    position-try-fallbacks: flip-block;
-    min-width: anchor-size(width);
-    margin: 0.5rem 0 0;
-    padding: 0.3rem;
-    border: 1px solid var(--border-color);
-    border-radius: var(--border-radius);
-    background: var(--surface-color);
-    box-shadow: var(--card-hover-shadow);
-  }
-
-  .filter-chip select::picker-icon {
-    display: inline-flex;
-    align-items: center;
-    font-size: 0.7rem;
-    color: var(--text-muted);
-    transition: transform 0.2s ease;
-  }
-
-  .filter-chip select:open::picker-icon {
-    transform: rotate(180deg);
-  }
-
-  .filter-chip select option {
-    padding: 0.45rem 0.7rem;
-    border-radius: 8px;
-    font-size: 0.85rem;
-    cursor: pointer;
-  }
-
-  .filter-chip select option:hover,
-  .filter-chip select option:focus-visible {
-    background: var(--surface-color-2);
-    color: var(--primary-color);
-  }
-
-  .filter-chip select option:checked {
-    background: rgba(47, 111, 94, 0.16);
-    color: var(--primary-light);
-    font-weight: 600;
-  }
-
-  .filter-chip select option::checkmark {
-    display: none;
-  }
-}
-
 .clear-filters {
   margin-left: auto;
   border: none;
@@ -4363,3 +4281,55 @@ body:has(#backToResultsBtn:not([style*="none"])) .container { padding-bottom: 5r
 .pin-go { min-width: 0; }
 .pin-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pin-go .mini-avatar, .pin-x { flex-shrink: 0; }
+
+/* ======================================================================
+   App-styled controls (controls.js) and tooltips (tip.js)
+   ====================================================================== */
+.ui-native { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: -1px !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; overflow: hidden; clip-path: inset(50%); }
+.ui-field { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; text-align: left; cursor: pointer; min-width: 0; }
+.ui-field[hidden] { display: none; }
+.ui-field:disabled { opacity: 0.55; cursor: default; }
+.ui-field > i { flex: none; font-size: 0.72rem; color: var(--text-muted); transition: transform 0.2s ease; }
+.ui-select[aria-expanded="true"] > i { transform: rotate(180deg); }
+.ui-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-text.empty { color: var(--text-muted); }
+.ui-field.auth-input { width: 100%; }
+.filter-chip .ui-field { border: none; background: transparent; color: var(--text-primary); font: 600 0.8rem var(--font-body); height: 100%; padding: 0 0.6rem 0 0.2rem; gap: 0.35rem; }
+
+.ui-pop { position: fixed; z-index: 2500; box-sizing: border-box; max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 0.3rem; border: 1px solid var(--border-color); border-radius: var(--border-radius); background: var(--surface-color); color: var(--text-primary); box-shadow: var(--card-hover-shadow); animation: ui-in 0.14s ease-out; }
+.ui-list { display: flex; flex-direction: column; gap: 1px; max-width: min(24rem, calc(100vw - 16px)); }
+.ui-option { display: block; flex: none; width: 100%; border: none; border-radius: 8px; background: transparent; color: inherit; font: 500 0.85rem var(--font-body); text-align: left; padding: 0.5rem 0.7rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-option:hover, .ui-option:focus-visible { background: var(--surface-color-2); outline: none; }
+.ui-option.current { background: color-mix(in srgb, var(--primary-color) 18%, transparent); font-weight: 600; }
+.ui-option:disabled { opacity: 0.45; cursor: default; }
+
+.ui-cal { width: 17.5rem; }
+.ui-cal-head, .ui-cal-foot { display: flex; gap: 0.25rem; align-items: center; }
+.ui-cal-head .ui-title { flex: 1; font-weight: 600; }
+.ui-cal-foot { justify-content: space-between; padding-top: 0.25rem; border-top: 1px solid var(--border-color); margin-top: 0.25rem; }
+.ui-grid { display: grid; gap: 2px; padding: 0.25rem 0; }
+.ui-grid.cols-7 { grid-template-columns: repeat(7, 1fr); }
+.ui-grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.ui-dow { text-align: center; font-size: 0.68rem; color: var(--text-muted); padding: 0.2rem 0; }
+.ui-cell { border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; font: 500 0.8rem var(--font-body); min-height: 2rem; min-width: 2rem; padding: 0.2rem 0.4rem; cursor: pointer; }
+.ui-cell:hover { background: var(--surface-color-2); }
+.ui-cell.today { border-color: var(--primary-light); }
+.ui-cell.current { background: var(--primary-color); color: #fff; }
+
+.ui-clock { width: 11rem; overflow: hidden; }
+.ui-wheels { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; }
+.ui-wheel { max-height: 12rem; overflow-y: auto; scrollbar-width: thin; }
+.ui-wheel .ui-option { text-align: center; }
+
+.ui-ask { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.ui-ask-overlay .auth-card { max-width: 23rem; }
+.ui-note { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 3200; max-width: calc(100vw - 2rem); padding: 0.6rem 1rem; border-radius: 999px; background: var(--text-primary); color: var(--surface-color); font: 600 0.85rem var(--font-body); box-shadow: var(--card-hover-shadow); animation: ui-in 0.18s ease-out; }
+
+.ui-tip { position: fixed; z-index: 3300; pointer-events: none; width: max-content; max-width: min(16rem, calc(100vw - 12px)); padding: 0.3rem 0.6rem; border-radius: 8px; background: var(--text-primary); color: var(--surface-color); font: 600 0.74rem/1.3 var(--font-body); text-align: center; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28); animation: ui-in 0.12s ease-out; }
+.ui-tip[hidden] { display: none; }
+@keyframes ui-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* a long press explains a control instead of selecting its text */
+@media (pointer: coarse) {
+  button, [role="button"], a, label.menu-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}

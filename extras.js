@@ -305,7 +305,7 @@ export async function refreshInboxBadge()
   try
   {
     const list = await api(`/family/${encodeURIComponent(currentFamily())}/suggestions`);
-    if (list.length) btn.append(h('span', { class: 'inbox-badge', title: list.length + ' suggestions waiting' }, String(list.length)));
+    if (list.length) btn.append(h('span', { class: 'inbox-badge', title: list.length + ' waiting' }, String(list.length)));
   }
   catch (e) { /* not an admin of this family, or offline */ }
 }
@@ -429,7 +429,7 @@ export function renderOverview()
   if (!tabs.some(t => t[0] === overviewTab)) overviewTab = 'upcoming';
   el.replaceChildren(
     h('div', { class: 'ov-tabs', role: 'tablist' }, ...tabs.map(([k, ic, label]) =>
-      h('button', { type: 'button', role: 'tab', class: 'ov-tab' + (overviewTab === k ? ' on' : ''), 'aria-selected': overviewTab === k ? 'true' : 'false',
+      h('button', { type: 'button', role: 'tab', title: label, class: 'ov-tab' + (overviewTab === k ? ' on' : ''), 'aria-selected': overviewTab === k ? 'true' : 'false',
         onclick: () => { overviewTab = k; renderOverview(); } }, h('i', { class: 'fas fa-' + ic }), h('span', { class: 'ov-tab-l' }, ' ' + label)))),
     overviewTab === 'upcoming' ? upcomingPane() : overviewTab === 'events' ? eventsPane() : overviewTab === 'stats' ? statsPane() : overviewTab === 'news' ? newsPane() : timelinePane());
   el.onclick = (e) =>
@@ -556,7 +556,7 @@ function statsPane()
     h('section', { class: 'ov-card' }, h('h3', {}, 'People per generation'), ...gens.map(([g, n]) => bar('Gen ' + g, n, maxGen))),
     rels.length ? h('section', { class: 'ov-card' }, h('h3', {}, 'Religion'), ...rels.slice(0, 6).map(([k, n]) => bar(k, n, rels[0][1]))) : null,
     places.length ? h('section', { class: 'ov-card' }, h('h3', {}, 'Where the family lives'), ...places.slice(0, 8).map(([k, n]) =>
-      h('button', { type: 'button', class: 'ov-bar ov-bar-btn', 'data-place': k, title: 'Show everyone from ' + k }, h('span', { class: 'ov-bar-l' }, k),
+      h('button', { type: 'button', class: 'ov-bar ov-bar-btn', 'data-place': k, title: 'Show people' }, h('span', { class: 'ov-bar-l' }, k),
         h('span', { class: 'ov-bar-t' }, h('span', { class: 'ov-bar-f', style: `width:${Math.max(4, n / places[0][1] * 100)}%` })), h('span', { class: 'ov-bar-n' }, String(n))))) : null,
     topNames.length ? h('section', { class: 'ov-card' }, h('h3', {}, 'Most common first names'), ...topNames.map(([k, n]) => bar(k.charAt(0).toUpperCase() + k.slice(1), n, topNames[0][1]))) : null);
 }
@@ -1318,7 +1318,7 @@ async function markNewDot()
   let seen = Number(localStorage.getItem(seenKey()) || 0);
   if (!seen) { try { localStorage.setItem(seenKey(), String(Date.now())); } catch (e) { /* blocked */ } return; }   // first visit: nothing is "new" yet
   const fresh = (await loadChanges()).filter(c => c.at > seen).length;
-  if (fresh) btn.append(h('span', { class: 'new-dot', title: fresh + ' recent changes' }, String(Math.min(fresh, 9))));
+  if (fresh) btn.append(h('span', { class: 'new-dot', title: fresh + ' new changes' }, String(Math.min(fresh, 9))));
 }
 
 function newsPane()

@@ -34,10 +34,10 @@
       <div class="header-stats">
         <span class="stat-pill"><i class="fas fa-users"></i><span id="totalMembers" class="lastUpdated"></span></span>
         <span class="stat-pill"><i class="fas fa-clock"></i><span id="lastUpdated" class="lastUpdated"></span></span>
-        <button type="button" class="stat-pill acct-chip" id="syncChip" hidden><i class="fas fa-cloud-arrow-up"></i> <span></span></button>
+        <button type="button" class="stat-pill acct-chip" id="syncChip" title="Send changes" hidden><i class="fas fa-cloud-arrow-up"></i> <span></span></button>
         <button type="button" class="stat-pill acct-chip" id="displayBtn" title="Settings" aria-label="Settings"><i class="fas fa-gear"></i><span>Settings</span></button>
         <button type="button" class="stat-pill acct-chip" id="familyBtn" hidden title="Choose a family"><i class="fas fa-people-roof"></i><span id="familyLabel"></span></button>
-        <button type="button" class="stat-pill acct-chip" id="acctBtn" hidden><i class="fas fa-user-circle"></i><span id="acctLabel"></span></button>
+        <button type="button" class="stat-pill acct-chip" id="acctBtn" title="Account" hidden><i class="fas fa-user-circle"></i><span id="acctLabel"></span></button>
       </div>
     </div>
   </header>
@@ -54,28 +54,28 @@
         <button class="icon-btn view-btn" type="button" data-view="diagram" onclick="setView('diagram')" title="Family chart" aria-label="Chart" aria-pressed="false">
           <i class="fas fa-share-nodes"></i> <span class="btn-label">Chart</span>
         </button>
-        <button class="icon-btn view-btn" type="button" data-view="relations" onclick="setView('relations')" title="How are two people connected?" aria-label="Connections" aria-pressed="false">
+        <button class="icon-btn view-btn" type="button" data-view="relations" onclick="setView('relations')" title="Find connection" aria-label="Connections" aria-pressed="false">
           <i class="fas fa-link"></i> <span class="btn-label">Connections</span>
         </button>
-        <button class="icon-btn view-btn" type="button" data-view="columns" onclick="setView('columns')" title="Browse generation by generation" aria-label="Browse" aria-pressed="false">
+        <button class="icon-btn view-btn" type="button" data-view="columns" onclick="setView('columns')" title="Browse generations" aria-label="Browse" aria-pressed="false">
           <i class="fas fa-table-columns"></i> <span class="btn-label">Browse</span>
         </button>
         <button class="icon-btn view-btn" type="button" data-view="list" onclick="setView('list')" title="People directory" aria-label="Directory" aria-pressed="false">
           <i class="fas fa-list-ul"></i> <span class="btn-label">Directory</span>
         </button>
-        <button class="icon-btn view-btn" type="button" data-view="overview" onclick="setView('overview')" title="Upcoming dates, statistics and timeline" aria-label="Overview" aria-pressed="false">
+        <button class="icon-btn view-btn" type="button" data-view="overview" onclick="setView('overview')" title="Dates and stats" aria-label="Overview" aria-pressed="false">
           <i class="fas fa-calendar-days"></i> <span class="btn-label">Overview</span>
         </button>
       </div>
 
       <!-- Search / filters toggle -->
-      <button class="insights-btn search-toggle" id="searchToggleBtn" type="button" aria-expanded="false" aria-controls="filterPanel" title="Search and filter">
+      <button class="insights-btn search-toggle" id="searchToggleBtn" type="button" aria-expanded="false" aria-controls="filterPanel" title="Search people">
         <i class="fas fa-search"></i> <span class="btn-label">Search</span>
       </button>
 
       <!-- Demographics menu -->
       <div class="insights" id="insights">
-        <button class="insights-btn" id="insightsBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="statsPanel">
+        <button class="insights-btn" id="insightsBtn" type="button" title="Family stats" aria-haspopup="true" aria-expanded="false" aria-controls="statsPanel">
           <i class="fas fa-chart-pie"></i> <span class="btn-label">Insights</span>
           <i class="fas fa-chevron-down insights-caret"></i>
         </button>
@@ -91,12 +91,12 @@
               <span class="split-male" id="splitMale"></span><span class="split-female" id="splitFemale"></span>
             </div>
             <div class="stat-list stat-list-gender">
-            <button type="button" class="stat-block stat-male" data-filter-type="gender" data-filter-value="Male" title="Show all male members">
+            <button type="button" class="stat-block stat-male" data-filter-type="gender" data-filter-value="Male" title="Show males">
               <span class="stat-label"><i class="fas fa-mars"></i> Male</span>
               <span class="stat-bar"><span class="stat-fill" id="barMale"></span></span>
               <span class="stat-value" id="statMale">0</span>
             </button>
-            <button type="button" class="stat-block stat-female" data-filter-type="gender" data-filter-value="Female" title="Show all female members">
+            <button type="button" class="stat-block stat-female" data-filter-type="gender" data-filter-value="Female" title="Show females">
               <span class="stat-label"><i class="fas fa-venus"></i> Female</span>
               <span class="stat-bar"><span class="stat-fill" id="barFemale"></span></span>
               <span class="stat-value" id="statFemale">0</span>
@@ -107,27 +107,27 @@
           <div class="stats-section stat-marital">
             <h3 class="stats-title">Marital status</h3>
             <div class="stat-list">
-            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Married" title="Show all married members">
+            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Married" title="Show married">
               <span class="stat-label">Married</span>
               <span class="stat-bar"><span class="stat-fill" id="barMarried"></span></span>
               <span class="stat-value" id="statMarried">0</span>
             </button>
-            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Single" title="Show all single members">
+            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Single" title="Show singles">
               <span class="stat-label">Single</span>
               <span class="stat-bar"><span class="stat-fill" id="barSingle"></span></span>
               <span class="stat-value" id="statSingle">0</span>
             </button>
-            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Widowed" title="Show all widowed members">
+            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Widowed" title="Show widowed">
               <span class="stat-label">Widowed</span>
               <span class="stat-bar"><span class="stat-fill" id="barWidowed"></span></span>
               <span class="stat-value" id="statWidowed">0</span>
             </button>
-            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Divorced" title="Show all divorced members">
+            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Divorced" title="Show divorced">
               <span class="stat-label">Divorced</span>
               <span class="stat-bar"><span class="stat-fill" id="barDivorced"></span></span>
               <span class="stat-value" id="statDivorced">0</span>
             </button>
-            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Separated" title="Show all separated members">
+            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Separated" title="Show separated">
               <span class="stat-label">Separated</span>
               <span class="stat-bar"><span class="stat-fill" id="barSeparated"></span></span>
               <span class="stat-value" id="statSeparated">0</span>
@@ -139,21 +139,21 @@
 
       <!-- Data menu (import / export) -->
       <div class="insights data-menu" id="dataMenu">
-        <button class="insights-btn" id="dataBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="dataPanel">
+        <button class="insights-btn" id="dataBtn" type="button" title="Data tools" aria-haspopup="true" aria-expanded="false" aria-controls="dataPanel">
           <i class="fas fa-database"></i> <span class="btn-label">Data</span>
           <i class="fas fa-chevron-down insights-caret"></i>
         </button>
         <div class="stats-panel menu-panel" id="dataPanel" hidden>
-          <button type="button" class="menu-item root-only" onclick="exportJSON()">
+          <button type="button" class="menu-item root-only" onclick="exportJSON()" title="Save backup">
             <i class="fas fa-download"></i> Export JSON
           </button>
-          <button type="button" class="menu-item" onclick="openBulkAdd()">
+          <button type="button" class="menu-item" onclick="openBulkAdd()" title="Add many">
             <i class="fas fa-user-plus"></i> Bulk add people
           </button>
-          <button type="button" class="menu-item" onclick="openChecks()">
+          <button type="button" class="menu-item" onclick="openChecks()" title="Find mistakes">
             <i class="fas fa-clipboard-check"></i> Check data &amp; duplicates
           </button>
-          <label class="menu-item root-only">
+          <label class="menu-item root-only" title="Load backup">
             <i class="fas fa-upload"></i> Import JSON
             <input type="file" id="importFile" accept=".json" hidden onchange="importJSON(event)">
           </label>
@@ -171,7 +171,7 @@
           </button>
         </div>
         <!-- Global edit mode: unlocks inline toggles on member cards -->
-        <button class="insights-btn edit-toggle" id="editModeBtn" type="button" aria-pressed="false" title="Quick edit: change names, gender, marital, life or life right on the cards, then press Done to save" onclick="setEditMode(!document.querySelector('.container').hasAttribute('data-edit'))">
+        <button class="insights-btn edit-toggle" id="editModeBtn" type="button" aria-pressed="false" title="Edit on cards" onclick="setEditMode(!document.querySelector('.container').hasAttribute('data-edit'))">
           <i class="fas fa-pen-to-square"></i> <span class="btn-label">Quick edit</span>
         </button>
       </div>
@@ -222,7 +222,7 @@
             <option value="no">None</option>
           </select>
         </label>
-        <button class="clear-filters" id="clearFiltersBtn" type="button"><i class="fas fa-rotate-left"></i> Reset</button>
+        <button class="clear-filters" id="clearFiltersBtn" type="button" title="Clear filters"><i class="fas fa-rotate-left"></i> Reset</button>
       </div>
 
       <div class="results-header"><span id="resultsCount"></span></div>
@@ -267,10 +267,10 @@
       </div>
 
       <div class="modal-tabs" role="tablist">
-        <button type="button" class="modal-tab active" role="tab" data-tab="basics"><i class="fas fa-id-card"></i> Basics</button>
-        <button type="button" class="modal-tab" role="tab" data-tab="life"><i class="fas fa-heart-pulse"></i> Life</button>
-        <button type="button" class="modal-tab" role="tab" data-tab="contact"><i class="fas fa-address-book"></i> Contact</button>
-        <button type="button" class="modal-tab" role="tab" data-tab="photos"><i class="fas fa-images"></i> Photos</button>
+        <button type="button" class="modal-tab active" role="tab" data-tab="basics" title="Name and family"><i class="fas fa-id-card"></i> Basics</button>
+        <button type="button" class="modal-tab" role="tab" data-tab="life" title="Dates and status"><i class="fas fa-heart-pulse"></i> Life</button>
+        <button type="button" class="modal-tab" role="tab" data-tab="contact" title="Phone and address"><i class="fas fa-address-book"></i> Contact</button>
+        <button type="button" class="modal-tab" role="tab" data-tab="photos" title="Add pictures"><i class="fas fa-images"></i> Photos</button>
       </div>
 
       <div class="modal-body">
@@ -332,8 +332,8 @@
                 <input type="hidden" name="image">
                 <div class="profile-pic-row">
                   <span class="profile-pic" id="profilePic"><img alt="" hidden><i class="fas fa-user"></i></span>
-                  <button type="button" class="btn btn-outline btn-sm" id="profilePicChoose"><i class="fas fa-camera"></i> Choose</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="profilePicRemove" hidden><i class="fas fa-trash"></i> Remove</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="profilePicChoose" title="Choose photo"><i class="fas fa-camera"></i> Choose</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="profilePicRemove" title="Remove photo" hidden><i class="fas fa-trash"></i> Remove</button>
                 </div>
                 <input type="file" id="profilePicInput" accept="image/*" hidden>
                 <p class="form-hint" id="profilePicHint"></p>
@@ -431,7 +431,7 @@
               <span class="form-label">Pictures of this person</span>
               <div class="photo-grid" id="photoGrid"></div>
               <div class="photo-actions">
-                <button type="button" class="btn btn-outline btn-sm" id="photoAdd"><i class="fas fa-plus"></i> Add pictures</button>
+                <button type="button" class="btn btn-outline btn-sm" id="photoAdd" title="Upload pictures"><i class="fas fa-plus"></i> Add pictures</button>
                 <span class="form-hint" id="photoStatus"></span>
               </div>
               <input type="file" id="photoInput" accept="image/*" multiple hidden>
@@ -442,8 +442,8 @@
       </div>
       <div class="modal-footer">
         <span class="modal-required"><b>*</b> required</span>
-        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
-        <button type="submit" form="memberForm" class="btn btn-primary">
+        <button type="button" class="btn btn-outline" onclick="closeModal()" title="Discard changes">Cancel</button>
+        <button type="submit" form="memberForm" class="btn btn-primary" title="Save person">
           <i class="fas fa-save"></i>
           <span id="memberSaveLabel">Save member</span>
         </button>
@@ -477,7 +477,7 @@
         </div>
         <div class="link-add">
           <input id="linkPerson" list="linkPeople" class="form-control" placeholder="Search name" autocomplete="off">
-          <button type="button" class="btn btn-primary" id="linkAddBtn"><i class="fas fa-plus"></i> Add</button>
+          <button type="button" class="btn btn-primary" id="linkAddBtn" title="Add link"><i class="fas fa-plus"></i> Add</button>
         </div>
         <datalist id="linkPeople"></datalist>
       </div>
@@ -491,10 +491,10 @@
       class="fas fa-arrow-left"></i> Back to results</button>
 
   <div id="photoViewer" class="photo-viewer" role="dialog" aria-modal="true" aria-label="Pictures" hidden>
-    <button type="button" class="pv-btn pv-close" id="pvClose" aria-label="Close"><i class="fas fa-times"></i></button>
-    <button type="button" class="pv-btn pv-prev" id="pvPrev" aria-label="Previous"><i class="fas fa-chevron-left"></i></button>
+    <button type="button" class="pv-btn pv-close" id="pvClose" title="Close" aria-label="Close"><i class="fas fa-times"></i></button>
+    <button type="button" class="pv-btn pv-prev" id="pvPrev" title="Previous" aria-label="Previous"><i class="fas fa-chevron-left"></i></button>
     <figure class="pv-stage"><img id="pvImg" alt=""><span class="pv-spin" id="pvSpin"><i class="fas fa-spinner fa-spin"></i></span><figcaption id="pvCaption"></figcaption></figure>
-    <button type="button" class="pv-btn pv-next" id="pvNext" aria-label="Next"><i class="fas fa-chevron-right"></i></button>
+    <button type="button" class="pv-btn pv-next" id="pvNext" title="Next" aria-label="Next"><i class="fas fa-chevron-right"></i></button>
   </div>
 
   <script type="module" src="script.js"></script>
