@@ -4,6 +4,7 @@ import { createSync } from './sync.js';
 import { ask, note } from './controls.js';
 import './tip.js';
 import { openMovie } from './movie.js';
+import { initBack, reload } from './back.js';
 import { setFamilyDoc, applySettings, effective, formatYMD } from './settings.js';
 import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate, openConflicts } from './extras.js';
 
@@ -18,6 +19,7 @@ if (currentView === 'families') currentView = 'relations'; // renamed view
 document.addEventListener('DOMContentLoaded', async function ()
 {
   document.querySelector(".container").setAttribute("data-view", currentView);
+  initBack(currentView);
   // Wire up search and filters once DOM is ready
   setupSearchAndFilters();
   document.getElementById('displayBtn')?.addEventListener('click', () => openSettings());
@@ -28,7 +30,7 @@ document.addEventListener('DOMContentLoaded', async function ()
   const signedIn = !!getSession();
   // an invite link opens the sign-in box with the family and name filled in (never the PIN)
   const invited = !signedIn && params.has('signin') ? { name: params.get('name') || '' } : null;
-  if (params.has('signin')) history.replaceState(null, '', location.pathname);
+  if (params.has('signin')) history.replaceState(history.state, '', location.pathname);
   const container = document.querySelector(".container");
   container.setAttribute("role", uiRole());
   if (!signedIn) container.setAttribute("data-public", "");
@@ -886,7 +888,7 @@ async function deleteTree()
   await api(familyPath() + '?base=' + serverDate, 'POST', { ...rest, date: Date.now() });
   localStorage.removeItem(localKey());
   localStorage.removeItem(oldKey());
-  location.reload();
+  reload();
 }
 
 // Load family tree data
@@ -906,7 +908,7 @@ function loadFamilyTree()
       if (response.status === 404 && forgetMissingFamily())
       {
         // The saved or shared family does not exist: drop it and let the visitor pick another.
-        history.replaceState(null, '', location.pathname);
+        history.replaceState(history.state, '', location.pathname);
         showNoFamily();
         return null;
       }
@@ -931,7 +933,7 @@ function loadFamilyTree()
         {
           localStorage.setItem(oldKey(), JSON.stringify(data));
           localStorage.removeItem(localKey());
-          location.reload();
+          reload();
           return;
         }
         document.getElementById('loadingState').innerHTML = `
@@ -1019,7 +1021,7 @@ function afterTreeLoaded()
   if (currentView === 'overview') renderOverview();
   const params = new URLSearchParams(location.search);
   const shared = params.get('person');
-  if (params.has('person') || params.has('family')) history.replaceState(null, '', location.pathname);
+  if (params.has('person') || params.has('family')) history.replaceState(history.state, '', location.pathname);
   if (shared)
   {
     const path = pathBySerial(shared);
@@ -2623,7 +2625,7 @@ function showModal(type, path)
 function closeModal()
 {
   // Closing the first-person form without a name leaves no tree: go back to the empty state
-  if (startingTree && !data?.rootPerson?.name) { startingTree = false; location.reload(); return; }
+  if (startingTree && !data?.rootPerson?.name) { startingTree = false; reload(); return; }
   startingTree = false;
   document.getElementById('memberForm').dataset.dupOk = '';
   document.getElementById('modal').classList.remove('show');
@@ -3005,7 +3007,7 @@ function uploadDataToServer(whole)
     {
       localStorage.removeItem(localKey());
       note('Changed, reloading');
-      setTimeout(() => location.reload(), 1500);
+      setTimeout(() => reload(), 1500);
       return new Promise(() => {});     // the page is going away: nothing else may be sent
     }
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || response.statusText);

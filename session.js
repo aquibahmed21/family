@@ -1,3 +1,4 @@
+import { reload } from './back.js';
 // Server address, login session and the account / admin dialogs.
 // The server runs on a phone behind a Cloudflare quick tunnel whose address changes; a static
 // pointer file always holds the current one, so it is looked up here instead of being hard-coded.
@@ -122,7 +123,7 @@ export async function serverFetch(path, options = {}, { auth = true } = {})
     clearSession();
     purgePrivateCaches();
     leaveNotice('Your session ended. Please sign in again.');
-    location.reload();
+    reload();
     throw new Error('login required');
   }
   return res;
@@ -208,7 +209,7 @@ export function showLogin(message, invite)
       setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label, person: out.person ?? null });
       // root keeps looking at the family that was already open
       if (out.role === 'root' && !store.get(ROOT_FAMILY_KEY) && store.get(PUBLIC_FAMILY_KEY)) store.set(ROOT_FAMILY_KEY, store.get(PUBLIC_FAMILY_KEY));
-      location.reload();            // start fresh in the new role
+      reload();            // start fresh in the new role
     }
     catch (err) { say(msg, err.message); go.disabled = false; pin.value = ''; (who.hidden ? pin : who).focus(); }
   });
@@ -223,7 +224,7 @@ export function logout(notice)
   clearSession();
   purgePrivateCaches();
   if (typeof notice === "string" && notice) leaveNotice(notice);
-  location.reload();
+  reload();
 }
 
 // ---- family chooser (read-only visitors and root) -------------------------------------------
@@ -246,7 +247,7 @@ export async function openFamilyChooser(blocking = false)
       const s = getSession();
       store.set(s?.role === 'root' ? ROOT_FAMILY_KEY : PUBLIC_FAMILY_KEY, f.id);
       store.set(FAMILY_NAME_KEY, f.name);
-      location.reload();
+      reload();
     };
     // Only one family exists: nothing to choose, open it straight away
     if (blocking && fams.length === 1) { pick(fams[0]); return o; }
@@ -281,7 +282,7 @@ function openNewFamily()
   {
     const out = await api('/families', 'POST', { name: name.value.trim() });
     store.set(ROOT_FAMILY_KEY, out.id); store.set(FAMILY_NAME_KEY, name.value.trim());
-    location.reload();                  // open the new family
+    reload();                  // open the new family
   });
 }
 
@@ -292,7 +293,7 @@ function openRenameFamily(id)
   {
     await api('/family/' + encodeURIComponent(id), 'PATCH', { name: name.value.trim() });
     store.set(FAMILY_NAME_KEY, name.value.trim());
-    location.reload();
+    reload();
   });
 }
 
@@ -307,7 +308,7 @@ function openDeleteFamily(id)
     if (name.value.trim() !== current) throw new Error('Name differs');
     await api('/family/' + encodeURIComponent(id), 'DELETE');
     [ROOT_FAMILY_KEY, PUBLIC_FAMILY_KEY, FAMILY_NAME_KEY, CACHE_PREFIX + ':' + id].forEach(store.del);
-    location.reload();
+    reload();
   });
 }
 

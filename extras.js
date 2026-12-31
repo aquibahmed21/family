@@ -1,3 +1,4 @@
+import { reload } from './back.js';
 // Extra features that sit beside the tree: person sheet (profile, story, photos, share), the Overview
 // view (upcoming dates, statistics, timeline), suggestions from visitors, and the admin inbox with
 // version history. script.js hands this module what it needs through initExtras().
@@ -343,7 +344,7 @@ export function openManage()
             try
             {
               const r = await api(`/family/${fam}/suggestions/${s.id}/${what}`, 'POST', {});
-              if (what === 'approve' && r.applied) { say(msg, 'Applied. Reloading…', false); setTimeout(() => location.reload(), 700); }
+              if (what === 'approve' && r.applied) { say(msg, 'Applied. Reloading…', false); setTimeout(() => reload(), 700); }
               else { say(msg, r.message, false); draw(); refreshInboxBadge(); }
             }
             catch (err) { say(msg, err.message); }
@@ -371,7 +372,7 @@ export function openManage()
             {
               const b = e.currentTarget;
               if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to restore'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Restore this version'; }, 3000); return; }
-              try { await api(`/family/${fam}/history/${v.id}/restore`, 'POST', {}); say(msg, 'Restored. Reloading…', false); setTimeout(() => location.reload(), 700); }
+              try { await api(`/family/${fam}/history/${v.id}/restore`, 'POST', {}); say(msg, 'Restored. Reloading…', false); setTimeout(() => reload(), 700); }
               catch (err) { say(msg, err.message); }
             } }, 'Restore this version')))));
       }
@@ -774,7 +775,7 @@ export function openSettings(startTab = 'local')
     const clearCopy = sureButton('broom', 'Clear saved copy', () =>
     {
       try { Object.keys(localStorage).filter(k => k.startsWith('familyTree')).forEach(k => localStorage.removeItem(k)); } catch (err) { /* blocked */ }
-      location.reload();
+      reload();
     });
     const reset = sureButton('rotate-left', 'Reset settings', () =>
     {
