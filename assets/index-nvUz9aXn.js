@@ -3666,10 +3666,10 @@ async function upload(channel2, file, meta, opts = {}) {
   const retry = opts.retry ?? DEFAULT_RETRY;
   const resume = opts.resume ?? localResumeStore;
   const remember = (on2) => {
-    const all = resume.read();
-    if (on2) all[id] = { size, name: meta.name };
-    else delete all[id];
-    resume.write(all);
+    const all2 = resume.read();
+    if (on2) all2[id] = { size, name: meta.name };
+    else delete all2[id];
+    resume.write(all2);
   };
   remember(true);
   const first = await channel2.requestRetry({ type: MSG.UPLOAD_FULL, id, size }, [MSG.UPLOAD_FINISHED, MSG.UPLOAD_CHUNK], retry);
@@ -3815,8 +3815,8 @@ function buildPalette(frames, pixels, maxColors) {
       hist.set(k, (hist.get(k) ?? 0) + 1);
     }
   }
-  const all = [];
-  for (const [k, n] of hist) all.push({ r: k >> 10 & 31, g: k >> 5 & 31, b: k & 31, n });
+  const all2 = [];
+  for (const [k, n] of hist) all2.push({ r: k >> 10 & 31, g: k >> 5 & 31, b: k & 31, n });
   const range = (box2) => {
     let rMin = 31, rMax = 0, gMin = 31, gMax = 0, bMin = 31, bMax = 0, total = 0;
     for (const e of box2) {
@@ -3832,7 +3832,7 @@ function buildPalette(frames, pixels, maxColors) {
     const channel2 = spans[0] >= spans[1] && spans[0] >= spans[2] ? "r" : spans[1] >= spans[2] ? "g" : "b";
     return { channel: channel2, span: Math.max(...spans), total };
   };
-  const boxes = [all];
+  const boxes = [all2];
   while (boxes.length < maxColors) {
     let best = -1;
     let bestScore = 0;
@@ -4447,6 +4447,1021 @@ const __vitePreload = function preload(baseModule, deps, importerUrl) {
     return baseModule().catch(handlePreloadError);
   });
 };
+const KEY = "fam_display";
+const LOCAL_DEFAULTS = {
+  theme: "auto",
+  text: "normal",
+  terms: "default",
+  motion: "default",
+  compact: false,
+  startView: "default",
+  startTree: "default",
+  startPerson: "default",
+  cardPics: true,
+  cardContact: true,
+  cardAddress: true,
+  cardNotes: true,
+  cardSerial: true,
+  dateFormat: "default"
+};
+const FAMILY_DEFAULTS = {
+  defaultView: "last",
+  terms: "english",
+  dateFormat: "dmy",
+  startTree: "collapsed",
+  features: { events: true, stats: true, timeline: true, news: true, suggest: true },
+  contacts: { phone: true, email: true, address: true },
+  visitors: { tree: true, photos: true }
+};
+let famDoc = null;
+const setFamilyDoc = (doc) => {
+  famDoc = doc;
+};
+function readLocal() {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) || "{}");
+  } catch (e) {
+    return {};
+  }
+}
+function writeLocal(obj) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(obj));
+  } catch (e) {
+  }
+}
+function familySettings(doc = famDoc) {
+  const s = doc && doc.settings || {};
+  return {
+    ...FAMILY_DEFAULTS,
+    ...s,
+    features: { ...FAMILY_DEFAULTS.features, ...s.features || {} },
+    contacts: { ...FAMILY_DEFAULTS.contacts, ...s.contacts || {} },
+    visitors: { ...FAMILY_DEFAULTS.visitors, ...s.visitors || {} }
+  };
+}
+const featureOn = (name) => familySettings().features[name] !== false;
+function effective(key) {
+  const local = readLocal();
+  const fam = familySettings();
+  const v = local[key];
+  if (v !== void 0 && v !== "default") return v;
+  if (key === "terms") return fam.terms;
+  if (key === "dateFormat") return fam.dateFormat;
+  if (key === "startView") return fam.defaultView;
+  if (key === "startTree") return fam.startTree;
+  if (key === "startPerson") return "last";
+  if (key === "motion") return "normal";
+  return LOCAL_DEFAULTS[key];
+}
+const MONTHS$2 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+function formatYMD(p, style = effective("dateFormat")) {
+  if (!p) return "";
+  const dd = String(p.d).padStart(2, "0"), mm = String(p.m).padStart(2, "0");
+  switch (style) {
+    case "mdy":
+      return `${MONTHS$2[p.m - 1]} ${p.d}, ${p.y}`;
+    case "ymd":
+      return `${p.y}-${mm}-${dd}`;
+    case "num":
+      return `${dd}/${mm}/${p.y}`;
+    case "long":
+      return `${p.d} ${LONG[p.m - 1]} ${p.y}`;
+    default:
+      return `${p.d} ${MONTHS$2[p.m - 1]} ${p.y}`;
+  }
+}
+function applySettings() {
+  const root = document.documentElement;
+  const l = readLocal();
+  const set = (name, on2) => {
+    if (on2) root.dataset[name] = "";
+    else delete root.dataset[name];
+  };
+  if (l.theme === "light" || l.theme === "dark") root.dataset.theme = l.theme;
+  else delete root.dataset.theme;
+  if (l.text === "large" || l.text === "xlarge") root.dataset.text = l.text;
+  else delete root.dataset.text;
+  set("reduceMotion", effective("motion") === "reduce");
+  set("compact", !!l.compact);
+  set("hidePics", l.cardPics === false);
+  set("hideContact", l.cardContact === false);
+  set("hideAddress", l.cardAddress === false);
+  set("hideNotes", l.cardNotes === false);
+  set("hideSerial", l.cardSerial === false);
+}
+const MONTHS$1 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const two = (n) => String(n).padStart(2, "0");
+const icon$2 = (name) => h("i", { class: "fas fa-" + name, "aria-hidden": "true" });
+let pop = null;
+function closePop() {
+  if (!pop) return;
+  pop.box.remove();
+  pop.anchor.setAttribute("aria-expanded", "false");
+  pop = null;
+}
+function place() {
+  if (!pop) return;
+  if (!pop.anchor.isConnected) return closePop();
+  const a = (pop.anchor.closest(".filter-chip, .field-pill") || pop.anchor).getBoundingClientRect();
+  const { box: box2 } = pop;
+  const view = window.visualViewport;
+  const width = (view == null ? void 0 : view.width) || innerWidth, height = (view == null ? void 0 : view.height) || innerHeight;
+  box2.style.minWidth = Math.min(a.width, width - 16) + "px";
+  const below = height - a.bottom - 12, above = a.top - 12;
+  const up = below < Math.min(box2.scrollHeight, 260) && above > below;
+  box2.style.maxHeight = Math.max(120, up ? above : below) + "px";
+  box2.style.left = Math.max(8, Math.min(a.left, width - box2.offsetWidth - 8)) + "px";
+  box2.style.top = (up ? Math.max(8, a.top - box2.offsetHeight - 4) : a.bottom + 4) + "px";
+}
+function openPop(anchor, cls, ...kids) {
+  closePop();
+  const box2 = h("div", { class: "ui-pop " + cls }, ...kids);
+  for (const type of ["click", "pointerdown"]) box2.addEventListener(type, (e) => e.stopPropagation());
+  document.body.append(box2);
+  anchor.setAttribute("aria-expanded", "true");
+  pop = { box: box2, anchor };
+  place();
+  return box2;
+}
+document.addEventListener("pointerdown", (e) => {
+  if (pop && !pop.box.contains(e.target) && !pop.anchor.contains(e.target)) closePop();
+}, true);
+document.addEventListener("keydown", (e) => {
+  if (!pop) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    const a = pop.anchor;
+    closePop();
+    a.focus();
+  } else if (e.key === "Tab") closePop();
+  else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && pop.box.contains(document.activeElement)) {
+    e.preventDefault();
+    const items = [...pop.box.querySelectorAll("button")];
+    const i = items.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
+    items[(i + items.length) % items.length].focus();
+  }
+}, true);
+document.addEventListener("scroll", (e) => {
+  if (pop && !pop.box.contains(e.target)) place();
+}, true);
+window.addEventListener("resize", place);
+const synced = /* @__PURE__ */ new WeakMap();
+function watchValue(el, proto, props, draw) {
+  for (const prop of props) {
+    const own = Object.getOwnPropertyDescriptor(proto, prop);
+    Object.defineProperty(el, prop, { configurable: true, get() {
+      return own.get.call(el);
+    }, set(v) {
+      own.set.call(el, v);
+      draw();
+    } });
+  }
+}
+const emit = (el) => {
+  for (const type of ["input", "change"]) el.dispatchEvent(new Event(type, { bubbles: true }));
+};
+function standIn(el, cls, draw, open) {
+  const text = h("span", { class: "ui-text" });
+  const button = h(
+    "button",
+    { type: "button", class: `ui-field ${cls} ${el.className}`.trim(), "aria-haspopup": "true", "aria-expanded": "false", "aria-label": el.getAttribute("aria-label") },
+    text,
+    icon$2(cls === "ui-date" ? "calendar-day" : cls === "ui-time" ? "clock" : "chevron-down")
+  );
+  el.before(button);
+  el.classList.add("ui-native");
+  el.tabIndex = -1;
+  el.setAttribute("aria-hidden", "true");
+  el.focus = () => button.focus();
+  const redraw = () => {
+    draw(text);
+    button.hidden = el.hidden;
+    button.disabled = el.disabled;
+  };
+  button.addEventListener("click", (e) => {
+    e.preventDefault();
+    if ((pop == null ? void 0 : pop.anchor) === button) closePop();
+    else open(button);
+  });
+  el.addEventListener("change", redraw);
+  synced.set(el, redraw);
+  new MutationObserver(redraw).observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden", "value"] });
+  redraw();
+}
+function upgradeSelect(el) {
+  const draw = (text) => {
+    var _a2;
+    text.textContent = ((_a2 = el.options[el.selectedIndex]) == null ? void 0 : _a2.text) ?? "";
+  };
+  standIn(el, "ui-select", draw, (anchor) => {
+    const items = [...el.options].map((o, i) => h("button", {
+      type: "button",
+      class: "ui-option" + (i === el.selectedIndex ? " current" : ""),
+      role: "option",
+      "aria-selected": String(i === el.selectedIndex),
+      disabled: o.disabled,
+      onclick: () => {
+        const changed = i !== el.selectedIndex;
+        closePop();
+        anchor.focus();
+        if (changed) {
+          el.selectedIndex = i;
+          emit(el);
+        }
+      }
+    }, o.text));
+    const box2 = openPop(anchor, "ui-list", ...items);
+    box2.setAttribute("role", "listbox");
+    const current = box2.querySelector(".current") || items[0];
+    current == null ? void 0 : current.scrollIntoView({ block: "nearest" });
+    current == null ? void 0 : current.focus({ preventScroll: true });
+  });
+  watchValue(el, HTMLSelectElement.prototype, ["value", "selectedIndex"], () => synced.get(el)());
+}
+const readDate = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || "");
+  return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+};
+function calendar(el, anchor) {
+  const now = /* @__PURE__ */ new Date();
+  const picked = readDate(el.value);
+  let y = (picked == null ? void 0 : picked.y) ?? now.getFullYear(), m = ((picked == null ? void 0 : picked.m) ?? now.getMonth() + 1) - 1, mode = "days";
+  const set = (value2) => {
+    el.value = value2;
+    closePop();
+    anchor.focus();
+    emit(el);
+  };
+  const box2 = openPop(anchor, "ui-cal");
+  const cell = (label, on2, onclick, extra = "") => h("button", { type: "button", class: "ui-cell" + (on2 ? " current" : "") + extra, onclick }, label);
+  const draw = () => {
+    const step = (by) => () => {
+      if (mode === "years") y += by * 20;
+      else if (mode === "months") y += by;
+      else {
+        const next2 = new Date(y, m + by, 1);
+        y = next2.getFullYear();
+        m = next2.getMonth();
+      }
+      draw();
+    };
+    const head2 = h(
+      "div",
+      { class: "ui-cal-head" },
+      h("button", { type: "button", class: "ui-cell", "aria-label": "Previous", onclick: step(-1) }, icon$2("chevron-left")),
+      h("button", { type: "button", class: "ui-cell ui-title", "data-tip": "Pick month", onclick: () => {
+        mode = "months";
+        draw();
+      } }, MONTHS$1[m]),
+      h("button", { type: "button", class: "ui-cell ui-title", "data-tip": "Pick year", onclick: () => {
+        mode = "years";
+        draw();
+      } }, String(y)),
+      h("button", { type: "button", class: "ui-cell", "aria-label": "Next", onclick: step(1) }, icon$2("chevron-right"))
+    );
+    let grid;
+    if (mode === "years") {
+      const from = y - y % 20;
+      grid = h("div", { class: "ui-grid cols-4" }, Array.from({ length: 20 }, (_, i) => cell(String(from + i), from + i === y, () => {
+        y = from + i;
+        mode = "months";
+        draw();
+      })));
+    } else if (mode === "months")
+      grid = h("div", { class: "ui-grid cols-4" }, MONTHS$1.map((name, i) => cell(name, i === m, () => {
+        m = i;
+        mode = "days";
+        draw();
+      })));
+    else {
+      const lead = new Date(y, m, 1).getDay(), count = new Date(y, m + 1, 0).getDate();
+      grid = h(
+        "div",
+        { class: "ui-grid cols-7" },
+        ["S", "M", "T", "W", "T", "F", "S"].map((d) => h("span", { class: "ui-dow" }, d)),
+        Array.from({ length: lead }, () => h("span")),
+        Array.from({ length: count }, (_, i) => {
+          const d = i + 1;
+          const today = y === now.getFullYear() && m === now.getMonth() && d === now.getDate();
+          return cell(String(d), picked && picked.y === y && picked.m === m + 1 && picked.d === d, () => set(`${y}-${two(m + 1)}-${two(d)}`), today ? " today" : "");
+        })
+      );
+    }
+    box2.replaceChildren(head2, grid, h(
+      "div",
+      { class: "ui-cal-foot" },
+      h("button", { type: "button", class: "ui-cell", onclick: () => set("") }, "Clear"),
+      h("button", { type: "button", class: "ui-cell", onclick: () => set(`${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`) }, "Today")
+    ));
+    place();
+  };
+  draw();
+}
+function clock(el, anchor) {
+  let [hh, mm] = el.value ? el.value.split(":") : [null, null];
+  const set = (value2) => {
+    el.value = value2;
+    emit(el);
+  };
+  const column = (values, current, onPick) => h("div", { class: "ui-wheel" }, values.map((v) => h("button", {
+    type: "button",
+    class: "ui-option" + (v === current ? " current" : ""),
+    onclick: (e) => {
+      for (const b of e.currentTarget.parentNode.children) b.classList.toggle("current", b === e.currentTarget);
+      onPick(v);
+      set(`${hh}:${mm}`);
+    }
+  }, v)));
+  const minutes = [.../* @__PURE__ */ new Set([...Array.from({ length: 12 }, (_, i) => two(i * 5)), ...mm ? [mm] : []])].sort();
+  const box2 = openPop(
+    anchor,
+    "ui-clock",
+    h(
+      "div",
+      { class: "ui-wheels" },
+      column(Array.from({ length: 24 }, (_, i) => two(i)), hh, (v) => {
+        hh = v;
+        mm ?? (mm = "00");
+      }),
+      column(minutes, mm, (v) => {
+        mm = v;
+        hh ?? (hh = "00");
+      })
+    ),
+    h(
+      "div",
+      { class: "ui-cal-foot" },
+      h("button", { type: "button", class: "ui-cell", onclick: () => {
+        set("");
+        closePop();
+        anchor.focus();
+      } }, "Clear"),
+      h("button", { type: "button", class: "ui-cell", onclick: () => {
+        closePop();
+        anchor.focus();
+      } }, "Done")
+    )
+  );
+  for (const current of box2.querySelectorAll(".current")) current.scrollIntoView({ block: "nearest" });
+}
+function upgradeWhen(el) {
+  const date = el.type === "date";
+  const draw = (text) => {
+    const parsed = date && readDate(el.value);
+    text.textContent = parsed ? formatYMD(parsed) : el.value || (date ? "Pick date" : "Pick time");
+    text.classList.toggle("empty", !el.value);
+  };
+  if (el.required) {
+    el.required = false;
+    el.dataset.required = "";
+  }
+  standIn(el, date ? "ui-date" : "ui-time", draw, (anchor) => (date ? calendar : clock)(el, anchor));
+  watchValue(el, HTMLInputElement.prototype, ["value"], () => synced.get(el)());
+}
+document.addEventListener("submit", (e) => {
+  const missing = e.target.querySelector("input[data-required]");
+  if (!missing || missing.value) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  missing.previousElementSibling.click();
+}, true);
+document.addEventListener("reset", (e) => setTimeout(() => {
+  var _a2;
+  for (const el of e.target.querySelectorAll(".ui-native")) (_a2 = synced.get(el)) == null ? void 0 : _a2();
+}), true);
+function upgradeSuggest(input) {
+  const listId = input.getAttribute("list");
+  input.removeAttribute("list");
+  input.setAttribute("autocomplete", "off");
+  let picking = false;
+  const show2 = () => {
+    var _a2;
+    const typed = input.value.trim().toLowerCase();
+    const all2 = [...((_a2 = document.getElementById(listId)) == null ? void 0 : _a2.options) || []].map((o) => o.value);
+    const found = (all2.some((v) => v.toLowerCase() === typed) ? all2 : all2.filter((v) => v.toLowerCase().includes(typed))).slice(0, 50);
+    if (!found.length) {
+      if ((pop == null ? void 0 : pop.anchor) === input) closePop();
+      return;
+    }
+    const box2 = openPop(input, "ui-list", ...found.map((value2) => h("button", {
+      type: "button",
+      class: "ui-option",
+      tabindex: "-1",
+      onclick: () => {
+        picking = true;
+        input.value = value2;
+        closePop();
+        emit(input);
+        picking = false;
+      }
+    }, value2)));
+    box2.addEventListener("mousedown", (e) => e.preventDefault());
+  };
+  input.addEventListener("focus", show2);
+  input.addEventListener("click", () => {
+    if ((pop == null ? void 0 : pop.anchor) !== input) show2();
+  });
+  input.addEventListener("input", () => {
+    if (!picking) show2();
+  });
+  input.addEventListener("blur", () => {
+    if ((pop == null ? void 0 : pop.anchor) === input) closePop();
+  });
+  input.addEventListener("keydown", (e) => {
+    if ((pop == null ? void 0 : pop.anchor) !== input) return;
+    const items = [...pop.box.querySelectorAll("button")];
+    let i = items.findIndex((b) => b.classList.contains("current"));
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      i = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items.forEach((b, n) => b.classList.toggle("current", n === i));
+      items[i].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && i >= 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      items[i].click();
+    }
+  });
+}
+const KINDS = 'select, input[type="date"], input[type="time"], input[list]';
+const done = /* @__PURE__ */ new WeakSet();
+function upgrade(root) {
+  if (root.nodeType !== 1) return;
+  for (const el of [root, ...root.querySelectorAll(KINDS)]) {
+    if (!el.matches(KINDS) || done.has(el) || !el.parentNode) continue;
+    done.add(el);
+    if (el.tagName === "SELECT") upgradeSelect(el);
+    else if (el.hasAttribute("list")) upgradeSuggest(el);
+    else upgradeWhen(el);
+  }
+}
+upgrade(document.body);
+new MutationObserver((records) => {
+  for (const r of records) for (const node of r.addedNodes) upgrade(node);
+  if (pop && !pop.anchor.isConnected) closePop();
+}).observe(document.body, { childList: true, subtree: true });
+function ask(title, yes = "Yes") {
+  return new Promise((resolve) => {
+    let o;
+    const onKey2 = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        o.close();
+      }
+    };
+    const no = h("button", { type: "button", class: "btn btn-outline", onclick: () => o.close() }, "Cancel");
+    const go2 = h("button", { type: "button", class: "btn " + (/^(Delete|Remove)$/.test(yes) ? "btn-danger" : "btn-primary"), onclick: () => {
+      resolve(true);
+      o.close();
+    } }, yes);
+    o = overlay(title, h("div", { class: "ui-ask" }, no, go2), { onClose: () => {
+      document.removeEventListener("keydown", onKey2, true);
+      resolve(false);
+    } });
+    o.box.classList.add("ui-ask-overlay");
+    document.addEventListener("keydown", onKey2, true);
+    no.focus();
+  });
+}
+function note(text) {
+  var _a2;
+  (_a2 = document.querySelector(".ui-note")) == null ? void 0 : _a2.remove();
+  const el = h("div", { class: "ui-note", role: "status" }, text);
+  document.body.append(el);
+  setTimeout(() => el.remove(), 3500);
+}
+const CARD_W = 132, CARD_H = 186, GAP_X = 18, GAP_Y = 62;
+const SVG = "http://www.w3.org/2000/svg";
+const LINE_COLOURS = ["#e3bd82", "#8fc4a8", "#9db8e0", "#e39db2", "#c9b0e8"];
+const BIG = 150;
+const LOOKS = [["tree", "sitemap", "Tree grows"], ["screens", "table-cells", "Screens"], ["line", "arrow-down-long", "My line"], ["all", "play", "Play all"]];
+const icon$1 = (name) => h("i", { class: "fas fa-" + name, "aria-hidden": "true" });
+const cut = (text, n) => {
+  const t = String(text || "").trim().split("\n")[0];
+  return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
+};
+const yearOf = (s) => {
+  var _a2;
+  return (_a2 = /^\d{4}/.exec(s || "")) == null ? void 0 : _a2[0];
+};
+let X$1 = null, box = null, stage, head, bar, playBtn, soundBtn;
+let scenes = [], at = 0, playing = false, timer$1 = 0, left = 0, since = 0;
+function years(p) {
+  const born = yearOf(p.dob), died = yearOf(p.dod);
+  return born && died ? `${born} – ${died}` : born ? `Born ${born}` : died ? `Died ${died}` : "";
+}
+function face(p) {
+  const pic = p.image && readLocal().cardPics !== false;
+  return h("div", { class: "mv-face" }, pic ? h("img", { alt: "", "data-picture": p.image }) : null, h("i", { class: "fas fa-user", hidden: !!pic }));
+}
+function card(p, extra = "") {
+  const show2 = readLocal();
+  const story = show2.cardNotes === false ? "" : cut(p.story || p.notes, 90);
+  const when2 = years(p);
+  return h(
+    "div",
+    { class: `mv-card ${String(p.gender || "").toLowerCase()} ${extra}`.trim() },
+    face(p),
+    h("strong", {}, p.name || "Unnamed"),
+    when2 ? h("span", { class: "mv-years" }, when2) : null,
+    story ? h("small", {}, story) : null
+  );
+}
+function parentsOf(kid) {
+  const couple2 = kid.parent.couple;
+  const other = kid.from ? couple2[kid.from] : couple2.find((p) => p.serial != null && p.serial === kid.person.coParent);
+  return other ? [couple2[0], other] : [couple2[0]];
+}
+const chip = (p) => h("span", { class: `mv-parent ${String(p.gender || "").toLowerCase()}` }, face(p), h("b", {}, p.name || "Unnamed"));
+const storyTime = (people) => people.some((p) => p.story || p.notes) ? 1400 : 0;
+function layout(root, cols, rows) {
+  const size = (person) => {
+    const couple2 = [person, ...person.spouses || []];
+    const own = couple2.length * CARD_W + (couple2.length - 1) * 8;
+    const kids = couple2.flatMap((p, mother) => (p.children || []).map((c) => ({ ...size(c), from: mother })));
+    const node = { person, couple: couple2, own, kids, blocks: [] };
+    let leaves = null;
+    for (const kid of node.kids) {
+      if (kid.kids.length) {
+        node.blocks.push({ items: [kid], w: kid.w, h: kid.h });
+        leaves = null;
+        continue;
+      }
+      if ((leaves == null ? void 0 : leaves.from) !== kid.from) node.blocks.push(leaves = { items: [], grid: true, from: kid.from });
+      leaves.items.push(kid);
+    }
+    for (const block of node.blocks.filter((x) => x.grid)) {
+      const per = Math.max(1, Math.min(cols, Math.ceil(Math.sqrt(block.items.length * 2))));
+      const lines = Array.from({ length: Math.ceil(block.items.length / per) }, (_, i) => block.items.slice(i * per, (i + 1) * per));
+      block.pages = Array.from({ length: Math.ceil(lines.length / rows) }, (_, i) => lines.slice(i * rows, (i + 1) * rows));
+      const width = (r) => r.reduce((sum, k) => sum + k.own + GAP_X, -GAP_X);
+      block.w = Math.max(...lines.map(width));
+      block.h = Math.min(lines.length, rows) * (CARD_H + GAP_Y) - GAP_Y;
+    }
+    node.kidsW = node.blocks.reduce((sum, x) => sum + x.w + GAP_X, -GAP_X);
+    node.w = Math.max(own, node.kidsW);
+    node.h = CARD_H + (node.blocks.length ? GAP_Y + Math.max(...node.blocks.map((x) => x.h)) : 0);
+    return node;
+  };
+  const top = size(root);
+  const place2 = (node, x, y) => {
+    node.x = x + (node.w - node.own) / 2;
+    node.y = y;
+    let bx = x + (node.w - node.kidsW) / 2;
+    const ky = y + CARD_H + GAP_Y;
+    for (const block of node.blocks) {
+      if (!block.grid) place2(block.items[0], bx, ky);
+      else block.pages.forEach((page, p) => page.forEach((row, i) => {
+        let rx = bx + (block.w - row.reduce((sum, k) => sum + k.own + GAP_X, -GAP_X)) / 2;
+        for (const kid of row) {
+          place2(kid, rx, ky + i * (CARD_H + GAP_Y));
+          kid.turn = { block, page: p };
+          rx += kid.own + GAP_X;
+        }
+      }));
+      bx += block.w + GAP_X;
+    }
+    for (const kid of node.kids) kid.parent = node;
+  };
+  place2(top, 0, 0);
+  return top;
+}
+const frame = (nodes) => ({
+  l: Math.min(...nodes.map((u) => u.x)),
+  r: Math.max(...nodes.map((u) => u.x + u.own)),
+  t: Math.min(...nodes.map((u) => u.y)),
+  b: Math.max(...nodes.map((u) => u.y + CARD_H))
+});
+const withParents = (kids) => [.../* @__PURE__ */ new Set([...kids, ...kids.map((k) => k.parent).filter(Boolean)])];
+const scaleFor = (f, W, H) => Math.min((W - 24) / (f.r - f.l), (H - 24) / (f.b - f.t), 1.35);
+function treeScenes(root) {
+  box.classList.add("mv-tree");
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const least = Math.min(W > 900 ? 0.8 : X$1.members().length > BIG ? 0.5 : 0.6, (H - 24) / (2 * CARD_H + GAP_Y));
+  const cols = Math.max(2, Math.floor(W / 0.7 / (CARD_W + GAP_X)));
+  const shownAt = Math.max(least, Math.min(1.35, (W - 24) / (cols * (CARD_W + GAP_X) - GAP_X)));
+  const top = layout(root, cols, Math.max(1, Math.floor(((H - 24) / Math.min(shownAt, Math.max(least, 0.7)) - CARD_H) / (CARD_H + GAP_Y))));
+  const room = Math.min(least, Math.max(0.48, (W - 24) / top.own));
+  const fits = (kids) => scaleFor(frame(kids), W, H) >= room;
+  const samePage = (a, b) => {
+    var _a2, _b, _c, _d, _e, _f;
+    return !a.turn && !b.turn || ((_a2 = a.turn) == null ? void 0 : _a2.block) === ((_b = b.turn) == null ? void 0 : _b.block) && ((_c = a.turn) == null ? void 0 : _c.page) === ((_d = b.turn) == null ? void 0 : _d.page) || ((_e = a.turn) == null ? void 0 : _e.block) !== ((_f = b.turn) == null ? void 0 : _f.block);
+  };
+  const steps = [{ kids: [top], gen: 1 }];
+  for (let gen = 2, level = [top]; level.length; gen++) {
+    let open = null;
+    for (const node of level) for (const kid of node.kids) {
+      if (open && open.kids.every((k) => samePage(k, kid)) && new Set([...open.kids, kid].map((k) => parentsOf(k).map((p) => p.serial).join())).size <= 2 && fits(withParents([...open.kids, kid]))) open.kids.push(kid);
+      else steps.push(open = { kids: [kid], gen });
+    }
+    level = level.flatMap((n) => n.kids);
+  }
+  const lines = document.createElementNS(SVG, "svg");
+  lines.setAttribute("class", "mv-lines");
+  const world = h("div", { class: "mv-world" }, lines);
+  const shown2 = [];
+  steps.forEach((step, i) => {
+    for (const kid of step.kids) {
+      const unit = h("div", { class: "mv-unit", style: `left:${kid.x}px;top:${kid.y}px` }, kid.couple.map((p, n) => card(p, n ? "spouse" : "")));
+      world.append(unit);
+      shown2.push([unit, i, kid]);
+      if (!kid.parent) continue;
+      const page = kid.turn && kid.turn.block.pages[kid.turn.page];
+      const stacked = page && page.length > 1;
+      if (stacked && page[0][0] !== kid) continue;
+      const couple2 = kid.parent.couple.length;
+      const fromX = kid.parent.x + kid.from * (CARD_W + 8) + CARD_W / 2;
+      const bus = kid.parent.y + CARD_H + (couple2 > 2 ? 12 + kid.from * Math.min(12, 40 / (couple2 - 1)) : GAP_Y / 2);
+      const colour = couple2 > 2 ? LINE_COLOURS[kid.from % LINE_COLOURS.length] : "";
+      let toX = kid.x + CARD_W / 2, toY = kid.y;
+      const draw = (tag, attrs) => {
+        const el = document.createElementNS(SVG, tag);
+        for (const [key, value2] of Object.entries(attrs)) el.setAttribute(key, value2);
+        if (colour) el.style.stroke = colour;
+        lines.append(el);
+        shown2.push([el, i, kid]);
+      };
+      if (stacked) {
+        const f = frame(page.flat());
+        draw("rect", { x: f.l - 7, y: f.t - 7, width: f.r - f.l + 14, height: f.b - f.t + 14, rx: 24, pathLength: 1 });
+        toX = (f.l + f.r) / 2;
+        toY = f.t - 7;
+      }
+      draw("path", { d: `M${fromX} ${kid.parent.y + CARD_H} V${bus} H${toX} V${toY}`, pathLength: 1 });
+    }
+  });
+  const pace = Math.max(1500, Math.min(3e3, 18e4 / steps.length));
+  return steps.map((step, i) => {
+    return {
+      title: `Generation ${step.gen}`,
+      parents: [...new Set(step.kids.filter((k) => k.parent).flatMap(parentsOf))],
+      // a shared father shows once
+      ms: pace + (steps.length > 80 ? 0 : storyTime(step.kids.flatMap((k) => k.couple))),
+      draw() {
+        if (world.parentNode !== stage) stage.replaceChildren(world);
+        world.getBoundingClientRect();
+        const turns = /* @__PURE__ */ new Map();
+        steps.slice(0, i + 1).forEach((s2) => s2.kids.forEach((k) => {
+          if (k.turn) turns.set(k.turn.block, k.turn.page);
+        }));
+        for (const [el, when2, kid] of shown2) el.classList.toggle("on", when2 <= i && (!kid.turn || turns.get(kid.turn.block) === kid.turn.page));
+        const W2 = stage.clientWidth, H2 = stage.clientHeight;
+        let f = frame(withParents(step.kids));
+        if (scaleFor(f, W2, H2) < room * 0.85) f = frame(step.kids);
+        const s = Math.max(room * 0.85, scaleFor(f, W2, H2));
+        world.style.transform = `translate(${W2 / 2 - (f.l + f.r) / 2 * s}px, ${H2 / 2 - (f.t + f.b) / 2 * s}px) scale(${s})`;
+      }
+    };
+  });
+}
+function screenScenes(members) {
+  const zoom = members.length > BIG ? 0.75 : 1;
+  const cols = Math.max(2, Math.floor((stage.clientWidth - 16) / zoom / (CARD_W + 10)));
+  const rows = Math.max(1, Math.floor((stage.clientHeight - 16) / zoom / (CARD_H + 10)));
+  const fit = cols * rows;
+  const byGen = /* @__PURE__ */ new Map();
+  for (const m of members) (byGen.get(m.generation) || byGen.set(m.generation, []).get(m.generation)).push(X$1.person(m.path));
+  const pages = [...byGen].sort((a, b) => a[0] - b[0]).flatMap(([gen, people]) => Array.from({ length: Math.ceil(people.length / fit) }, (_, i) => ({ gen, total: people.length, people: people.slice(i * fit, (i + 1) * fit) })));
+  const pace = Math.max(2500, Math.min(4e3, 18e4 / pages.length));
+  return pages.map((page) => ({
+    title: `Generation ${page.gen}`,
+    sub: `${page.total} ${page.total === 1 ? "person" : "people"}`,
+    ms: pace + storyTime(page.people),
+    draw() {
+      stage.replaceChildren(h("div", { class: "mv-grid", style: `zoom:${zoom}` }, page.people.map((p, i) => {
+        const c = card(p, "in");
+        c.style.animationDelay = Math.min(i * 90, 900) + "ms";
+        return c;
+      })));
+    }
+  }));
+}
+function lineScenes(path) {
+  const parts2 = path.split(".");
+  const chain = parts2.map((_, i) => parts2.slice(0, i + 1).join(".")).map((p) => X$1.person(p)).filter(Boolean);
+  return chain.map((p, i) => ({
+    title: i === chain.length - 1 ? p.name || "Unnamed" : "My line",
+    sub: `${i + 1} of ${chain.length}`,
+    ms: 3e3 + storyTime([p]),
+    draw() {
+      stage.replaceChildren(h("div", { class: "mv-one" }, card(p, "big in")));
+    }
+  }));
+}
+const SOUND_KEY = "fam_movie_sound";
+const CHORDS = [[220, 261.6, 329.6], [174.6, 220, 261.6], [261.6, 329.6, 392], [196, 246.9, 293.7]];
+const soundOn = () => {
+  try {
+    return localStorage.getItem(SOUND_KEY) !== "off";
+  } catch (e) {
+    return true;
+  }
+};
+let audio = null, master = null, loop = 0, nextAt = 0, chord = 0;
+function tone(freq, start, length, volume, type) {
+  const osc = audio.createOscillator(), gain = audio.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(volume, start + length * 0.3);
+  gain.gain.linearRampToValueAtTime(0, start + length);
+  osc.connect(gain).connect(master);
+  osc.start(start);
+  osc.stop(start + length);
+}
+function schedule() {
+  while (nextAt < audio.currentTime + 1.5) {
+    const notes = CHORDS[chord++ % CHORDS.length];
+    for (const f of notes) tone(f, nextAt, 5, 0.05, "sine");
+    tone(notes[0] / 2, nextAt, 5, 0.06, "triangle");
+    notes.forEach((f, i) => tone(f * 2, nextAt + 0.4 + i, 1.8, 0.025, "sine"));
+    nextAt += 4;
+  }
+}
+function startMusic() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!audio) {
+    audio = new Ctx();
+    master = audio.createGain();
+    const soft = audio.createBiquadFilter();
+    soft.type = "lowpass";
+    soft.frequency.value = 1400;
+    master.connect(soft).connect(audio.destination);
+    master.gain.value = soundOn() ? 1 : 0;
+    nextAt = 0.1;
+    chord = 0;
+    loop = setInterval(schedule, 400);
+  }
+  audio.resume();
+}
+function stopMusic() {
+  clearInterval(loop);
+  audio == null ? void 0 : audio.close();
+  audio = master = null;
+}
+function showSound() {
+  const on2 = soundOn();
+  soundBtn.replaceChildren(icon$1(on2 ? "volume-high" : "volume-xmark"));
+  soundBtn.title = on2 ? "Sound off" : "Sound on";
+  soundBtn.setAttribute("aria-label", soundBtn.title);
+  if (master) master.gain.value = on2 ? 1 : 0;
+}
+function setPlaying(on2) {
+  clearTimeout(timer$1);
+  if (playing) left = Math.max(400, left - (Date.now() - since));
+  playing = on2;
+  if (on2) {
+    since = Date.now();
+    timer$1 = setTimeout(next, left);
+    audio == null ? void 0 : audio.resume();
+  } else audio == null ? void 0 : audio.suspend();
+  playBtn.replaceChildren(icon$1(on2 ? "pause" : "play"));
+  playBtn.title = on2 ? "Pause" : "Play";
+  playBtn.setAttribute("aria-label", playBtn.title);
+}
+function show$1(i) {
+  var _a2;
+  at = Math.max(0, Math.min(i, scenes.length - 1));
+  const scene = scenes[at];
+  head.replaceChildren(
+    h("h2", {}, scene.title),
+    ...scene.sub ? [h("p", {}, scene.sub)] : [],
+    ...((_a2 = scene.parents) == null ? void 0 : _a2.length) ? [h("div", { class: "mv-parents" }, scene.parents.map(chip))] : []
+  );
+  scene.draw();
+  hydratePictures(box);
+  bar.style.width = (at + 1) / scenes.length * 100 + "%";
+  left = scene.ms;
+  if (playing) {
+    clearTimeout(timer$1);
+    since = Date.now();
+    timer$1 = setTimeout(next, left);
+  }
+}
+function next() {
+  if (at < scenes.length - 1) return show$1(at + 1);
+  setPlaying(false);
+  left = 0;
+}
+function toggle() {
+  if (!scenes.length) return;
+  if (!playing && at === scenes.length - 1 && left <= 400) {
+    playing = false;
+    show$1(0);
+  }
+  setPlaying(!playing);
+}
+function play(look, linePath) {
+  box.classList.remove("choosing");
+  const data2 = X$1.doc();
+  const make = {
+    tree: () => treeScenes(data2.rootPerson),
+    screens: () => screenScenes(X$1.members()),
+    line: () => linePath ? lineScenes(linePath) : []
+  };
+  scenes = look === "all" ? [...make.tree(), ...make.screens(), ...make.line()] : make[look]();
+  startMusic();
+  playing = false;
+  at = 0;
+  show$1(0);
+  setPlaying(true);
+  playBtn.focus();
+}
+function choose(look) {
+  var _a2;
+  const me = (_a2 = X$1.me()) == null ? void 0 : _a2.path;
+  if (look !== "line" && look !== "all") return play(look);
+  if (me) return play(look, me);
+  const select = h("select", { class: "auth-input", "aria-label": "Person" }, X$1.members().map((m) => h("option", { value: m.path }, `${m.name || "Unnamed"} #${m.serial ?? ""}`)));
+  stage.replaceChildren(h(
+    "div",
+    { class: "mv-menu" },
+    h("h3", {}, "Whose line?"),
+    select,
+    h("button", { type: "button", class: "auth-btn", onclick: () => play(look, select.value) }, "Play")
+  ));
+}
+function menu() {
+  setPlaying(false);
+  stopMusic();
+  scenes = [];
+  box.classList.remove("mv-tree");
+  box.classList.add("choosing");
+  head.replaceChildren(h("h2", {}, X$1.doc().familyName || "Family"));
+  stage.replaceChildren(h("div", { class: "mv-menu" }, LOOKS.map(([key, ic, label]) => h("button", { type: "button", class: "mv-look", "data-look": key, onclick: () => choose(key) }, icon$1(ic), h("span", {}, label)))));
+  stage.querySelector("button").focus();
+}
+function onKey(e) {
+  var _a2, _b;
+  if (document.querySelector(".ui-pop")) return;
+  const act = { Escape: closeMovie, " ": toggle, ArrowRight: () => scenes.length && show$1(at + 1), ArrowLeft: () => scenes.length && show$1(at - 1) }[e.key];
+  if (!act || e.key === " " && ((_b = (_a2 = e.target).closest) == null ? void 0 : _b.call(_a2, "button"))) return;
+  e.preventDefault();
+  e.stopPropagation();
+  act();
+}
+const onHide = () => {
+  if (document.hidden && playing) setPlaying(false);
+};
+const onResize = () => {
+  if (scenes.length) scenes[at].draw();
+  hydratePictures(stage);
+};
+function closeMovie() {
+  if (!box) return;
+  setPlaying(false);
+  stopMusic();
+  document.removeEventListener("keydown", onKey, true);
+  document.removeEventListener("visibilitychange", onHide);
+  window.removeEventListener("resize", onResize);
+  box.remove();
+  box = null;
+  document.body.classList.remove("mv-open");
+}
+function openMovie(hooks) {
+  var _a2;
+  X$1 = hooks;
+  if (box || !((_a2 = X$1.doc()) == null ? void 0 : _a2.rootPerson)) return;
+  const button = (ic, tip2, onclick) => h("button", { type: "button", class: "mv-btn", title: tip2, "aria-label": tip2, onclick }, icon$1(ic));
+  head = h("div", { class: "mv-head" });
+  stage = h("div", { class: "mv-stage", onclick: (e) => {
+    if (scenes.length && !e.target.closest("button")) toggle();
+  } });
+  bar = h("i");
+  playBtn = button("play", "Play", toggle);
+  soundBtn = button("volume-high", "Sound off", () => {
+    try {
+      localStorage.setItem(SOUND_KEY, soundOn() ? "off" : "on");
+    } catch (e) {
+    }
+    showSound();
+  });
+  box = h(
+    "div",
+    { class: "movie", role: "dialog", "aria-modal": "true", "aria-label": "Family movie" },
+    head,
+    button("xmark", "Close", closeMovie),
+    stage,
+    h(
+      "div",
+      { class: "mv-controls" },
+      button("table-cells-large", "Change look", menu),
+      button("backward-step", "Back", () => show$1(at - 1)),
+      playBtn,
+      button("forward-step", "Next", () => show$1(at + 1)),
+      soundBtn,
+      h("div", { class: "mv-bar" }, bar)
+    )
+  );
+  box.children[1].classList.add("mv-close");
+  document.body.append(box);
+  document.body.classList.add("mv-open");
+  document.addEventListener("keydown", onKey, true);
+  document.addEventListener("visibilitychange", onHide);
+  window.addEventListener("resize", onResize);
+  playing = false;
+  showSound();
+  menu();
+}
+const all = (sel) => [...document.querySelectorAll(sel)];
+const one = (sel) => document.querySelector(sel);
+const shown = (el) => !!el && el.getClientRects().length > 0;
+const click = (sel) => () => {
+  var _a2;
+  return (_a2 = one(sel)) == null ? void 0 : _a2.click();
+};
+let home = "tree";
+function openLayers() {
+  var _a2;
+  const found = [];
+  const add = (open, key, close) => {
+    if (open) found.push([key, close]);
+  };
+  const view = (_a2 = one(".container")) == null ? void 0 : _a2.getAttribute("data-view");
+  add(view && view !== home, "view", click(`.view-btn[data-view="${home}"]`));
+  add(shown(one(".focus-exit")), "focus", click(".focus-exit"));
+  add(one("#filterPanel:not([hidden])"), "search", click("#searchToggleBtn"));
+  add(shown(one("#backToResultsBtn")) && one("#filterPanel:not([hidden])"), "results", click("#backToResultsBtn"));
+  add(one("#dataPanel:not([hidden])"), "data", click("#dataBtn"));
+  add(one(".container[data-edit]"), "edit", click("#editModeBtn"));
+  for (const btn of all('.more-btn[aria-expanded="true"]')) add(shown(btn), btn, () => btn.click());
+  add(one("#modal.show"), "modal", () => window.closeModal());
+  add(one("#linkModal.show"), "link", () => window.closeLinkModal());
+  for (const box2 of all(".auth-overlay")) {
+    const x = box2.querySelector(".auth-x");
+    add(x, box2, () => x.click());
+  }
+  add(one(".chip-menu:not([hidden])"), "chip", () => {
+    one(".chip-menu").hidden = true;
+  });
+  add(one(".movie"), "movie", closeMovie);
+  add(one(".movie:not(.choosing)"), "playing", click(".mv-controls button"));
+  add(one("#photoViewer:not([hidden])"), "photo", click("#pvClose"));
+  add(one(".ui-pop"), "pop", closePop);
+  return found;
+}
+let stack = [];
+let depth = 0;
+let moving = null;
+let waiting = false;
+function read$1() {
+  const now = new Map(openLayers());
+  stack = stack.filter(([key]) => now.has(key)).map(([key]) => [key, now.get(key)]);
+  for (const [key, close] of now) if (!stack.some((l) => l[0] === key)) stack.push([key, close]);
+}
+function go(delta, then) {
+  moving = then || (() => {
+  });
+  history.go(delta);
+}
+function sync$1() {
+  waiting = false;
+  if (moving) return;
+  read$1();
+  if (depth > stack.length) {
+    go(stack.length - depth);
+    return;
+  }
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+  while (depth < stack.length) history.pushState({ layer: ++depth }, "");
+}
+function soon() {
+  if (waiting) return;
+  waiting = true;
+  setTimeout(sync$1);
+}
+window.addEventListener("popstate", (e) => {
+  var _a2;
+  depth = ((_a2 = e.state) == null ? void 0 : _a2.layer) || 0;
+  if (moving) {
+    const then = moving;
+    moving = null;
+    then();
+    soon();
+    return;
+  }
+  read$1();
+  while (stack.length > depth) stack.pop()[1]();
+  soon();
+});
+function reload() {
+  if (!depth) return location.reload();
+  go(-depth, () => location.reload());
+}
+function initBack(startView) {
+  var _a2;
+  home = startView;
+  new MutationObserver(soon).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden", "style", "aria-expanded", "data-view", "data-edit"] });
+  document.addEventListener("click", soon);
+  document.addEventListener("keydown", soon);
+  if ((_a2 = history.state) == null ? void 0 : _a2.layer) go(-history.state.layer);
+  soon();
+}
 const POINTER_URL = "https://aquibahmed21.github.io/server/server-url.json";
 const SESSION_KEY = "fam_session";
 const ROOT_FAMILY_KEY = "fam_root_family";
@@ -4579,7 +5594,7 @@ async function serverFetch(path, options = {}, { auth = true } = {}) {
     clearSession();
     purgePrivateCaches();
     leaveNotice("Your session ended. Please sign in again.");
-    location.reload();
+    reload();
     throw new Error("login required");
   }
   return res;
@@ -4648,15 +5663,15 @@ function showLogin(message, invite) {
   const id = h("input", { class: "auth-input", placeholder: "Family or name", value: store.get(PUBLIC_FAMILY_KEY) || "", autocomplete: "off", autocapitalize: "none", spellcheck: "false", required: true });
   const pin = pinInput("PIN");
   const who = h("input", { class: "auth-input", placeholder: "Name", autocomplete: "name", hidden: true });
-  const go = h("button", { class: "auth-btn", type: "submit" }, "Sign in");
+  const go2 = h("button", { class: "auth-btn", type: "submit" }, "Sign in");
   if (invite == null ? void 0 : invite.name) {
     who.value = invite.name;
     who.hidden = false;
   }
-  const form = h("form", { class: "auth-form" }, id, pin, who, go, msg);
+  const form = h("form", { class: "auth-form" }, id, pin, who, go2, msg);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    go.disabled = true;
+    go2.disabled = true;
     say(msg, "");
     try {
       const r = await serverFetch("/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id.value, pin: pin.value, user: who.value }) }, { auth: false });
@@ -4665,16 +5680,16 @@ function showLogin(message, invite) {
         who.hidden = false;
         who.focus();
         say(msg, "Name needed");
-        go.disabled = false;
+        go2.disabled = false;
         return;
       }
       if (!r.ok) throw new Error(out.error || "sign-in failed (" + r.status + ")");
       setSession({ token: out.token, role: out.role, family: out.family, familyName: out.familyName, label: out.label, person: out.person ?? null });
       if (out.role === "root" && !store.get(ROOT_FAMILY_KEY) && store.get(PUBLIC_FAMILY_KEY)) store.set(ROOT_FAMILY_KEY, store.get(PUBLIC_FAMILY_KEY));
-      location.reload();
+      reload();
     } catch (err) {
       say(msg, err.message);
-      go.disabled = false;
+      go2.disabled = false;
       pin.value = "";
       (who.hidden ? pin : who).focus();
     }
@@ -4690,7 +5705,7 @@ function logout(notice) {
   clearSession();
   purgePrivateCaches();
   if (typeof notice === "string" && notice) leaveNotice(notice);
-  location.reload();
+  reload();
 }
 async function openFamilyChooser(blocking = false) {
   var _a2;
@@ -4711,7 +5726,7 @@ async function openFamilyChooser(blocking = false) {
       const s = getSession();
       store.set((s == null ? void 0 : s.role) === "root" ? ROOT_FAMILY_KEY : PUBLIC_FAMILY_KEY, f.id);
       store.set(FAMILY_NAME_KEY, f.name);
-      location.reload();
+      reload();
     };
     if (blocking && fams.length === 1) {
       pick2(fams[0]);
@@ -4725,19 +5740,19 @@ async function openFamilyChooser(blocking = false) {
   return o;
 }
 function formDialog(title, fields, label, submit) {
-  const go = h("button", { class: "auth-btn", type: "submit" }, label);
+  const go2 = h("button", { class: "auth-btn", type: "submit" }, label);
   const msg = status();
-  const form = h("form", { class: "auth-form" }, ...fields, go, msg);
+  const form = h("form", { class: "auth-form" }, ...fields, go2, msg);
   const o = overlay(title, form);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    go.disabled = true;
+    go2.disabled = true;
     say(msg, "");
     try {
       await submit({ msg, close: o.close });
     } catch (err) {
       say(msg, err.message);
-      go.disabled = false;
+      go2.disabled = false;
     }
   });
   setTimeout(() => fields[0].focus(), 50);
@@ -4749,7 +5764,7 @@ function openNewFamily() {
     const out = await api("/families", "POST", { name: name.value.trim() });
     store.set(ROOT_FAMILY_KEY, out.id);
     store.set(FAMILY_NAME_KEY, name.value.trim());
-    location.reload();
+    reload();
   });
 }
 function openRenameFamily(id) {
@@ -4757,7 +5772,7 @@ function openRenameFamily(id) {
   formDialog("Rename family", [name], "Save", async () => {
     await api("/family/" + encodeURIComponent(id), "PATCH", { name: name.value.trim() });
     store.set(FAMILY_NAME_KEY, name.value.trim());
-    location.reload();
+    reload();
   });
 }
 function openDeleteFamily(id) {
@@ -4768,7 +5783,7 @@ function openDeleteFamily(id) {
     if (name.value.trim() !== current) throw new Error("Name differs");
     await api("/family/" + encodeURIComponent(id), "DELETE");
     [ROOT_FAMILY_KEY, PUBLIC_FAMILY_KEY, FAMILY_NAME_KEY, CACHE_PREFIX + ":" + id].forEach(store.del);
-    location.reload();
+    reload();
   });
 }
 function openChangePin() {
@@ -4805,13 +5820,13 @@ function mountAccountUI() {
   }
   if (notice) showLogin(notice);
 }
-const icon$2 = (name) => h("i", { class: "fas fa-" + name });
+const icon = (name) => h("i", { class: "fas fa-" + name });
 const action = (iconName, text, fn, cls = "") => h(
   "button",
   { type: "button", class: "acct-action " + cls, onclick: fn },
-  h("span", { class: "acct-action-ico" }, icon$2(iconName)),
+  h("span", { class: "acct-action-ico" }, icon(iconName)),
   h("span", { class: "acct-action-txt" }, text),
-  icon$2("chevron-right")
+  icon("chevron-right")
 );
 function openAccount() {
   const s = getSession();
@@ -4857,7 +5872,7 @@ function openAccount() {
           "div",
           { class: "acct-tags" },
           h("span", { class: "acct-role " + s.role }, s.role),
-          famName ? h("span", { class: "acct-fam" }, icon$2("people-roof"), famName) : null
+          famName ? h("span", { class: "acct-fam" }, icon("people-roof"), famName) : null
         )
       )
     ),
@@ -5033,7 +6048,7 @@ const read = (key) => {
 };
 function createSync(cfg2) {
   let snapshot = "null";
-  let waiting = null;
+  let waiting2 = null;
   let busy = null;
   let memory = null;
   const clashKey = () => cfg2.key() + ":clash";
@@ -5058,10 +6073,10 @@ function createSync(cfg2) {
   const enqueue = (ops) => keepQueue([...queue(), { id: crypto.randomUUID(), ops: JSON.parse(JSON.stringify(ops)) }]);
   function apply(doc) {
     if (!cfg2.idle()) {
-      waiting = doc;
+      waiting2 = doc;
       return;
     }
-    waiting = null;
+    waiting2 = null;
     snapshot = JSON.stringify(doc);
     cfg2.show(doc);
   }
@@ -5119,14 +6134,14 @@ function createSync(cfg2) {
     /** The tree on screen now matches the server (just loaded, or replaced whole). */
     reset(doc) {
       snapshot = JSON.stringify(doc);
-      waiting = null;
+      waiting2 = null;
       flush();
     },
     /** Sends what waits, then takes other people's changes. */
     async refresh(since2) {
       await flush();
       if (queue().length || !cfg2.idle()) return;
-      if (waiting) return apply(waiting);
+      if (waiting2) return apply(waiting2);
       const doc = await cfg2.fetch(since2).catch(() => null);
       if (doc) apply(doc);
     },
@@ -5134,9 +6149,9 @@ function createSync(cfg2) {
     conflicts: () => read(clashKey()),
     /** The person decided. `mine` sends their value again, over what is there now. */
     resolve(cid, mine) {
-      const all = read(clashKey());
-      const c = all.find((x) => x.cid === cid);
-      store2(clashKey(), all.filter((x) => x.cid !== cid));
+      const all2 = read(clashKey());
+      const c = all2.find((x) => x.cid === cid);
+      store2(clashKey(), all2.filter((x) => x.cid !== cid));
       if (c && mine) enqueue([again(c)]);
       tell();
       return flush();
@@ -5152,493 +6167,6 @@ function again(c) {
   const keeps = k in (op.set || {});
   return { op: "edit", serial: c.serial, set: keeps ? { [k]: op.set[k] } : {}, unset: keeps ? [] : [k], was: c.theirs === void 0 ? {} : { [k]: c.theirs } };
 }
-const KEY = "fam_display";
-const LOCAL_DEFAULTS = {
-  theme: "auto",
-  text: "normal",
-  terms: "default",
-  motion: "default",
-  compact: false,
-  startView: "default",
-  startTree: "default",
-  startPerson: "default",
-  cardPics: true,
-  cardContact: true,
-  cardAddress: true,
-  cardNotes: true,
-  cardSerial: true,
-  dateFormat: "default"
-};
-const FAMILY_DEFAULTS = {
-  defaultView: "last",
-  terms: "english",
-  dateFormat: "dmy",
-  startTree: "collapsed",
-  features: { events: true, stats: true, timeline: true, news: true, suggest: true },
-  contacts: { phone: true, email: true, address: true },
-  visitors: { tree: true, photos: true }
-};
-let famDoc = null;
-const setFamilyDoc = (doc) => {
-  famDoc = doc;
-};
-function readLocal() {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) || "{}");
-  } catch (e) {
-    return {};
-  }
-}
-function writeLocal(obj) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(obj));
-  } catch (e) {
-  }
-}
-function familySettings(doc = famDoc) {
-  const s = doc && doc.settings || {};
-  return {
-    ...FAMILY_DEFAULTS,
-    ...s,
-    features: { ...FAMILY_DEFAULTS.features, ...s.features || {} },
-    contacts: { ...FAMILY_DEFAULTS.contacts, ...s.contacts || {} },
-    visitors: { ...FAMILY_DEFAULTS.visitors, ...s.visitors || {} }
-  };
-}
-const featureOn = (name) => familySettings().features[name] !== false;
-function effective(key) {
-  const local = readLocal();
-  const fam = familySettings();
-  const v = local[key];
-  if (v !== void 0 && v !== "default") return v;
-  if (key === "terms") return fam.terms;
-  if (key === "dateFormat") return fam.dateFormat;
-  if (key === "startView") return fam.defaultView;
-  if (key === "startTree") return fam.startTree;
-  if (key === "startPerson") return "last";
-  if (key === "motion") return "normal";
-  return LOCAL_DEFAULTS[key];
-}
-const MONTHS$2 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-function formatYMD(p, style = effective("dateFormat")) {
-  if (!p) return "";
-  const dd = String(p.d).padStart(2, "0"), mm = String(p.m).padStart(2, "0");
-  switch (style) {
-    case "mdy":
-      return `${MONTHS$2[p.m - 1]} ${p.d}, ${p.y}`;
-    case "ymd":
-      return `${p.y}-${mm}-${dd}`;
-    case "num":
-      return `${dd}/${mm}/${p.y}`;
-    case "long":
-      return `${p.d} ${LONG[p.m - 1]} ${p.y}`;
-    default:
-      return `${p.d} ${MONTHS$2[p.m - 1]} ${p.y}`;
-  }
-}
-function applySettings() {
-  const root = document.documentElement;
-  const l = readLocal();
-  const set = (name, on2) => {
-    if (on2) root.dataset[name] = "";
-    else delete root.dataset[name];
-  };
-  if (l.theme === "light" || l.theme === "dark") root.dataset.theme = l.theme;
-  else delete root.dataset.theme;
-  if (l.text === "large" || l.text === "xlarge") root.dataset.text = l.text;
-  else delete root.dataset.text;
-  set("reduceMotion", effective("motion") === "reduce");
-  set("compact", !!l.compact);
-  set("hidePics", l.cardPics === false);
-  set("hideContact", l.cardContact === false);
-  set("hideAddress", l.cardAddress === false);
-  set("hideNotes", l.cardNotes === false);
-  set("hideSerial", l.cardSerial === false);
-}
-const MONTHS$1 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const two = (n) => String(n).padStart(2, "0");
-const icon$1 = (name) => h("i", { class: "fas fa-" + name, "aria-hidden": "true" });
-let pop = null;
-function closePop() {
-  if (!pop) return;
-  pop.box.remove();
-  pop.anchor.setAttribute("aria-expanded", "false");
-  pop = null;
-}
-function place() {
-  if (!pop) return;
-  if (!pop.anchor.isConnected) return closePop();
-  const a = (pop.anchor.closest(".filter-chip, .field-pill") || pop.anchor).getBoundingClientRect();
-  const { box: box2 } = pop;
-  const view = window.visualViewport;
-  const width = (view == null ? void 0 : view.width) || innerWidth, height = (view == null ? void 0 : view.height) || innerHeight;
-  box2.style.minWidth = Math.min(a.width, width - 16) + "px";
-  const below = height - a.bottom - 12, above = a.top - 12;
-  const up = below < Math.min(box2.scrollHeight, 260) && above > below;
-  box2.style.maxHeight = Math.max(120, up ? above : below) + "px";
-  box2.style.left = Math.max(8, Math.min(a.left, width - box2.offsetWidth - 8)) + "px";
-  box2.style.top = (up ? Math.max(8, a.top - box2.offsetHeight - 4) : a.bottom + 4) + "px";
-}
-function openPop(anchor, cls, ...kids) {
-  closePop();
-  const box2 = h("div", { class: "ui-pop " + cls }, ...kids);
-  for (const type of ["click", "pointerdown"]) box2.addEventListener(type, (e) => e.stopPropagation());
-  document.body.append(box2);
-  anchor.setAttribute("aria-expanded", "true");
-  pop = { box: box2, anchor };
-  place();
-  return box2;
-}
-document.addEventListener("pointerdown", (e) => {
-  if (pop && !pop.box.contains(e.target) && !pop.anchor.contains(e.target)) closePop();
-}, true);
-document.addEventListener("keydown", (e) => {
-  if (!pop) return;
-  if (e.key === "Escape") {
-    e.preventDefault();
-    e.stopPropagation();
-    const a = pop.anchor;
-    closePop();
-    a.focus();
-  } else if (e.key === "Tab") closePop();
-  else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && pop.box.contains(document.activeElement)) {
-    e.preventDefault();
-    const items = [...pop.box.querySelectorAll("button")];
-    const i = items.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
-    items[(i + items.length) % items.length].focus();
-  }
-}, true);
-document.addEventListener("scroll", (e) => {
-  if (pop && !pop.box.contains(e.target)) place();
-}, true);
-window.addEventListener("resize", place);
-const synced = /* @__PURE__ */ new WeakMap();
-function watchValue(el, proto, props, draw) {
-  for (const prop of props) {
-    const own = Object.getOwnPropertyDescriptor(proto, prop);
-    Object.defineProperty(el, prop, { configurable: true, get() {
-      return own.get.call(el);
-    }, set(v) {
-      own.set.call(el, v);
-      draw();
-    } });
-  }
-}
-const emit = (el) => {
-  for (const type of ["input", "change"]) el.dispatchEvent(new Event(type, { bubbles: true }));
-};
-function standIn(el, cls, draw, open) {
-  const text = h("span", { class: "ui-text" });
-  const button = h(
-    "button",
-    { type: "button", class: `ui-field ${cls} ${el.className}`.trim(), "aria-haspopup": "true", "aria-expanded": "false", "aria-label": el.getAttribute("aria-label") },
-    text,
-    icon$1(cls === "ui-date" ? "calendar-day" : cls === "ui-time" ? "clock" : "chevron-down")
-  );
-  el.before(button);
-  el.classList.add("ui-native");
-  el.tabIndex = -1;
-  el.setAttribute("aria-hidden", "true");
-  el.focus = () => button.focus();
-  const redraw = () => {
-    draw(text);
-    button.hidden = el.hidden;
-    button.disabled = el.disabled;
-  };
-  button.addEventListener("click", (e) => {
-    e.preventDefault();
-    if ((pop == null ? void 0 : pop.anchor) === button) closePop();
-    else open(button);
-  });
-  el.addEventListener("change", redraw);
-  synced.set(el, redraw);
-  new MutationObserver(redraw).observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden", "value"] });
-  redraw();
-}
-function upgradeSelect(el) {
-  const draw = (text) => {
-    var _a2;
-    text.textContent = ((_a2 = el.options[el.selectedIndex]) == null ? void 0 : _a2.text) ?? "";
-  };
-  standIn(el, "ui-select", draw, (anchor) => {
-    const items = [...el.options].map((o, i) => h("button", {
-      type: "button",
-      class: "ui-option" + (i === el.selectedIndex ? " current" : ""),
-      role: "option",
-      "aria-selected": String(i === el.selectedIndex),
-      disabled: o.disabled,
-      onclick: () => {
-        const changed = i !== el.selectedIndex;
-        closePop();
-        anchor.focus();
-        if (changed) {
-          el.selectedIndex = i;
-          emit(el);
-        }
-      }
-    }, o.text));
-    const box2 = openPop(anchor, "ui-list", ...items);
-    box2.setAttribute("role", "listbox");
-    const current = box2.querySelector(".current") || items[0];
-    current == null ? void 0 : current.scrollIntoView({ block: "nearest" });
-    current == null ? void 0 : current.focus({ preventScroll: true });
-  });
-  watchValue(el, HTMLSelectElement.prototype, ["value", "selectedIndex"], () => synced.get(el)());
-}
-const readDate = (s) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || "");
-  return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
-};
-function calendar(el, anchor) {
-  const now = /* @__PURE__ */ new Date();
-  const picked = readDate(el.value);
-  let y = (picked == null ? void 0 : picked.y) ?? now.getFullYear(), m = ((picked == null ? void 0 : picked.m) ?? now.getMonth() + 1) - 1, mode = "days";
-  const set = (value2) => {
-    el.value = value2;
-    closePop();
-    anchor.focus();
-    emit(el);
-  };
-  const box2 = openPop(anchor, "ui-cal");
-  const cell = (label, on2, onclick, extra = "") => h("button", { type: "button", class: "ui-cell" + (on2 ? " current" : "") + extra, onclick }, label);
-  const draw = () => {
-    const step = (by) => () => {
-      if (mode === "years") y += by * 20;
-      else if (mode === "months") y += by;
-      else {
-        const next2 = new Date(y, m + by, 1);
-        y = next2.getFullYear();
-        m = next2.getMonth();
-      }
-      draw();
-    };
-    const head2 = h(
-      "div",
-      { class: "ui-cal-head" },
-      h("button", { type: "button", class: "ui-cell", "aria-label": "Previous", onclick: step(-1) }, icon$1("chevron-left")),
-      h("button", { type: "button", class: "ui-cell ui-title", "data-tip": "Pick month", onclick: () => {
-        mode = "months";
-        draw();
-      } }, MONTHS$1[m]),
-      h("button", { type: "button", class: "ui-cell ui-title", "data-tip": "Pick year", onclick: () => {
-        mode = "years";
-        draw();
-      } }, String(y)),
-      h("button", { type: "button", class: "ui-cell", "aria-label": "Next", onclick: step(1) }, icon$1("chevron-right"))
-    );
-    let grid;
-    if (mode === "years") {
-      const from = y - y % 20;
-      grid = h("div", { class: "ui-grid cols-4" }, Array.from({ length: 20 }, (_, i) => cell(String(from + i), from + i === y, () => {
-        y = from + i;
-        mode = "months";
-        draw();
-      })));
-    } else if (mode === "months")
-      grid = h("div", { class: "ui-grid cols-4" }, MONTHS$1.map((name, i) => cell(name, i === m, () => {
-        m = i;
-        mode = "days";
-        draw();
-      })));
-    else {
-      const lead = new Date(y, m, 1).getDay(), count = new Date(y, m + 1, 0).getDate();
-      grid = h(
-        "div",
-        { class: "ui-grid cols-7" },
-        ["S", "M", "T", "W", "T", "F", "S"].map((d) => h("span", { class: "ui-dow" }, d)),
-        Array.from({ length: lead }, () => h("span")),
-        Array.from({ length: count }, (_, i) => {
-          const d = i + 1;
-          const today = y === now.getFullYear() && m === now.getMonth() && d === now.getDate();
-          return cell(String(d), picked && picked.y === y && picked.m === m + 1 && picked.d === d, () => set(`${y}-${two(m + 1)}-${two(d)}`), today ? " today" : "");
-        })
-      );
-    }
-    box2.replaceChildren(head2, grid, h(
-      "div",
-      { class: "ui-cal-foot" },
-      h("button", { type: "button", class: "ui-cell", onclick: () => set("") }, "Clear"),
-      h("button", { type: "button", class: "ui-cell", onclick: () => set(`${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`) }, "Today")
-    ));
-    place();
-  };
-  draw();
-}
-function clock(el, anchor) {
-  let [hh, mm] = el.value ? el.value.split(":") : [null, null];
-  const set = (value2) => {
-    el.value = value2;
-    emit(el);
-  };
-  const column = (values, current, onPick) => h("div", { class: "ui-wheel" }, values.map((v) => h("button", {
-    type: "button",
-    class: "ui-option" + (v === current ? " current" : ""),
-    onclick: (e) => {
-      for (const b of e.currentTarget.parentNode.children) b.classList.toggle("current", b === e.currentTarget);
-      onPick(v);
-      set(`${hh}:${mm}`);
-    }
-  }, v)));
-  const minutes = [.../* @__PURE__ */ new Set([...Array.from({ length: 12 }, (_, i) => two(i * 5)), ...mm ? [mm] : []])].sort();
-  const box2 = openPop(
-    anchor,
-    "ui-clock",
-    h(
-      "div",
-      { class: "ui-wheels" },
-      column(Array.from({ length: 24 }, (_, i) => two(i)), hh, (v) => {
-        hh = v;
-        mm ?? (mm = "00");
-      }),
-      column(minutes, mm, (v) => {
-        mm = v;
-        hh ?? (hh = "00");
-      })
-    ),
-    h(
-      "div",
-      { class: "ui-cal-foot" },
-      h("button", { type: "button", class: "ui-cell", onclick: () => {
-        set("");
-        closePop();
-        anchor.focus();
-      } }, "Clear"),
-      h("button", { type: "button", class: "ui-cell", onclick: () => {
-        closePop();
-        anchor.focus();
-      } }, "Done")
-    )
-  );
-  for (const current of box2.querySelectorAll(".current")) current.scrollIntoView({ block: "nearest" });
-}
-function upgradeWhen(el) {
-  const date = el.type === "date";
-  const draw = (text) => {
-    const parsed = date && readDate(el.value);
-    text.textContent = parsed ? formatYMD(parsed) : el.value || (date ? "Pick date" : "Pick time");
-    text.classList.toggle("empty", !el.value);
-  };
-  if (el.required) {
-    el.required = false;
-    el.dataset.required = "";
-  }
-  standIn(el, date ? "ui-date" : "ui-time", draw, (anchor) => (date ? calendar : clock)(el, anchor));
-  watchValue(el, HTMLInputElement.prototype, ["value"], () => synced.get(el)());
-}
-document.addEventListener("submit", (e) => {
-  const missing = e.target.querySelector("input[data-required]");
-  if (!missing || missing.value) return;
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  missing.previousElementSibling.click();
-}, true);
-document.addEventListener("reset", (e) => setTimeout(() => {
-  var _a2;
-  for (const el of e.target.querySelectorAll(".ui-native")) (_a2 = synced.get(el)) == null ? void 0 : _a2();
-}), true);
-function upgradeSuggest(input) {
-  const listId = input.getAttribute("list");
-  input.removeAttribute("list");
-  input.setAttribute("autocomplete", "off");
-  let picking = false;
-  const show2 = () => {
-    var _a2;
-    const typed = input.value.trim().toLowerCase();
-    const all = [...((_a2 = document.getElementById(listId)) == null ? void 0 : _a2.options) || []].map((o) => o.value);
-    const found = (all.some((v) => v.toLowerCase() === typed) ? all : all.filter((v) => v.toLowerCase().includes(typed))).slice(0, 50);
-    if (!found.length) {
-      if ((pop == null ? void 0 : pop.anchor) === input) closePop();
-      return;
-    }
-    const box2 = openPop(input, "ui-list", ...found.map((value2) => h("button", {
-      type: "button",
-      class: "ui-option",
-      tabindex: "-1",
-      onclick: () => {
-        picking = true;
-        input.value = value2;
-        closePop();
-        emit(input);
-        picking = false;
-      }
-    }, value2)));
-    box2.addEventListener("mousedown", (e) => e.preventDefault());
-  };
-  input.addEventListener("focus", show2);
-  input.addEventListener("click", () => {
-    if ((pop == null ? void 0 : pop.anchor) !== input) show2();
-  });
-  input.addEventListener("input", () => {
-    if (!picking) show2();
-  });
-  input.addEventListener("blur", () => {
-    if ((pop == null ? void 0 : pop.anchor) === input) closePop();
-  });
-  input.addEventListener("keydown", (e) => {
-    if ((pop == null ? void 0 : pop.anchor) !== input) return;
-    const items = [...pop.box.querySelectorAll("button")];
-    let i = items.findIndex((b) => b.classList.contains("current"));
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      i = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-      items.forEach((b, n) => b.classList.toggle("current", n === i));
-      items[i].scrollIntoView({ block: "nearest" });
-    } else if (e.key === "Enter" && i >= 0) {
-      e.preventDefault();
-      e.stopPropagation();
-      items[i].click();
-    }
-  });
-}
-const KINDS = 'select, input[type="date"], input[type="time"], input[list]';
-const done = /* @__PURE__ */ new WeakSet();
-function upgrade(root) {
-  if (root.nodeType !== 1) return;
-  for (const el of [root, ...root.querySelectorAll(KINDS)]) {
-    if (!el.matches(KINDS) || done.has(el) || !el.parentNode) continue;
-    done.add(el);
-    if (el.tagName === "SELECT") upgradeSelect(el);
-    else if (el.hasAttribute("list")) upgradeSuggest(el);
-    else upgradeWhen(el);
-  }
-}
-upgrade(document.body);
-new MutationObserver((records) => {
-  for (const r of records) for (const node of r.addedNodes) upgrade(node);
-  if (pop && !pop.anchor.isConnected) closePop();
-}).observe(document.body, { childList: true, subtree: true });
-function ask(title, yes = "Yes") {
-  return new Promise((resolve) => {
-    let o;
-    const onKey2 = (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        o.close();
-      }
-    };
-    const no = h("button", { type: "button", class: "btn btn-outline", onclick: () => o.close() }, "Cancel");
-    const go = h("button", { type: "button", class: "btn " + (/^(Delete|Remove)$/.test(yes) ? "btn-danger" : "btn-primary"), onclick: () => {
-      resolve(true);
-      o.close();
-    } }, yes);
-    o = overlay(title, h("div", { class: "ui-ask" }, no, go), { onClose: () => {
-      document.removeEventListener("keydown", onKey2, true);
-      resolve(false);
-    } });
-    o.box.classList.add("ui-ask-overlay");
-    document.addEventListener("keydown", onKey2, true);
-    no.focus();
-  });
-}
-function note(text) {
-  var _a2;
-  (_a2 = document.querySelector(".ui-note")) == null ? void 0 : _a2.remove();
-  const el = h("div", { class: "ui-note", role: "status" }, text);
-  document.body.append(el);
-  setTimeout(() => el.remove(), 3500);
-}
 const TARGET = '[data-tip], [title], [aria-label]:is(button, a, input), [role="button"][aria-label]';
 const HOVER_MS = 350, PRESS_MS = 450, LINGER_MS = 1600, MOVE_PX = 10;
 const tip = document.createElement("div");
@@ -5646,7 +6174,7 @@ tip.className = "ui-tip";
 tip.setAttribute("role", "tooltip");
 tip.hidden = true;
 document.body.append(tip);
-let owner = null, timer$1 = 0, press = null, swallow = false;
+let owner = null, timer = 0, press = null, swallow = false;
 function textOf(el) {
   const title = el.getAttribute("title");
   if (title) {
@@ -5657,11 +6185,11 @@ function textOf(el) {
   return el.getAttribute("data-tip") || el.getAttribute("aria-label") || "";
 }
 function hide() {
-  clearTimeout(timer$1);
+  clearTimeout(timer);
   tip.hidden = true;
   owner = null;
 }
-function show$1(el, touch) {
+function show(el, touch) {
   var _a2;
   const text = textOf(el);
   if (!text || !el.isConnected) return;
@@ -5675,8 +6203,8 @@ function show$1(el, touch) {
   tip.style.top = (above > 4 ? above : a.bottom + 8) + "px";
 }
 function later(el, ms) {
-  clearTimeout(timer$1);
-  timer$1 = setTimeout(() => show$1(el), ms);
+  clearTimeout(timer);
+  timer = setTimeout(() => show(el), ms);
 }
 const targetOf = (node) => node instanceof Element ? node.closest(TARGET) : null;
 document.addEventListener("pointerover", (e) => {
@@ -5702,7 +6230,7 @@ document.addEventListener("focusout", hide);
 document.addEventListener("pointerdown", (e) => {
   swallow = false;
   if (e.pointerType !== "touch") {
-    clearTimeout(timer$1);
+    clearTimeout(timer);
     tip.hidden = true;
     return;
   }
@@ -5711,16 +6239,16 @@ document.addEventListener("pointerdown", (e) => {
   if (!el || el.matches("input, textarea")) return;
   textOf(el);
   press = { x: e.clientX, y: e.clientY };
-  timer$1 = setTimeout(() => {
+  timer = setTimeout(() => {
     swallow = true;
-    show$1(el, true);
+    show(el, true);
   }, PRESS_MS);
 }, true);
 function release() {
   if (!press) return;
   press = null;
-  clearTimeout(timer$1);
-  if (!tip.hidden) timer$1 = setTimeout(hide, LINGER_MS);
+  clearTimeout(timer);
+  if (!tip.hidden) timer = setTimeout(hide, LINGER_MS);
 }
 document.addEventListener("pointerup", release, true);
 document.addEventListener("pointercancel", release, true);
@@ -5744,440 +6272,6 @@ document.addEventListener("click", (e) => {
 document.addEventListener("contextmenu", (e) => {
   if (press && targetOf(e.target)) e.preventDefault();
 }, true);
-const CARD_W = 132, CARD_H = 186, GAP_X = 18, GAP_Y = 62;
-const SVG = "http://www.w3.org/2000/svg";
-const LINE_COLOURS = ["#e3bd82", "#8fc4a8", "#9db8e0", "#e39db2", "#c9b0e8"];
-const BIG = 150;
-const LOOKS = [["tree", "sitemap", "Tree grows"], ["screens", "table-cells", "Screens"], ["line", "arrow-down-long", "My line"], ["all", "play", "Play all"]];
-const icon = (name) => h("i", { class: "fas fa-" + name, "aria-hidden": "true" });
-const cut = (text, n) => {
-  const t = String(text || "").trim().split("\n")[0];
-  return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
-};
-const yearOf = (s) => {
-  var _a2;
-  return (_a2 = /^\d{4}/.exec(s || "")) == null ? void 0 : _a2[0];
-};
-let X$1 = null, box = null, stage, head, bar, playBtn, soundBtn;
-let scenes = [], at = 0, playing = false, timer = 0, left = 0, since = 0;
-function years(p) {
-  const born = yearOf(p.dob), died = yearOf(p.dod);
-  return born && died ? `${born} – ${died}` : born ? `Born ${born}` : died ? `Died ${died}` : "";
-}
-function face(p) {
-  const pic = p.image && readLocal().cardPics !== false;
-  return h("div", { class: "mv-face" }, pic ? h("img", { alt: "", "data-picture": p.image }) : null, h("i", { class: "fas fa-user", hidden: !!pic }));
-}
-function card(p, extra = "") {
-  const show2 = readLocal();
-  const story = show2.cardNotes === false ? "" : cut(p.story || p.notes, 90);
-  const when2 = years(p);
-  return h(
-    "div",
-    { class: `mv-card ${String(p.gender || "").toLowerCase()} ${extra}`.trim() },
-    face(p),
-    h("strong", {}, p.name || "Unnamed"),
-    when2 ? h("span", { class: "mv-years" }, when2) : null,
-    story ? h("small", {}, story) : null
-  );
-}
-function parentsOf(kid) {
-  const couple2 = kid.parent.couple;
-  const other = kid.from ? couple2[kid.from] : couple2.find((p) => p.serial != null && p.serial === kid.person.coParent);
-  return other ? [couple2[0], other] : [couple2[0]];
-}
-const chip = (p) => h("span", { class: `mv-parent ${String(p.gender || "").toLowerCase()}` }, face(p), h("b", {}, p.name || "Unnamed"));
-const storyTime = (people) => people.some((p) => p.story || p.notes) ? 1400 : 0;
-function layout(root, cols, rows) {
-  const size = (person) => {
-    const couple2 = [person, ...person.spouses || []];
-    const own = couple2.length * CARD_W + (couple2.length - 1) * 8;
-    const kids = couple2.flatMap((p, mother) => (p.children || []).map((c) => ({ ...size(c), from: mother })));
-    const node = { person, couple: couple2, own, kids, blocks: [] };
-    let leaves = null;
-    for (const kid of node.kids) {
-      if (kid.kids.length) {
-        node.blocks.push({ items: [kid], w: kid.w, h: kid.h });
-        leaves = null;
-        continue;
-      }
-      if ((leaves == null ? void 0 : leaves.from) !== kid.from) node.blocks.push(leaves = { items: [], grid: true, from: kid.from });
-      leaves.items.push(kid);
-    }
-    for (const block of node.blocks.filter((x) => x.grid)) {
-      const per = Math.max(1, Math.min(cols, Math.ceil(Math.sqrt(block.items.length * 2))));
-      const lines = Array.from({ length: Math.ceil(block.items.length / per) }, (_, i) => block.items.slice(i * per, (i + 1) * per));
-      block.pages = Array.from({ length: Math.ceil(lines.length / rows) }, (_, i) => lines.slice(i * rows, (i + 1) * rows));
-      const width = (r) => r.reduce((sum, k) => sum + k.own + GAP_X, -GAP_X);
-      block.w = Math.max(...lines.map(width));
-      block.h = Math.min(lines.length, rows) * (CARD_H + GAP_Y) - GAP_Y;
-    }
-    node.kidsW = node.blocks.reduce((sum, x) => sum + x.w + GAP_X, -GAP_X);
-    node.w = Math.max(own, node.kidsW);
-    node.h = CARD_H + (node.blocks.length ? GAP_Y + Math.max(...node.blocks.map((x) => x.h)) : 0);
-    return node;
-  };
-  const top = size(root);
-  const place2 = (node, x, y) => {
-    node.x = x + (node.w - node.own) / 2;
-    node.y = y;
-    let bx = x + (node.w - node.kidsW) / 2;
-    const ky = y + CARD_H + GAP_Y;
-    for (const block of node.blocks) {
-      if (!block.grid) place2(block.items[0], bx, ky);
-      else block.pages.forEach((page, p) => page.forEach((row, i) => {
-        let rx = bx + (block.w - row.reduce((sum, k) => sum + k.own + GAP_X, -GAP_X)) / 2;
-        for (const kid of row) {
-          place2(kid, rx, ky + i * (CARD_H + GAP_Y));
-          kid.turn = { block, page: p };
-          rx += kid.own + GAP_X;
-        }
-      }));
-      bx += block.w + GAP_X;
-    }
-    for (const kid of node.kids) kid.parent = node;
-  };
-  place2(top, 0, 0);
-  return top;
-}
-const frame = (nodes) => ({
-  l: Math.min(...nodes.map((u) => u.x)),
-  r: Math.max(...nodes.map((u) => u.x + u.own)),
-  t: Math.min(...nodes.map((u) => u.y)),
-  b: Math.max(...nodes.map((u) => u.y + CARD_H))
-});
-const withParents = (kids) => [.../* @__PURE__ */ new Set([...kids, ...kids.map((k) => k.parent).filter(Boolean)])];
-const scaleFor = (f, W, H) => Math.min((W - 24) / (f.r - f.l), (H - 24) / (f.b - f.t), 1.35);
-function treeScenes(root) {
-  box.classList.add("mv-tree");
-  const W = stage.clientWidth, H = stage.clientHeight;
-  const least = Math.min(W > 900 ? 0.8 : X$1.members().length > BIG ? 0.5 : 0.6, (H - 24) / (2 * CARD_H + GAP_Y));
-  const cols = Math.max(2, Math.floor(W / 0.7 / (CARD_W + GAP_X)));
-  const shownAt = Math.max(least, Math.min(1.35, (W - 24) / (cols * (CARD_W + GAP_X) - GAP_X)));
-  const top = layout(root, cols, Math.max(1, Math.floor(((H - 24) / Math.min(shownAt, Math.max(least, 0.7)) - CARD_H) / (CARD_H + GAP_Y))));
-  const room = Math.min(least, Math.max(0.48, (W - 24) / top.own));
-  const fits = (kids) => scaleFor(frame(kids), W, H) >= room;
-  const samePage = (a, b) => {
-    var _a2, _b, _c, _d, _e, _f;
-    return !a.turn && !b.turn || ((_a2 = a.turn) == null ? void 0 : _a2.block) === ((_b = b.turn) == null ? void 0 : _b.block) && ((_c = a.turn) == null ? void 0 : _c.page) === ((_d = b.turn) == null ? void 0 : _d.page) || ((_e = a.turn) == null ? void 0 : _e.block) !== ((_f = b.turn) == null ? void 0 : _f.block);
-  };
-  const steps = [{ kids: [top], gen: 1 }];
-  for (let gen = 2, level = [top]; level.length; gen++) {
-    let open = null;
-    for (const node of level) for (const kid of node.kids) {
-      if (open && open.kids.every((k) => samePage(k, kid)) && new Set([...open.kids, kid].map((k) => parentsOf(k).map((p) => p.serial).join())).size <= 2 && fits(withParents([...open.kids, kid]))) open.kids.push(kid);
-      else steps.push(open = { kids: [kid], gen });
-    }
-    level = level.flatMap((n) => n.kids);
-  }
-  const lines = document.createElementNS(SVG, "svg");
-  lines.setAttribute("class", "mv-lines");
-  const world = h("div", { class: "mv-world" }, lines);
-  const shown = [];
-  steps.forEach((step, i) => {
-    for (const kid of step.kids) {
-      const unit = h("div", { class: "mv-unit", style: `left:${kid.x}px;top:${kid.y}px` }, kid.couple.map((p, n) => card(p, n ? "spouse" : "")));
-      world.append(unit);
-      shown.push([unit, i, kid]);
-      if (!kid.parent) continue;
-      const page = kid.turn && kid.turn.block.pages[kid.turn.page];
-      const stacked = page && page.length > 1;
-      if (stacked && page[0][0] !== kid) continue;
-      const couple2 = kid.parent.couple.length;
-      const fromX = kid.parent.x + kid.from * (CARD_W + 8) + CARD_W / 2;
-      const bus = kid.parent.y + CARD_H + (couple2 > 2 ? 12 + kid.from * Math.min(12, 40 / (couple2 - 1)) : GAP_Y / 2);
-      const colour = couple2 > 2 ? LINE_COLOURS[kid.from % LINE_COLOURS.length] : "";
-      let toX = kid.x + CARD_W / 2, toY = kid.y;
-      const draw = (tag, attrs) => {
-        const el = document.createElementNS(SVG, tag);
-        for (const [key, value2] of Object.entries(attrs)) el.setAttribute(key, value2);
-        if (colour) el.style.stroke = colour;
-        lines.append(el);
-        shown.push([el, i, kid]);
-      };
-      if (stacked) {
-        const f = frame(page.flat());
-        draw("rect", { x: f.l - 7, y: f.t - 7, width: f.r - f.l + 14, height: f.b - f.t + 14, rx: 24, pathLength: 1 });
-        toX = (f.l + f.r) / 2;
-        toY = f.t - 7;
-      }
-      draw("path", { d: `M${fromX} ${kid.parent.y + CARD_H} V${bus} H${toX} V${toY}`, pathLength: 1 });
-    }
-  });
-  const pace = Math.max(1500, Math.min(3e3, 18e4 / steps.length));
-  return steps.map((step, i) => {
-    return {
-      title: `Generation ${step.gen}`,
-      parents: [...new Set(step.kids.filter((k) => k.parent).flatMap(parentsOf))],
-      // a shared father shows once
-      ms: pace + (steps.length > 80 ? 0 : storyTime(step.kids.flatMap((k) => k.couple))),
-      draw() {
-        if (world.parentNode !== stage) stage.replaceChildren(world);
-        world.getBoundingClientRect();
-        const turns = /* @__PURE__ */ new Map();
-        steps.slice(0, i + 1).forEach((s2) => s2.kids.forEach((k) => {
-          if (k.turn) turns.set(k.turn.block, k.turn.page);
-        }));
-        for (const [el, when2, kid] of shown) el.classList.toggle("on", when2 <= i && (!kid.turn || turns.get(kid.turn.block) === kid.turn.page));
-        const W2 = stage.clientWidth, H2 = stage.clientHeight;
-        let f = frame(withParents(step.kids));
-        if (scaleFor(f, W2, H2) < room * 0.85) f = frame(step.kids);
-        const s = Math.max(room * 0.85, scaleFor(f, W2, H2));
-        world.style.transform = `translate(${W2 / 2 - (f.l + f.r) / 2 * s}px, ${H2 / 2 - (f.t + f.b) / 2 * s}px) scale(${s})`;
-      }
-    };
-  });
-}
-function screenScenes(members) {
-  const zoom = members.length > BIG ? 0.75 : 1;
-  const cols = Math.max(2, Math.floor((stage.clientWidth - 16) / zoom / (CARD_W + 10)));
-  const rows = Math.max(1, Math.floor((stage.clientHeight - 16) / zoom / (CARD_H + 10)));
-  const fit = cols * rows;
-  const byGen = /* @__PURE__ */ new Map();
-  for (const m of members) (byGen.get(m.generation) || byGen.set(m.generation, []).get(m.generation)).push(X$1.person(m.path));
-  const pages = [...byGen].sort((a, b) => a[0] - b[0]).flatMap(([gen, people]) => Array.from({ length: Math.ceil(people.length / fit) }, (_, i) => ({ gen, total: people.length, people: people.slice(i * fit, (i + 1) * fit) })));
-  const pace = Math.max(2500, Math.min(4e3, 18e4 / pages.length));
-  return pages.map((page) => ({
-    title: `Generation ${page.gen}`,
-    sub: `${page.total} ${page.total === 1 ? "person" : "people"}`,
-    ms: pace + storyTime(page.people),
-    draw() {
-      stage.replaceChildren(h("div", { class: "mv-grid", style: `zoom:${zoom}` }, page.people.map((p, i) => {
-        const c = card(p, "in");
-        c.style.animationDelay = Math.min(i * 90, 900) + "ms";
-        return c;
-      })));
-    }
-  }));
-}
-function lineScenes(path) {
-  const parts2 = path.split(".");
-  const chain = parts2.map((_, i) => parts2.slice(0, i + 1).join(".")).map((p) => X$1.person(p)).filter(Boolean);
-  return chain.map((p, i) => ({
-    title: i === chain.length - 1 ? p.name || "Unnamed" : "My line",
-    sub: `${i + 1} of ${chain.length}`,
-    ms: 3e3 + storyTime([p]),
-    draw() {
-      stage.replaceChildren(h("div", { class: "mv-one" }, card(p, "big in")));
-    }
-  }));
-}
-const SOUND_KEY = "fam_movie_sound";
-const CHORDS = [[220, 261.6, 329.6], [174.6, 220, 261.6], [261.6, 329.6, 392], [196, 246.9, 293.7]];
-const soundOn = () => {
-  try {
-    return localStorage.getItem(SOUND_KEY) !== "off";
-  } catch (e) {
-    return true;
-  }
-};
-let audio = null, master = null, loop = 0, nextAt = 0, chord = 0;
-function tone(freq, start, length, volume, type) {
-  const osc = audio.createOscillator(), gain = audio.createGain();
-  osc.type = type;
-  osc.frequency.value = freq;
-  gain.gain.setValueAtTime(0, start);
-  gain.gain.linearRampToValueAtTime(volume, start + length * 0.3);
-  gain.gain.linearRampToValueAtTime(0, start + length);
-  osc.connect(gain).connect(master);
-  osc.start(start);
-  osc.stop(start + length);
-}
-function schedule() {
-  while (nextAt < audio.currentTime + 1.5) {
-    const notes = CHORDS[chord++ % CHORDS.length];
-    for (const f of notes) tone(f, nextAt, 5, 0.05, "sine");
-    tone(notes[0] / 2, nextAt, 5, 0.06, "triangle");
-    notes.forEach((f, i) => tone(f * 2, nextAt + 0.4 + i, 1.8, 0.025, "sine"));
-    nextAt += 4;
-  }
-}
-function startMusic() {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  if (!audio) {
-    audio = new Ctx();
-    master = audio.createGain();
-    const soft = audio.createBiquadFilter();
-    soft.type = "lowpass";
-    soft.frequency.value = 1400;
-    master.connect(soft).connect(audio.destination);
-    master.gain.value = soundOn() ? 1 : 0;
-    nextAt = 0.1;
-    chord = 0;
-    loop = setInterval(schedule, 400);
-  }
-  audio.resume();
-}
-function stopMusic() {
-  clearInterval(loop);
-  audio == null ? void 0 : audio.close();
-  audio = master = null;
-}
-function showSound() {
-  const on2 = soundOn();
-  soundBtn.replaceChildren(icon(on2 ? "volume-high" : "volume-xmark"));
-  soundBtn.title = on2 ? "Sound off" : "Sound on";
-  soundBtn.setAttribute("aria-label", soundBtn.title);
-  if (master) master.gain.value = on2 ? 1 : 0;
-}
-function setPlaying(on2) {
-  clearTimeout(timer);
-  if (playing) left = Math.max(400, left - (Date.now() - since));
-  playing = on2;
-  if (on2) {
-    since = Date.now();
-    timer = setTimeout(next, left);
-    audio == null ? void 0 : audio.resume();
-  } else audio == null ? void 0 : audio.suspend();
-  playBtn.replaceChildren(icon(on2 ? "pause" : "play"));
-  playBtn.title = on2 ? "Pause" : "Play";
-  playBtn.setAttribute("aria-label", playBtn.title);
-}
-function show(i) {
-  var _a2;
-  at = Math.max(0, Math.min(i, scenes.length - 1));
-  const scene = scenes[at];
-  head.replaceChildren(
-    h("h2", {}, scene.title),
-    ...scene.sub ? [h("p", {}, scene.sub)] : [],
-    ...((_a2 = scene.parents) == null ? void 0 : _a2.length) ? [h("div", { class: "mv-parents" }, scene.parents.map(chip))] : []
-  );
-  scene.draw();
-  hydratePictures(box);
-  bar.style.width = (at + 1) / scenes.length * 100 + "%";
-  left = scene.ms;
-  if (playing) {
-    clearTimeout(timer);
-    since = Date.now();
-    timer = setTimeout(next, left);
-  }
-}
-function next() {
-  if (at < scenes.length - 1) return show(at + 1);
-  setPlaying(false);
-  left = 0;
-}
-function toggle() {
-  if (!scenes.length) return;
-  if (!playing && at === scenes.length - 1 && left <= 400) {
-    playing = false;
-    show(0);
-  }
-  setPlaying(!playing);
-}
-function play(look, linePath) {
-  box.classList.remove("choosing");
-  const data2 = X$1.doc();
-  const make = {
-    tree: () => treeScenes(data2.rootPerson),
-    screens: () => screenScenes(X$1.members()),
-    line: () => linePath ? lineScenes(linePath) : []
-  };
-  scenes = look === "all" ? [...make.tree(), ...make.screens(), ...make.line()] : make[look]();
-  startMusic();
-  playing = false;
-  at = 0;
-  show(0);
-  setPlaying(true);
-  playBtn.focus();
-}
-function choose(look) {
-  var _a2;
-  const me = (_a2 = X$1.me()) == null ? void 0 : _a2.path;
-  if (look !== "line" && look !== "all") return play(look);
-  if (me) return play(look, me);
-  const select = h("select", { class: "auth-input", "aria-label": "Person" }, X$1.members().map((m) => h("option", { value: m.path }, `${m.name || "Unnamed"} #${m.serial ?? ""}`)));
-  stage.replaceChildren(h(
-    "div",
-    { class: "mv-menu" },
-    h("h3", {}, "Whose line?"),
-    select,
-    h("button", { type: "button", class: "auth-btn", onclick: () => play(look, select.value) }, "Play")
-  ));
-}
-function menu() {
-  setPlaying(false);
-  stopMusic();
-  scenes = [];
-  box.classList.remove("mv-tree");
-  box.classList.add("choosing");
-  head.replaceChildren(h("h2", {}, X$1.doc().familyName || "Family"));
-  stage.replaceChildren(h("div", { class: "mv-menu" }, LOOKS.map(([key, ic, label]) => h("button", { type: "button", class: "mv-look", "data-look": key, onclick: () => choose(key) }, icon(ic), h("span", {}, label)))));
-  stage.querySelector("button").focus();
-}
-function onKey(e) {
-  var _a2, _b;
-  if (document.querySelector(".ui-pop")) return;
-  const act = { Escape: closeMovie, " ": toggle, ArrowRight: () => scenes.length && show(at + 1), ArrowLeft: () => scenes.length && show(at - 1) }[e.key];
-  if (!act || e.key === " " && ((_b = (_a2 = e.target).closest) == null ? void 0 : _b.call(_a2, "button"))) return;
-  e.preventDefault();
-  e.stopPropagation();
-  act();
-}
-const onHide = () => {
-  if (document.hidden && playing) setPlaying(false);
-};
-const onResize = () => {
-  if (scenes.length) scenes[at].draw();
-  hydratePictures(stage);
-};
-function closeMovie() {
-  if (!box) return;
-  setPlaying(false);
-  stopMusic();
-  document.removeEventListener("keydown", onKey, true);
-  document.removeEventListener("visibilitychange", onHide);
-  window.removeEventListener("resize", onResize);
-  box.remove();
-  box = null;
-  document.body.classList.remove("mv-open");
-}
-function openMovie(hooks) {
-  var _a2;
-  X$1 = hooks;
-  if (box || !((_a2 = X$1.doc()) == null ? void 0 : _a2.rootPerson)) return;
-  const button = (ic, tip2, onclick) => h("button", { type: "button", class: "mv-btn", title: tip2, "aria-label": tip2, onclick }, icon(ic));
-  head = h("div", { class: "mv-head" });
-  stage = h("div", { class: "mv-stage", onclick: (e) => {
-    if (scenes.length && !e.target.closest("button")) toggle();
-  } });
-  bar = h("i");
-  playBtn = button("play", "Play", toggle);
-  soundBtn = button("volume-high", "Sound off", () => {
-    try {
-      localStorage.setItem(SOUND_KEY, soundOn() ? "off" : "on");
-    } catch (e) {
-    }
-    showSound();
-  });
-  box = h(
-    "div",
-    { class: "movie", role: "dialog", "aria-modal": "true", "aria-label": "Family movie" },
-    head,
-    button("xmark", "Close", closeMovie),
-    stage,
-    h(
-      "div",
-      { class: "mv-controls" },
-      button("table-cells-large", "Change look", menu),
-      button("backward-step", "Back", () => show(at - 1)),
-      playBtn,
-      button("forward-step", "Next", () => show(at + 1)),
-      soundBtn,
-      h("div", { class: "mv-bar" }, bar)
-    )
-  );
-  box.children[1].classList.add("mv-close");
-  document.body.append(box);
-  document.body.classList.add("mv-open");
-  document.addEventListener("keydown", onKey, true);
-  document.addEventListener("visibilitychange", onHide);
-  window.addEventListener("resize", onResize);
-  playing = false;
-  showSound();
-  menu();
-}
 let X = null;
 function initExtras(hooks) {
   X = hooks;
@@ -6535,7 +6629,7 @@ function openManage() {
               const r = await api(`/family/${fam}/suggestions/${s.id}/${what}`, "POST", {});
               if (what === "approve" && r.applied) {
                 say(msg, "Applied. Reloading…", false);
-                setTimeout(() => location.reload(), 700);
+                setTimeout(() => reload(), 700);
               } else {
                 say(msg, r.message, false);
                 draw();
@@ -6589,7 +6683,7 @@ function openManage() {
               try {
                 await api(`/family/${fam}/history/${v.id}/restore`, "POST", {});
                 say(msg, "Restored. Reloading…", false);
-                setTimeout(() => location.reload(), 700);
+                setTimeout(() => reload(), 700);
               } catch (err) {
                 say(msg, err.message);
               }
@@ -6700,8 +6794,8 @@ function upcomingPane() {
     if (days >= 0) items.push({ at: at2, days, icon: "champagne-glasses", title: ev.title, sub: [ev.time, ev.place].filter(Boolean).join(" · ") || "Family event", path: null, event: true });
   }
   items.sort((x, y) => x.days - y.days);
-  const shown = items.filter((i) => i.days <= 90);
-  if (!shown.length)
+  const shown2 = items.filter((i) => i.days <= 90);
+  if (!shown2.length)
     return h(
       "div",
       { class: "ov-empty" },
@@ -6712,7 +6806,7 @@ function upcomingPane() {
   const groups = [["Today", (i) => i.days === 0], ["This week", (i) => i.days > 0 && i.days <= 7], ["This month", (i) => i.days > 7 && i.days <= 31], ["Later", (i) => i.days > 31]];
   const out = h("div", { class: "ov-pane" });
   for (const [label, test] of groups) {
-    const g = shown.filter(test);
+    const g = shown2.filter(test);
     if (!g.length) continue;
     out.append(
       h("h3", { class: "ov-h" }, label),
@@ -7062,7 +7156,7 @@ function openSettings(startTab = "local") {
         Object.keys(localStorage).filter((k) => k.startsWith("familyTree")).forEach((k) => localStorage.removeItem(k));
       } catch (err) {
       }
-      location.reload();
+      reload();
     });
     const reset = sureButton("rotate-left", "Reset settings", () => {
       var _a3, _b;
@@ -7313,7 +7407,7 @@ function parseBulk(text, targetGender) {
     if (!raw.trim()) return;
     const line = idx + 1;
     const lead = /^[ \t]*/.exec(raw)[0].replace(/\t/g, "  ").length;
-    const depth = Math.floor(lead / 2);
+    const depth2 = Math.floor(lead / 2);
     let body = raw.trim();
     const spouse = body.startsWith("+");
     if (spouse) body = body.slice(1).trim();
@@ -7332,8 +7426,8 @@ function parseBulk(text, targetGender) {
     if (dobRaw) node.dob = dobRaw;
     let owner2 = null;
     if (spouse) {
-      owner2 = lastAt[depth] || null;
-      if (!owner2 && depth === 0) owner2 = { target: true, spouses: top, gender: targetGender, isTarget: true };
+      owner2 = lastAt[depth2] || null;
+      if (!owner2 && depth2 === 0) owner2 = { target: true, spouses: top, gender: targetGender, isTarget: true };
       if (!owner2) {
         errors.push(`Line ${line}: a + line must come right after the person it belongs to`);
         return;
@@ -7351,17 +7445,17 @@ function parseBulk(text, targetGender) {
         return;
       }
       node.gender = gender;
-      if (depth === 0) top.push(node);
+      if (depth2 === 0) top.push(node);
       else {
-        const parent = lastAt[depth - 1];
+        const parent = lastAt[depth2 - 1];
         if (!parent) {
           errors.push(`Line ${line}: indented too far, there is no parent above it`);
           return;
         }
         parent.children.push(node);
       }
-      lastAt[depth] = node;
-      lastAt.length = depth + 1;
+      lastAt[depth2] = node;
+      lastAt.length = depth2 + 1;
     }
     count++;
   });
@@ -7375,7 +7469,7 @@ function openBulkAdd() {
   const where = h("select", { class: "auth-input" }, ...members.map((m) => h("option", { value: m.path }, `${"· ".repeat(Math.max(0, m.generation - 1))}${m.name || "Unnamed"} #${m.serial}`)));
   const area = h("textarea", { class: "auth-input bulk-area", rows: 9, spellcheck: "false", placeholder: BULK_HELP });
   const preview = h("div", { class: "bulk-preview" });
-  const go = h("button", { class: "auth-btn", type: "submit", disabled: true }, "Add people");
+  const go2 = h("button", { class: "auth-btn", type: "submit", disabled: true }, "Add people");
   const form = h(
     "form",
     { class: "auth-form" },
@@ -7384,7 +7478,7 @@ function openBulkAdd() {
     h("label", { class: "form-label" }, "People (one per line)"),
     area,
     preview,
-    go,
+    go2,
     msg
   );
   const o = overlay("Bulk add people", form);
@@ -7395,8 +7489,8 @@ function openBulkAdd() {
   const refresh = () => {
     var _a3;
     const r = parsed();
-    go.disabled = !r.count || r.errors.length > 0;
-    go.textContent = r.count ? `Add ${pluralize(r.count, "person")}` : "Add people";
+    go2.disabled = !r.count || r.errors.length > 0;
+    go2.textContent = r.count ? `Add ${pluralize(r.count, "person")}` : "Add people";
     preview.replaceChildren(...r.errors.length ? r.errors.slice(0, 6).map((t) => h("div", { class: "bulk-err" }, h("i", { class: "fas fa-triangle-exclamation" }), " " + t)) : r.count ? [h("div", { class: "bulk-ok" }, h("i", { class: "fas fa-circle-check" }), ` ${pluralize(r.count, "person")} ready to add under ${((_a3 = X.person(where.value)) == null ? void 0 : _a3.name) || "this person"}`)] : []);
   };
   area.addEventListener("input", refresh);
@@ -7639,7 +7733,7 @@ function lineageSection(path) {
     const born = (_a2 = parseDate(p.m.dob)) == null ? void 0 : _a2.y, died = (_b = parseDate(p.m.dod)) == null ? void 0 : _b.y;
     return born || died ? h("small", {}, ` ${born || "?"}–${died || ""}`) : null;
   };
-  const go = (p) => h(
+  const go2 = (p) => h(
     "button",
     { type: "button", "data-goto": p.path, onclick: () => {
       var _a2;
@@ -7656,7 +7750,7 @@ function lineageSection(path) {
     h("ol", { class: "ps-shajra" }, ...line.map((x, i) => h(
       "li",
       { class: i === line.length - 1 ? "me" : "" },
-      couple(x).flatMap((p, n) => n ? [h("span", {}, "&"), go(p)] : [go(p)])
+      couple(x).flatMap((p, n) => n ? [h("span", {}, "&"), go2(p)] : [go2(p)])
     ))),
     h("div", { class: "ps-actions" }, copy)
   );
@@ -7799,13 +7893,14 @@ if (currentView === "families") currentView = "relations";
 document.addEventListener("DOMContentLoaded", async function() {
   var _a2;
   document.querySelector(".container").setAttribute("data-view", currentView);
+  initBack(currentView);
   setupSearchAndFilters();
   (_a2 = document.getElementById("displayBtn")) == null ? void 0 : _a2.addEventListener("click", () => openSettings());
   const params = new URLSearchParams(location.search);
   adoptSharedFamily(params.get("family"));
   const signedIn = !!getSession();
   const invited = !signedIn && params.has("signin") ? { name: params.get("name") || "" } : null;
-  if (params.has("signin")) history.replaceState(null, "", location.pathname);
+  if (params.has("signin")) history.replaceState(history.state, "", location.pathname);
   const container = document.querySelector(".container");
   container.setAttribute("role", uiRole());
   if (!signedIn) container.setAttribute("data-public", "");
@@ -8486,7 +8581,7 @@ async function deleteTree() {
   await api(familyPath() + "?base=" + serverDate, "POST", { ...rest, date: Date.now() });
   localStorage.removeItem(localKey());
   localStorage.removeItem(oldKey());
-  location.reload();
+  reload();
 }
 function loadFamilyTree() {
   data = retrieveJsonLocally();
@@ -8498,7 +8593,7 @@ function loadFamilyTree() {
   }
   serverFetch(familyPath()).then((response) => {
     if (response.status === 404 && forgetMissingFamily()) {
-      history.replaceState(null, "", location.pathname);
+      history.replaceState(history.state, "", location.pathname);
       showNoFamily();
       return null;
     }
@@ -8517,7 +8612,7 @@ function loadFamilyTree() {
       if (data && data.rootPerson) {
         localStorage.setItem(oldKey(), JSON.stringify(data));
         localStorage.removeItem(localKey());
-        location.reload();
+        reload();
         return;
       }
       document.getElementById("loadingState").innerHTML = `
@@ -8625,7 +8720,7 @@ function afterTreeLoaded() {
   if (currentView === "overview") renderOverview();
   const params = new URLSearchParams(location.search);
   const shared = params.get("person");
-  if (params.has("person") || params.has("family")) history.replaceState(null, "", location.pathname);
+  if (params.has("person") || params.has("family")) history.replaceState(history.state, "", location.pathname);
   if (shared) {
     const path = pathBySerial(shared);
     if (path) {
@@ -9138,12 +9233,12 @@ function getRelationIndex() {
   [...sib.keys()].forEach((start) => {
     if (seen2.has(start)) return;
     const group2 = /* @__PURE__ */ new Set();
-    const stack = [start];
-    while (stack.length) {
-      const s = stack.pop();
+    const stack2 = [start];
+    while (stack2.length) {
+      const s = stack2.pop();
       if (group2.has(s)) continue;
       group2.add(s);
-      (sib.get(s) || []).forEach((n) => stack.push(n));
+      (sib.get(s) || []).forEach((n) => stack2.push(n));
     }
     group2.forEach((s) => {
       seen2.add(s);
@@ -9336,8 +9431,8 @@ async function goToPinned(serial) {
   if (back) back.style.display = "none";
 }
 (_a = document.getElementById("pinnedBar")) == null ? void 0 : _a.addEventListener("click", (e) => {
-  const go = e.target.closest(".pin-go");
-  if (go) goToPinned(+go.dataset.serial);
+  const go2 = e.target.closest(".pin-go");
+  if (go2) goToPinned(+go2.dataset.serial);
   const x = e.target.closest(".pin-x");
   if (x) togglePin(+x.dataset.pin);
 });
@@ -9890,7 +9985,7 @@ function closeModal() {
   var _a2;
   if (startingTree && !((_a2 = data == null ? void 0 : data.rootPerson) == null ? void 0 : _a2.name)) {
     startingTree = false;
-    location.reload();
+    reload();
     return;
   }
   startingTree = false;
@@ -10186,7 +10281,7 @@ function uploadDataToServer(whole) {
     if (response.status === 409) {
       localStorage.removeItem(localKey());
       note("Changed, reloading");
-      setTimeout(() => location.reload(), 1500);
+      setTimeout(() => reload(), 1500);
       return new Promise(() => {
       });
     }
