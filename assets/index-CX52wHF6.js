@@ -5782,18 +5782,18 @@ function card(p, extra = "") {
   );
 }
 function parentsOf(kid) {
-  const couple = kid.parent.couple;
-  const other = kid.from ? couple[kid.from] : couple.find((p) => p.serial != null && p.serial === kid.person.coParent);
-  return other ? [couple[0], other] : [couple[0]];
+  const couple2 = kid.parent.couple;
+  const other = kid.from ? couple2[kid.from] : couple2.find((p) => p.serial != null && p.serial === kid.person.coParent);
+  return other ? [couple2[0], other] : [couple2[0]];
 }
 const chip = (p) => h("span", { class: `mv-parent ${String(p.gender || "").toLowerCase()}` }, face(p), h("b", {}, p.name || "Unnamed"));
 const storyTime = (people) => people.some((p) => p.story || p.notes) ? 1400 : 0;
 function layout(root, cols, rows) {
   const size = (person) => {
-    const couple = [person, ...person.spouses || []];
-    const own = couple.length * CARD_W + (couple.length - 1) * 8;
-    const kids = couple.flatMap((p, mother) => (p.children || []).map((c) => ({ ...size(c), from: mother })));
-    const node = { person, couple, own, kids, blocks: [] };
+    const couple2 = [person, ...person.spouses || []];
+    const own = couple2.length * CARD_W + (couple2.length - 1) * 8;
+    const kids = couple2.flatMap((p, mother) => (p.children || []).map((c) => ({ ...size(c), from: mother })));
+    const node = { person, couple: couple2, own, kids, blocks: [] };
     let leaves = null;
     for (const kid of node.kids) {
       if (kid.kids.length) {
@@ -5883,10 +5883,10 @@ function treeScenes(root) {
       const page = kid.turn && kid.turn.block.pages[kid.turn.page];
       const stacked = page && page.length > 1;
       if (stacked && page[0][0] !== kid) continue;
-      const couple = kid.parent.couple.length;
+      const couple2 = kid.parent.couple.length;
       const fromX = kid.parent.x + kid.from * (CARD_W + 8) + CARD_W / 2;
-      const bus = kid.parent.y + CARD_H + (couple > 2 ? 12 + kid.from * Math.min(12, 40 / (couple - 1)) : GAP_Y / 2);
-      const colour = couple > 2 ? LINE_COLOURS[kid.from % LINE_COLOURS.length] : "";
+      const bus = kid.parent.y + CARD_H + (couple2 > 2 ? 12 + kid.from * Math.min(12, 40 / (couple2 - 1)) : GAP_Y / 2);
+      const colour = couple2 > 2 ? LINE_COLOURS[kid.from % LINE_COLOURS.length] : "";
       let toX = kid.x + CARD_W / 2, toY = kid.y;
       const draw = (tag, attrs) => {
         const el = document.createElementNS(SVG, tag);
@@ -6338,7 +6338,7 @@ function openPerson(path) {
   };
   const cmpBtn = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-code-compare" }), " Compare");
   cmpBtn.onclick = () => openCompare(path);
-  const actions = [meBtn, treeBtn, shareBtn, cmpBtn];
+  const actions = [treeBtn, cmpBtn, shareBtn, meBtn];
   if (X.canEditPerson(m)) {
     const file = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
     const add = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-camera" }), " Add pictures");
@@ -6374,7 +6374,7 @@ function openPerson(path) {
     actions.push(link);
   }
   if (X.isReader() && featureOn("suggest")) {
-    const sg = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-pen" }), " Suggest a correction");
+    const sg = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-pen" }), " Suggest fix");
     sg.onclick = () => openSuggest(m);
     actions.push(sg);
   }
@@ -6465,7 +6465,7 @@ function openSuggest(m) {
     h("button", { class: "auth-btn", type: "submit" }, "Send suggestion"),
     msg
   );
-  const o = overlay("Suggest a correction", form);
+  const o = overlay("Suggest fix", form);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -6669,6 +6669,8 @@ function renderOverview() {
     if (row && row.dataset.open) openPerson(row.dataset.open);
     const place2 = e.target.closest("[data-place]");
     if (place2) searchFor(place2.dataset.place);
+    const stat = e.target.closest("[data-filter]");
+    if (stat) X.filterBy(stat.dataset.filter, stat.dataset.value);
   };
 }
 const personRow = (cls, path, ...kids) => h("button", { type: "button", class: cls, "data-open": path }, ...kids);
@@ -6763,8 +6765,17 @@ function statsPane() {
   const places = [...placeCount.entries()].sort((a, b) => b[1] - a[1]);
   const withPhotos = rows.filter((r) => r.p.image || Array.isArray(r.p.photos) && r.p.photos.length).length;
   const withStory = rows.filter((r) => String(r.p.story || "").trim()).length;
-  const male = rows.filter((r) => r.m.gender === "Male").length;
-  const female = rows.filter((r) => r.m.gender === "Female").length;
+  const filterCard = (title, field2, type, values) => {
+    const counts = values.map((v) => [v, rows.filter((r) => r.m[field2] === v).length]).filter(([, n]) => n);
+    const max = Math.max(1, ...counts.map(([, n]) => n));
+    return counts.length ? h("section", { class: "ov-card" }, h("h3", {}, title), ...counts.map(([v, n]) => h(
+      "button",
+      { type: "button", class: "ov-bar ov-bar-btn", "data-filter": type, "data-value": v, title: "Show people" },
+      h("span", { class: "ov-bar-l" }, v),
+      h("span", { class: "ov-bar-t" }, h("span", { class: "ov-bar-f " + v.toLowerCase(), style: `width:${Math.max(4, n / max * 100)}%` })),
+      h("span", { class: "ov-bar-n" }, String(n))
+    ))) : null;
+  };
   const tile = (icon2, value2, label, path) => (path ? personRow : (c, p, ...k) => h("div", { class: c }, ...k))(
     "ov-tile",
     path,
@@ -6789,7 +6800,6 @@ function statsPane() {
       tile("layer-group", gens.length, "generations"),
       tile("seedling", alive, "living"),
       tile("dove", gone.length, "passed away"),
-      tile("mars-and-venus", `${male}/${female}`, "male / female"),
       avgKids ? tile("baby", avgKids, "children per parent") : null,
       avgLife != null ? tile("hourglass-half", avgLife, "average lifespan (years)") : null,
       tile("images", withPhotos, "with pictures"),
@@ -6803,6 +6813,8 @@ function statsPane() {
       livingAged.length > 1 ? personRow("ov-row", livingAged[livingAged.length - 1].m.path, h("span", { class: "ov-ico" }, h("i", { class: "fas fa-baby" })), h("span", { class: "ov-main" }, h("strong", {}, livingAged[livingAged.length - 1].p.name || "Unnamed"), h("small", {}, `Youngest, ${livingAged[livingAged.length - 1].age}`))) : null,
       longest ? personRow("ov-row", longest.m.path, h("span", { class: "ov-ico" }, h("i", { class: "fas fa-hourglass-end" })), h("span", { class: "ov-main" }, h("strong", {}, longest.p.name || "Unnamed"), h("small", {}, `Longest life, ${longest.age} years`))) : null
     ) : null,
+    filterCard("Gender", "gender", "gender", ["Male", "Female"]),
+    filterCard("Marital status", "maritalStatus", "marital", ["Married", "Single", "Widowed", "Divorced", "Separated"]),
     h("section", { class: "ov-card" }, h("h3", {}, "People per generation"), ...gens.map(([g, n]) => bar2("Gen " + g, n, maxGen))),
     rels.length ? h("section", { class: "ov-card" }, h("h3", {}, "Religion"), ...rels.slice(0, 6).map(([k, n]) => bar2(k, n, rels[0][1]))) : null,
     places.length ? h("section", { class: "ov-card" }, h("h3", {}, "Where the family lives"), ...places.slice(0, 8).map(([k, n]) => h(
@@ -7073,7 +7085,11 @@ function openSettings(startTab = "local") {
         segRow("Theme", null, [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], l.theme, (v) => save("theme", v)),
         segRow("Text size", null, [["normal", "Normal"], ["large", "Large"], ["xlarge", "XL"]], l.text, (v) => save("text", v)),
         segRow("Relation words", null, [["default", "Default"], ["english", "English"], ["local", "Urdu"]], l.terms, (v) => save("terms", v)),
-        selectRow("Date format", null, [["default", "Default"], ...DATE_CHOICES], l.dateFormat, (v) => save("dateFormat", v))
+        selectRow("Date format", null, [["default", "Default"], ...DATE_CHOICES], l.dateFormat, (v) => save("dateFormat", v)),
+        switches(
+          switchRow("Compact cards", null, !!l.compact, (on2) => save("compact", on2)),
+          switchRow("Less motion", null, effective("motion") === "reduce", (on2) => save("motion", on2 ? "reduce" : "normal"))
+        )
       ),
       group(
         "Startup",
@@ -7086,9 +7102,7 @@ function openSettings(startTab = "local") {
         switchRow("Contacts", null, l.cardContact !== false, (on2) => save("cardContact", on2)),
         switchRow("Address", null, l.cardAddress !== false, (on2) => save("cardAddress", on2)),
         switchRow("Notes", null, l.cardNotes !== false, (on2) => save("cardNotes", on2)),
-        switchRow("Serial number", null, l.cardSerial !== false, (on2) => save("cardSerial", on2)),
-        switchRow("Compact cards", null, !!l.compact, (on2) => save("compact", on2)),
-        switchRow("Less motion", null, effective("motion") === "reduce", (on2) => save("motion", on2 ? "reduce" : "normal"))
+        switchRow("Serial number", null, l.cardSerial !== false, (on2) => save("cardSerial", on2))
       )),
       group(
         "This device",
@@ -7577,23 +7591,37 @@ function ancestry(path) {
   return chain;
 }
 function shajraEntries(path) {
-  const chain = ancestry(path);
   const out = [];
-  chain.forEach((c, i) => {
-    if (c.kind === "spouse") return;
-    const prev = chain[i - 1];
-    const co = prev && prev.kind === "spouse" ? X.person(prev.path) : null;
-    out.push({ path: c.path, m: X.person(c.path), co });
-  });
-  return out.filter((x) => x.m);
+  let under = null;
+  for (const c of ancestry(path)) {
+    const m = X.person(c.path);
+    if (!m) continue;
+    if (c.kind === "spouse") {
+      under = { path: c.path, m };
+      continue;
+    }
+    const parent = out[out.length - 1];
+    if (parent) {
+      const spouses = parent.m.spouses || [];
+      const named = m.coParent != null && X.members().find((x) => x.serial === m.coParent);
+      const only = spouses.length === 1 ? { path: `${parent.path}.spouses[0]`, m: spouses[0] } : null;
+      parent.mate = under || (named ? { path: named.path, m: X.person(named.path) } : only);
+    }
+    under = null;
+    out.push({ path: c.path, m });
+  }
+  return out;
 }
+const couple = (x) => [x, x.mate].filter((p) => p == null ? void 0 : p.m).sort((a, b) => (a.m.gender === "Female") - (b.m.gender === "Female"));
 function lineageSection(path) {
   const m = X.person(path);
   if (!m) return null;
   const line = shajraEntries(path);
   if (line.length < 2 || ancestry(path).slice(-1)[0].kind === "spouse") return null;
+  const name = (p) => p.m.name || "Unnamed";
   const son = (p) => p.gender === "Female" ? "daughter" : "son";
-  const text = line.slice().reverse().map((x, i, arr) => i === arr.length - 1 ? x.m.name || "Unnamed" : `${x.m.name || "Unnamed"}, ${son(x.m)} of`).join(" ");
+  const up = line.slice().reverse();
+  const text = up.slice(1).reduce((said, parents, i) => `${said}, ${son(up[i].m)} of ${couple(parents).map(name).join(" and ")}`, name(up[0]));
   const copy = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-copy" }), " Copy");
   copy.onclick = async () => {
     try {
@@ -7606,28 +7634,30 @@ function lineageSection(path) {
       copy.innerHTML = '<i class="fas fa-copy"></i> Copy';
     }, 1600);
   };
+  const life = (p) => {
+    var _a2, _b;
+    const born = (_a2 = parseDate(p.m.dob)) == null ? void 0 : _a2.y, died = (_b = parseDate(p.m.dod)) == null ? void 0 : _b.y;
+    return born || died ? h("small", {}, ` ${born || "?"}–${died || ""}`) : null;
+  };
+  const go = (p) => h(
+    "button",
+    { type: "button", "data-goto": p.path, onclick: () => {
+      var _a2;
+      (_a2 = document.querySelector(".ps-overlay .auth-x")) == null ? void 0 : _a2.click();
+      openPerson(p.path);
+    } },
+    h("b", {}, name(p)),
+    life(p)
+  );
   return h(
     "section",
     { class: "ps-section" },
     h("h3", {}, "Lineage (shajra)"),
-    h("ol", { class: "ps-shajra" }, ...line.map((x, i) => {
-      var _a2, _b, _c, _d;
-      return h(
-        "li",
-        { class: i === line.length - 1 ? "me" : "" },
-        h(
-          "button",
-          { type: "button", "data-goto": x.path, onclick: () => {
-            var _a3;
-            (_a3 = document.querySelector(".ps-overlay .auth-x")) == null ? void 0 : _a3.click();
-            openPerson(x.path);
-          } },
-          h("b", {}, x.m.name || "Unnamed"),
-          x.co ? h("small", {}, " & " + (x.co.name || "Unnamed")) : null,
-          h("small", {}, [(_a2 = parseDate(x.m.dob)) == null ? void 0 : _a2.y, (_b = parseDate(x.m.dod)) == null ? void 0 : _b.y].some(Boolean) ? ` ${((_c = parseDate(x.m.dob)) == null ? void 0 : _c.y) || "?"}–${((_d = parseDate(x.m.dod)) == null ? void 0 : _d.y) || ""}` : "")
-        )
-      );
-    })),
+    h("ol", { class: "ps-shajra" }, ...line.map((x, i) => h(
+      "li",
+      { class: i === line.length - 1 ? "me" : "" },
+      couple(x).flatMap((p, n) => n ? [h("span", {}, "&"), go(p)] : [go(p)])
+    ))),
     h("div", { class: "ps-actions" }, copy)
   );
 }
@@ -7800,6 +7830,7 @@ function getCurrentRole() {
   var _a2;
   return ((_a2 = document.querySelector(".container")) == null ? void 0 : _a2.getAttribute("role")) || "reader";
 }
+let filterByStat = null;
 function setView(view) {
   currentView = view;
   localStorage.setItem("view", view);
@@ -8550,6 +8581,7 @@ function afterTreeLoaded() {
     openPhotoViewer,
     setView,
     navigate: navigateToPath,
+    filterBy: (type, value2) => filterByStat == null ? void 0 : filterByStat(type, value2),
     isReader: () => getCurrentRole() === "reader",
     canWrite,
     me: () => {
@@ -8677,38 +8709,8 @@ function renderTree() {
   updateStats();
 }
 function updateStats() {
-  const members = collectMembers();
-  const counts = { Male: 0, Female: 0, Married: 0, Single: 0, Divorced: 0, Widowed: 0, Separated: 0 };
-  members.forEach((m) => {
-    if (m.gender === "Male") counts.Male++;
-    else if (m.gender === "Female") counts.Female++;
-    if (Object.prototype.hasOwnProperty.call(counts, m.maritalStatus)) counts[m.maritalStatus]++;
-  });
-  const set = (id, value2) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = value2;
-  };
-  set("totalMembers", members.length);
-  set("statMale", counts.Male);
-  set("statFemale", counts.Female);
-  set("statMarried", counts.Married);
-  set("statSingle", counts.Single);
-  set("statDivorced", counts.Divorced);
-  set("statWidowed", counts.Widowed);
-  set("statSeparated", counts.Separated);
-  set("statTotal", members.length);
-  const total = members.length || 1;
-  const maritalMax = Math.max(1, counts.Married, counts.Single, counts.Divorced, counts.Widowed, counts.Separated);
-  const width = (id, pct) => {
-    const el = document.getElementById(id);
-    if (el) el.style.width = pct + "%";
-  };
-  width("barMale", counts.Male / total * 100);
-  width("barFemale", counts.Female / total * 100);
-  const genderTotal = Math.max(1, counts.Male + counts.Female);
-  width("splitMale", counts.Male / genderTotal * 100);
-  width("splitFemale", counts.Female / genderTotal * 100);
-  ["Married", "Single", "Divorced", "Widowed", "Separated"].forEach((k) => width("bar" + k, counts[k] / maritalMax * 100));
+  const el = document.getElementById("totalMembers");
+  if (el) el.textContent = collectMembers().length;
 }
 function collectMembers() {
   const results = [];
@@ -8897,11 +8899,9 @@ function setupSearchAndFilters() {
     if (open) input.focus();
   };
   searchToggleBtn == null ? void 0 : searchToggleBtn.addEventListener("click", () => setSearchOpen(filterPanel.hidden));
-  const statsPanel = document.getElementById("statsPanel");
-  const insightsBtn = document.getElementById("insightsBtn");
   const dataPanel = document.getElementById("dataPanel");
   const dataBtn = document.getElementById("dataBtn");
-  const menus = [[insightsBtn, statsPanel], [dataBtn, dataPanel]].filter(([btn, panel]) => btn && panel);
+  const menus = [[dataBtn, dataPanel]].filter(([btn, panel]) => btn && panel);
   const closeMenus = () => menus.forEach(([btn, panel]) => {
     panel.hidden = true;
     btn.setAttribute("aria-expanded", "false");
@@ -8924,35 +8924,16 @@ function setupSearchAndFilters() {
     if (e.key === "Escape") closeMenus();
   });
   dataPanel == null ? void 0 : dataPanel.addEventListener("click", () => setTimeout(closeMenus));
-  if (statsPanel) {
-    statsPanel.addEventListener("click", (e) => {
-      if (e.target.closest(".stat-block")) closeMenus();
-    });
-    const applyStatFilter = (block) => {
-      const type = block.dataset.filterType;
-      const value2 = block.dataset.filterValue;
-      if (!type || !value2) return;
-      if (input) input.value = "";
-      if (genderSel) genderSel.value = type === "gender" ? value2 : "";
-      if (maritalSel) maritalSel.value = type === "marital" ? value2 : "";
-      if (childrenSel) childrenSel.value = "";
-      if (spousesSel) spousesSel.value = "";
-      setSearchOpen(true);
-      computeAndRenderResults();
-      unifiedList.scrollIntoView({ behavior: "smooth", block: "center" });
-    };
-    statsPanel.addEventListener("click", (e) => {
-      const block = e.target.closest(".stat-block");
-      if (block) applyStatFilter(block);
-    });
-    statsPanel.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      const block = e.target.closest(".stat-block");
-      if (!block) return;
-      e.preventDefault();
-      applyStatFilter(block);
-    });
-  }
+  filterByStat = (type, value2) => {
+    if (input) input.value = "";
+    if (genderSel) genderSel.value = type === "gender" ? value2 : "";
+    if (maritalSel) maritalSel.value = type === "marital" ? value2 : "";
+    if (childrenSel) childrenSel.value = "";
+    if (spousesSel) spousesSel.value = "";
+    setSearchOpen(true);
+    computeAndRenderResults();
+    unifiedList.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
   let rafId = null;
   input.addEventListener("input", () => {
     if (rafId) cancelAnimationFrame(rafId);
@@ -9405,17 +9386,17 @@ function setEditMode(on2) {
   container.toggleAttribute("data-edit", enabled);
   if (!enabled) closeChipMenu();
   if (enabled && !wasEditing) {
-    ["statsPanel", "dataPanel", "filterPanel"].forEach((id) => {
+    ["dataPanel", "filterPanel"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.hidden = true;
     });
-    ["insightsBtn", "dataBtn", "searchToggleBtn"].forEach((id) => {
+    ["dataBtn", "searchToggleBtn"].forEach((id) => {
       var _a2;
       return (_a2 = document.getElementById(id)) == null ? void 0 : _a2.setAttribute("aria-expanded", "false");
     });
     if (currentView !== "tree") setView("tree");
   }
-  document.querySelectorAll(".view-toggle, .search-toggle, #insights, #dataMenu").forEach((el) => {
+  document.querySelectorAll(".view-toggle, .search-toggle, #dataMenu").forEach((el) => {
     el.inert = enabled;
   });
   if (wasEditing && !enabled && pendingEdits > 0 && canEditInline()) {

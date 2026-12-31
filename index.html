@@ -17,8 +17,8 @@
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <!-- Stylesheet -->
-  <script type="module" crossorigin src="/family/assets/index-LO2fSuOG.js"></script>
-  <link rel="stylesheet" crossorigin href="/family/assets/index-DuYIhBkA.css">
+  <script type="module" crossorigin src="/family/assets/index-CX52wHF6.js"></script>
+  <link rel="stylesheet" crossorigin href="/family/assets/index-BedX0dca.css">
 </head>
 
 <body>
@@ -36,9 +36,9 @@
         <span class="stat-pill"><i class="fas fa-users"></i><span id="totalMembers" class="lastUpdated"></span></span>
         <span class="stat-pill"><i class="fas fa-clock"></i><span id="lastUpdated" class="lastUpdated"></span></span>
         <button type="button" class="stat-pill acct-chip" id="syncChip" title="Send changes" hidden><i class="fas fa-cloud-arrow-up"></i> <span></span></button>
-        <button type="button" class="stat-pill acct-chip" id="displayBtn" title="Settings" aria-label="Settings"><i class="fas fa-gear"></i><span>Settings</span></button>
         <button type="button" class="stat-pill acct-chip" id="familyBtn" hidden title="Choose a family"><i class="fas fa-people-roof"></i><span id="familyLabel"></span></button>
         <button type="button" class="stat-pill acct-chip" id="acctBtn" title="Account" hidden><i class="fas fa-user-circle"></i><span id="acctLabel"></span></button>
+        <button type="button" class="stat-pill acct-chip" id="displayBtn" title="Settings" aria-label="Settings"><i class="fas fa-gear"></i><span>Settings</span></button>
       </div>
     </div>
   </header>
@@ -55,14 +55,14 @@
         <button class="icon-btn view-btn" type="button" data-view="diagram" onclick="setView('diagram')" title="Family chart" aria-label="Chart" aria-pressed="false">
           <i class="fas fa-share-nodes"></i> <span class="btn-label">Chart</span>
         </button>
-        <button class="icon-btn view-btn" type="button" data-view="relations" onclick="setView('relations')" title="Find connection" aria-label="Connections" aria-pressed="false">
-          <i class="fas fa-link"></i> <span class="btn-label">Connections</span>
-        </button>
         <button class="icon-btn view-btn" type="button" data-view="columns" onclick="setView('columns')" title="Browse generations" aria-label="Browse" aria-pressed="false">
           <i class="fas fa-table-columns"></i> <span class="btn-label">Browse</span>
         </button>
         <button class="icon-btn view-btn" type="button" data-view="list" onclick="setView('list')" title="People directory" aria-label="Directory" aria-pressed="false">
           <i class="fas fa-list-ul"></i> <span class="btn-label">Directory</span>
+        </button>
+        <button class="icon-btn view-btn" type="button" data-view="relations" onclick="setView('relations')" title="Find connection" aria-label="Connections" aria-pressed="false">
+          <i class="fas fa-link"></i> <span class="btn-label">Connections</span>
         </button>
         <button class="icon-btn view-btn" type="button" data-view="overview" onclick="setView('overview')" title="Dates and stats" aria-label="Overview" aria-pressed="false">
           <i class="fas fa-calendar-days"></i> <span class="btn-label">Overview</span>
@@ -78,70 +78,6 @@
         <i class="fas fa-search"></i> <span class="btn-label">Search</span>
       </button>
 
-      <!-- Demographics menu -->
-      <div class="insights" id="insights">
-        <button class="insights-btn" id="insightsBtn" type="button" title="Family stats" aria-haspopup="true" aria-expanded="false" aria-controls="statsPanel">
-          <i class="fas fa-chart-pie"></i> <span class="btn-label">Insights</span>
-          <i class="fas fa-chevron-down insights-caret"></i>
-        </button>
-        <div class="stats-panel" id="statsPanel" hidden>
-          <div class="stats-total">
-            <span class="stat-value" id="statTotal">0</span>
-            <span class="stat-label">family members</span>
-          </div>
-
-          <div class="stats-section">
-            <h3 class="stats-title">Gender</h3>
-            <div class="stat-split" aria-hidden="true">
-              <span class="split-male" id="splitMale"></span><span class="split-female" id="splitFemale"></span>
-            </div>
-            <div class="stat-list stat-list-gender">
-            <button type="button" class="stat-block stat-male" data-filter-type="gender" data-filter-value="Male" title="Show males">
-              <span class="stat-label"><i class="fas fa-mars"></i> Male</span>
-              <span class="stat-bar"><span class="stat-fill" id="barMale"></span></span>
-              <span class="stat-value" id="statMale">0</span>
-            </button>
-            <button type="button" class="stat-block stat-female" data-filter-type="gender" data-filter-value="Female" title="Show females">
-              <span class="stat-label"><i class="fas fa-venus"></i> Female</span>
-              <span class="stat-bar"><span class="stat-fill" id="barFemale"></span></span>
-              <span class="stat-value" id="statFemale">0</span>
-            </button>
-            </div>
-          </div>
-
-          <div class="stats-section stat-marital">
-            <h3 class="stats-title">Marital status</h3>
-            <div class="stat-list">
-            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Married" title="Show married">
-              <span class="stat-label">Married</span>
-              <span class="stat-bar"><span class="stat-fill" id="barMarried"></span></span>
-              <span class="stat-value" id="statMarried">0</span>
-            </button>
-            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Single" title="Show singles">
-              <span class="stat-label">Single</span>
-              <span class="stat-bar"><span class="stat-fill" id="barSingle"></span></span>
-              <span class="stat-value" id="statSingle">0</span>
-            </button>
-            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Widowed" title="Show widowed">
-              <span class="stat-label">Widowed</span>
-              <span class="stat-bar"><span class="stat-fill" id="barWidowed"></span></span>
-              <span class="stat-value" id="statWidowed">0</span>
-            </button>
-            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Divorced" title="Show divorced">
-              <span class="stat-label">Divorced</span>
-              <span class="stat-bar"><span class="stat-fill" id="barDivorced"></span></span>
-              <span class="stat-value" id="statDivorced">0</span>
-            </button>
-            <button type="button" class="stat-block" data-filter-type="marital" data-filter-value="Separated" title="Show separated">
-              <span class="stat-label">Separated</span>
-              <span class="stat-bar"><span class="stat-fill" id="barSeparated"></span></span>
-              <span class="stat-value" id="statSeparated">0</span>
-            </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- Data menu (import / export) -->
       <div class="insights data-menu" id="dataMenu">
         <button class="insights-btn" id="dataBtn" type="button" title="Data tools" aria-haspopup="true" aria-expanded="false" aria-controls="dataPanel">
@@ -149,14 +85,15 @@
           <i class="fas fa-chevron-down insights-caret"></i>
         </button>
         <div class="stats-panel menu-panel" id="dataPanel" hidden>
-          <button type="button" class="menu-item root-only" onclick="exportJSON()" title="Save backup">
-            <i class="fas fa-download"></i> Export JSON
-          </button>
           <button type="button" class="menu-item" onclick="openBulkAdd()" title="Add many">
             <i class="fas fa-user-plus"></i> Bulk add people
           </button>
           <button type="button" class="menu-item" onclick="openChecks()" title="Find mistakes">
-            <i class="fas fa-clipboard-check"></i> Check data &amp; duplicates
+            <i class="fas fa-clipboard-check"></i> Check data
+          </button>
+          <hr class="menu-line root-only">
+          <button type="button" class="menu-item root-only" onclick="exportJSON()" title="Save backup">
+            <i class="fas fa-download"></i> Export JSON
           </button>
           <label class="menu-item root-only" title="Load backup">
             <i class="fas fa-upload"></i> Import JSON
