@@ -69,6 +69,8 @@ function getCurrentRole()
 }
 
 // Switch between tree / compact / list views
+let filterByStat = null;    // set once the search panel is wired
+
 function setView(view)
 {
   currentView = view;
@@ -993,6 +995,7 @@ function afterTreeLoaded()
     openPhotoViewer,
     setView,
     navigate: navigateToPath,
+    filterBy: (type, value) => filterByStat?.(type, value),
     isReader: () => getCurrentRole() === 'reader',
     canWrite,
     me: () => { const s = meSerial(); return s == null ? null : { serial: s, path: pathBySerial(s) }; },
@@ -1101,39 +1104,11 @@ function renderTree()
   updateStats();
 }
 
-// Compute and display headcount + marital-status breakdown
+// Show the head count in the header
 function updateStats()
 {
-  const members = collectMembers();
-  const counts = { Male: 0, Female: 0, Married: 0, Single: 0, Divorced: 0, Widowed: 0, Separated: 0 };
-  members.forEach(m =>
-  {
-    if (m.gender === 'Male') counts.Male++;
-    else if (m.gender === 'Female') counts.Female++;
-    if (Object.prototype.hasOwnProperty.call(counts, m.maritalStatus)) counts[m.maritalStatus]++;
-  });
-
-  const set = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
-  set('totalMembers', members.length);
-  set('statMale', counts.Male);
-  set('statFemale', counts.Female);
-  set('statMarried', counts.Married);
-  set('statSingle', counts.Single);
-  set('statDivorced', counts.Divorced);
-  set('statWidowed', counts.Widowed);
-  set('statSeparated', counts.Separated);
-  set('statTotal', members.length);
-
-  // Proportion bars: gender relative to total, marital relative to the largest group
-  const total = members.length || 1;
-  const maritalMax = Math.max(1, counts.Married, counts.Single, counts.Divorced, counts.Widowed, counts.Separated);
-  const width = (id, pct) => { const el = document.getElementById(id); if (el) el.style.width = pct + '%'; };
-  width('barMale', counts.Male / total * 100);
-  width('barFemale', counts.Female / total * 100);
-  const genderTotal = Math.max(1, counts.Male + counts.Female);
-  width('splitMale', counts.Male / genderTotal * 100);
-  width('splitFemale', counts.Female / genderTotal * 100);
-  ['Married', 'Single', 'Divorced', 'Widowed', 'Separated'].forEach(k => width('bar' + k, counts[k] / maritalMax * 100));
+  const el = document.getElementById('totalMembers');
+  if (el) el.textContent = collectMembers().length;
 }
 
 // Build a flat list of all members with their paths
@@ -1368,14 +1343,11 @@ function setupSearchAndFilters()
   };
   searchToggleBtn?.addEventListener('click', () => setSearchOpen(filterPanel.hidden));
 
-  // Clicking a demographics stat quick-filters and shows matching members
-  const statsPanel = document.getElementById('statsPanel');
-  const insightsBtn = document.getElementById('insightsBtn');
   const dataPanel = document.getElementById('dataPanel');
   const dataBtn = document.getElementById('dataBtn');
 
   // Header menus: one open at a time, closed by outside click or Escape
-  const menus = [[insightsBtn, statsPanel], [dataBtn, dataPanel]].filter(([btn, panel]) => btn && panel);
+  const menus = [[dataBtn, dataPanel]].filter(([btn, panel]) => btn && panel);
   const closeMenus = () => menus.forEach(([btn, panel]) =>
   {
     panel.hidden = true;
@@ -1405,44 +1377,18 @@ function setupSearchAndFilters()
   });
   dataPanel?.addEventListener('click', () => setTimeout(closeMenus));
 
-  if (statsPanel)
+  // a tap on a gender or marital count in Overview, Stats lists those people
+  filterByStat = (type, value) =>
   {
-    statsPanel.addEventListener('click', (e) =>
-    {
-      if (e.target.closest('.stat-block')) closeMenus();
-    });
-    const applyStatFilter = (block) =>
-    {
-      const type = block.dataset.filterType;
-      const value = block.dataset.filterValue;
-      if (!type || !value) return;
-
-      if (input) input.value = '';
-      if (genderSel) genderSel.value = type === 'gender' ? value : '';
-      if (maritalSel) maritalSel.value = type === 'marital' ? value : '';
-      if (childrenSel) childrenSel.value = '';
-      if (spousesSel) spousesSel.value = '';
-
-      setSearchOpen(true);
-      computeAndRenderResults();
-      unifiedList.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    };
-
-    statsPanel.addEventListener('click', (e) =>
-    {
-      const block = e.target.closest('.stat-block');
-      if (block) applyStatFilter(block);
-    });
-
-    statsPanel.addEventListener('keydown', (e) =>
-    {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      const block = e.target.closest('.stat-block');
-      if (!block) return;
-      e.preventDefault();
-      applyStatFilter(block);
-    });
-  }
+    if (input) input.value = '';
+    if (genderSel) genderSel.value = type === 'gender' ? value : '';
+    if (maritalSel) maritalSel.value = type === 'marital' ? value : '';
+    if (childrenSel) childrenSel.value = '';
+    if (spousesSel) spousesSel.value = '';
+    setSearchOpen(true);
+    computeAndRenderResults();
+    unifiedList.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   // Debounce using animation frames instead of timeouts
   let rafId = null;
@@ -2007,11 +1953,11 @@ function setEditMode(on)
   // Editing happens on tree cards, so lock everything that would navigate away or leave unsaved changes behind
   if (enabled && !wasEditing)
   {
-    ['statsPanel', 'dataPanel', 'filterPanel'].forEach(id => { const el = document.getElementById(id); if (el) el.hidden = true; });
-    ['insightsBtn', 'dataBtn', 'searchToggleBtn'].forEach(id => document.getElementById(id)?.setAttribute('aria-expanded', 'false'));
+    ['dataPanel', 'filterPanel'].forEach(id => { const el = document.getElementById(id); if (el) el.hidden = true; });
+    ['dataBtn', 'searchToggleBtn'].forEach(id => document.getElementById(id)?.setAttribute('aria-expanded', 'false'));
     if (currentView !== 'tree') setView('tree');
   }
-  document.querySelectorAll('.view-toggle, .search-toggle, #insights, #dataMenu').forEach(el => { el.inert = enabled; });
+  document.querySelectorAll('.view-toggle, .search-toggle, #dataMenu').forEach(el => { el.inert = enabled; });
 
   // Leaving edit mode is the one moment the batch of changes is uploaded
   if (wasEditing && !enabled && pendingEdits > 0 && canEditInline())

@@ -179,7 +179,7 @@ export function openPerson(path)
   meBtn.onclick = () => { X.setMe(isMe ? null : m.serial); o.close(); openPerson(path); };
   const cmpBtn = h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-code-compare' }), ' Compare');
   cmpBtn.onclick = () => openCompare(path);
-  const actions = [meBtn, treeBtn, shareBtn, cmpBtn];
+  const actions = [treeBtn, cmpBtn, shareBtn, meBtn];
   if (X.canEditPerson(m))
   {
     const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
@@ -214,7 +214,7 @@ export function openPerson(path)
   }
   if (X.isReader() && featureOn('suggest'))
   {
-    const sg = h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-pen' }), ' Suggest a correction');
+    const sg = h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-pen' }), ' Suggest fix');
     sg.onclick = () => openSuggest(m);
     actions.push(sg);
   }
@@ -274,7 +274,7 @@ export function openSuggest(m)
   const form = h('form', { class: 'auth-form' },
     h('p', { class: 'auth-hint' }, `You are suggesting a change for ${m.name || 'this person'}. An admin will look at it before anything changes.`),
     field, value, note, from, h('button', { class: 'auth-btn', type: 'submit' }, 'Send suggestion'), msg);
-  const o = overlay('Suggest a correction', form);
+  const o = overlay('Suggest fix', form);
   form.addEventListener('submit', async (e) =>
   {
     e.preventDefault();
@@ -438,6 +438,8 @@ export function renderOverview()
     if (row && row.dataset.open) openPerson(row.dataset.open);
     const place = e.target.closest('[data-place]');
     if (place) searchFor(place.dataset.place);
+    const stat = e.target.closest('[data-filter]');
+    if (stat) X.filterBy(stat.dataset.filter, stat.dataset.value);
   };
 }
 
@@ -530,8 +532,15 @@ function statsPane()
 
   const withPhotos = rows.filter(r => r.p.image || (Array.isArray(r.p.photos) && r.p.photos.length)).length;
   const withStory = rows.filter(r => String(r.p.story || '').trim()).length;
-  const male = rows.filter(r => r.m.gender === 'Male').length;
-  const female = rows.filter(r => r.m.gender === 'Female').length;
+  // gender and marital status: a tap lists those people; a role that is not told a fact gets no card
+  const filterCard = (title, field, type, values) =>
+  {
+    const counts = values.map(v => [v, rows.filter(r => r.m[field] === v).length]).filter(([, n]) => n);
+    const max = Math.max(1, ...counts.map(([, n]) => n));
+    return counts.length ? h('section', { class: 'ov-card' }, h('h3', {}, title), ...counts.map(([v, n]) =>
+      h('button', { type: 'button', class: 'ov-bar ov-bar-btn', 'data-filter': type, 'data-value': v, title: 'Show people' }, h('span', { class: 'ov-bar-l' }, v),
+        h('span', { class: 'ov-bar-t' }, h('span', { class: 'ov-bar-f ' + v.toLowerCase(), style: `width:${Math.max(4, n / max * 100)}%` })), h('span', { class: 'ov-bar-n' }, String(n))))) : null;
+  };
 
   const tile = (icon, value, label, path) => (path ? personRow : (c, p, ...k) => h('div', { class: c }, ...k))('ov-tile', path,
     h('i', { class: 'fas fa-' + icon }), h('b', {}, String(value)), h('small', {}, label));
@@ -544,7 +553,6 @@ function statsPane()
       tile('layer-group', gens.length, 'generations'),
       tile('seedling', alive, 'living'),
       tile('dove', gone.length, 'passed away'),
-      tile('mars-and-venus', `${male}/${female}`, 'male / female'),
       avgKids ? tile('baby', avgKids, 'children per parent') : null,
       avgLife != null ? tile('hourglass-half', avgLife, 'average lifespan (years)') : null,
       tile('images', withPhotos, 'with pictures'),
@@ -553,6 +561,8 @@ function statsPane()
       personRow('ov-row', livingAged[0].m.path, h('span', { class: 'ov-ico' }, h('i', { class: 'fas fa-crown' })), h('span', { class: 'ov-main' }, h('strong', {}, livingAged[0].p.name || 'Unnamed'), h('small', {}, `Eldest living, ${livingAged[0].age}`))),
       livingAged.length > 1 ? personRow('ov-row', livingAged[livingAged.length - 1].m.path, h('span', { class: 'ov-ico' }, h('i', { class: 'fas fa-baby' })), h('span', { class: 'ov-main' }, h('strong', {}, livingAged[livingAged.length - 1].p.name || 'Unnamed'), h('small', {}, `Youngest, ${livingAged[livingAged.length - 1].age}`))) : null,
       longest ? personRow('ov-row', longest.m.path, h('span', { class: 'ov-ico' }, h('i', { class: 'fas fa-hourglass-end' })), h('span', { class: 'ov-main' }, h('strong', {}, longest.p.name || 'Unnamed'), h('small', {}, `Longest life, ${longest.age} years`))) : null) : null,
+    filterCard('Gender', 'gender', 'gender', ['Male', 'Female']),
+    filterCard('Marital status', 'maritalStatus', 'marital', ['Married', 'Single', 'Widowed', 'Divorced', 'Separated']),
     h('section', { class: 'ov-card' }, h('h3', {}, 'People per generation'), ...gens.map(([g, n]) => bar('Gen ' + g, n, maxGen))),
     rels.length ? h('section', { class: 'ov-card' }, h('h3', {}, 'Religion'), ...rels.slice(0, 6).map(([k, n]) => bar(k, n, rels[0][1]))) : null,
     places.length ? h('section', { class: 'ov-card' }, h('h3', {}, 'Where the family lives'), ...places.slice(0, 8).map(([k, n]) =>
@@ -782,7 +792,10 @@ export function openSettings(startTab = 'local')
         segRow('Theme', null, [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], l.theme, v => save('theme', v)),
         segRow('Text size', null, [['normal', 'Normal'], ['large', 'Large'], ['xlarge', 'XL']], l.text, v => save('text', v)),
         segRow('Relation words', null, [['default', 'Default'], ['english', 'English'], ['local', 'Urdu']], l.terms, v => save('terms', v)),
-        selectRow('Date format', null, [['default', 'Default'], ...DATE_CHOICES], l.dateFormat, v => save('dateFormat', v))),
+        selectRow('Date format', null, [['default', 'Default'], ...DATE_CHOICES], l.dateFormat, v => save('dateFormat', v)),
+        switches(
+        switchRow('Compact cards', null, !!l.compact, on => save('compact', on)),
+        switchRow('Less motion', null, effective('motion') === 'reduce', on => save('motion', on ? 'reduce' : 'normal')))),
       group('Startup',
         selectRow('First view', null, [['default', 'Default'], ['last', 'Last used'], ...VIEW_CHOICES], l.startView, v => save('startView', v)),
         segRow('Tree starts', null, [['default', 'Default'], ['collapsed', 'Closed'], ['expanded', 'Open']], l.startTree, v => save('startTree', v)),
@@ -792,9 +805,7 @@ export function openSettings(startTab = 'local')
         switchRow('Contacts', null, l.cardContact !== false, on => save('cardContact', on)),
         switchRow('Address', null, l.cardAddress !== false, on => save('cardAddress', on)),
         switchRow('Notes', null, l.cardNotes !== false, on => save('cardNotes', on)),
-        switchRow('Serial number', null, l.cardSerial !== false, on => save('cardSerial', on)),
-        switchRow('Compact cards', null, !!l.compact, on => save('compact', on)),
-        switchRow('Less motion', null, effective('motion') === 'reduce', on => save('motion', on ? 'reduce' : 'normal')))),
+        switchRow('Serial number', null, l.cardSerial !== false, on => save('cardSerial', on)))),
       group('This device',
         pickMe,
         h('div', { class: 'ps-actions set-actions' }, clearCopy, reset)));
@@ -1214,20 +1225,36 @@ function ancestry(path)
   return chain;
 }
 
-/** [{ path, name, via }] from the oldest ancestor down to the person; `via` names the co-parent when there is one. */
+/**
+ * The line from the oldest ancestor down to the person, each entry with `mate`: the other parent of the
+ * next one in line. That is the partner the child is recorded under, else the child's recorded other
+ * parent, else the only spouse.
+ */
 function shajraEntries(path)
 {
-  const chain = ancestry(path);
   const out = [];
-  chain.forEach((c, i) =>
+  let under = null;                                          // the partner the next child is recorded under
+  for (const c of ancestry(path))
   {
-    if (c.kind === 'spouse') return;                         // a partner is shown beside the child, not as an ancestor
-    const prev = chain[i - 1];
-    const co = prev && prev.kind === 'spouse' ? X.person(prev.path) : null;
-    out.push({ path: c.path, m: X.person(c.path), co });
-  });
-  return out.filter(x => x.m);
+    const m = X.person(c.path);
+    if (!m) continue;
+    if (c.kind === 'spouse') { under = { path: c.path, m }; continue; }
+    const parent = out[out.length - 1];
+    if (parent)
+    {
+      const spouses = parent.m.spouses || [];
+      const named = m.coParent != null && X.members().find(x => x.serial === m.coParent);
+      const only = spouses.length === 1 ? { path: `${parent.path}.spouses[0]`, m: spouses[0] } : null;
+      parent.mate = under || (named ? { path: named.path, m: X.person(named.path) } : only);
+    }
+    under = null;
+    out.push({ path: c.path, m });
+  }
+  return out;
 }
+
+/** Father first. */
+const couple = (x) => [x, x.mate].filter(p => p?.m).sort((a, b) => (a.m.gender === 'Female') - (b.m.gender === 'Female'));
 
 function lineageSection(path)
 {
@@ -1235,20 +1262,26 @@ function lineageSection(path)
   if (!m) return null;
   const line = shajraEntries(path);
   if (line.length < 2 || ancestry(path).slice(-1)[0].kind === 'spouse') return null;
+  const name = (p) => p.m.name || 'Unnamed';
   const son = (p) => (p.gender === 'Female' ? 'daughter' : 'son');
-  const text = line.slice().reverse().map((x, i, arr) =>
-    i === arr.length - 1 ? (x.m.name || 'Unnamed') : `${x.m.name || 'Unnamed'}, ${son(x.m)} of`).join(' ');
+  const up = line.slice().reverse();
+  const text = up.slice(1).reduce((said, parents, i) => `${said}, ${son(up[i].m)} of ${couple(parents).map(name).join(' and ')}`, name(up[0]));
   const copy = h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-copy' }), ' Copy');
   copy.onclick = async () =>
   {
     try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; } catch (e) { copy.textContent = 'Could not copy'; }
     setTimeout(() => { copy.innerHTML = '<i class="fas fa-copy"></i> Copy'; }, 1600);
   };
+  const life = (p) =>
+  {
+    const born = parseDate(p.m.dob)?.y, died = parseDate(p.m.dod)?.y;
+    return born || died ? h('small', {}, ` ${born || '?'}–${died || ''}`) : null;
+  };
+  const go = (p) => h('button', { type: 'button', 'data-goto': p.path, onclick: () => { document.querySelector('.ps-overlay .auth-x')?.click(); openPerson(p.path); } },
+    h('b', {}, name(p)), life(p));
   return h('section', { class: 'ps-section' }, h('h3', {}, 'Lineage (shajra)'),
     h('ol', { class: 'ps-shajra' }, ...line.map((x, i) => h('li', { class: i === line.length - 1 ? 'me' : '' },
-      h('button', { type: 'button', 'data-goto': x.path, onclick: () => { document.querySelector('.ps-overlay .auth-x')?.click(); openPerson(x.path); } },
-        h('b', {}, x.m.name || 'Unnamed'), x.co ? h('small', {}, ' & ' + (x.co.name || 'Unnamed')) : null,
-        h('small', {}, [parseDate(x.m.dob)?.y, parseDate(x.m.dod)?.y].some(Boolean) ? ` ${parseDate(x.m.dob)?.y || '?'}–${parseDate(x.m.dod)?.y || ''}` : ''))))),
+      couple(x).flatMap((p, n) => (n ? [h('span', {}, '&'), go(p)] : [go(p)]))))),
     h('div', { class: 'ps-actions' }, copy));
 }
 

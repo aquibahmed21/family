@@ -18,19 +18,19 @@ npm run deploy     # build and publish to GitHub Pages (gh-pages)
 Homepage: https://aquibahmed21.github.io/family
 
 ## More features
-- **Person profile** (the card icon): details, life story, pictures, relatives, **Share** link (`?family=…&person=<serial>`), and **Suggest a correction** for visitors.
+- **Person profile** (the card icon): details, life story, pictures, relatives, **Share** link (`?family=…&person=<serial>`), and **Suggest fix** for visitors.
 - **Overview view:** upcoming birthdays and anniversaries, statistics, and a timeline of births, deaths and marriages.
 - **Search** matches name, other name, place, religion and year, and forgives small typos.
 - **Connections** names the relationship ("paternal aunt", "brother-in-law", "mother's side cousin").
 - **Remembers** the last view and person it showed.
 - **Admins and root:** account menu, then *Suggestions & history*: approve or dismiss visitor suggestions, and restore an earlier version of the tree.
-- **Settings** chip, two parts. *Phone* (kept on that device): theme, text size, Urdu/Hindi words, less motion, compact cards, first view, tree start, which person opens, what cards show (pictures, phone and email, address, notes, serial), date format, who "you" are, clear saved copy, reset. *Family* (admin and root, saved with the tree for everyone): family name and tagline, default view/words/date format/tree start for new visitors, switches for Events, Statistics, Timeline, What's new and Suggest a correction, whether viewers see phone numbers, emails and addresses, and whether visitors see the tree and its pictures.
+- **Settings** chip, two parts. *Phone* (kept on that device): theme, text size, Urdu/Hindi words, less motion, compact cards, first view, tree start, which person opens, what cards show (pictures, phone and email, address, notes, serial), date format, who "you" are, clear saved copy, reset. *Family* (admin and root, saved with the tree for everyone): family name and tagline, default view/words/date format/tree start for new visitors, switches for Events, Statistics, Timeline, What's new and Suggest fix, whether viewers see phone numbers, emails and addresses, and whether visitors see the tree and its pictures.
 - **Events** tab in Overview: weddings, reunions and gatherings with date, place and who is coming (admin and root add them). They also show under *Upcoming*.
 - **Where the family lives**: counts per town in *Stats*; tap one to search it.
 - **Add pictures** on a profile (writer and up) and **Link a relative** for sisters, cousins or a spouse from another branch.
 - **Duplicate guard:** adding a spouse or child whose name already exists asks first, and can link the existing person instead of making a copy.
-- **Data menu (admin and root):** *Bulk add people* from a pasted list, and *Check data & duplicates* (dates that do not add up, missing spouses, same name twice).
-- **Lineage (shajra)** on every profile: the line of ancestors from the root down, with a Copy button.
+- **Data menu (admin and root):** *Bulk add people* from a pasted list, and *Check data* (dates that do not add up, missing spouses, same name twice).
+- **Lineage (shajra)** on every profile: the line of ancestors from the root down, father and mother at each step, with a Copy button.
 - **Call and WhatsApp** buttons next to a phone number (a 10-digit number is treated as +91).
 - **Compare** two people: facts side by side, how they are related, and their closest shared ancestor.
 - **What's new** (Overview, *New* tab): recent changes for everybody, with a red dot on Overview when something changed since your last visit.

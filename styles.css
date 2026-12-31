@@ -294,36 +294,6 @@ body {
   display: none;
 }
 
-.stats-total {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  padding-bottom: 0.75rem;
-  margin-bottom: 0.75rem;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.stats-total .stat-value {
-  font-family: var(--font-display);
-  font-size: 2rem;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--text-primary);
-}
-
-.stats-section + .stats-section {
-  margin-top: 1rem;
-}
-
-.stats-title {
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  margin-bottom: 0.5rem;
-}
-
 .menu-panel {
   width: 200px;
   padding: 0.4rem;
@@ -351,80 +321,7 @@ body {
   color: var(--primary-color);
 }
 
-.stat-split {
-  display: flex;
-  height: 8px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--surface-color-2);
-  margin-bottom: 0.4rem;
-}
-
-.split-male { background: var(--male-color); }
-.split-female { background: var(--female-color); }
-
-.stat-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-}
-
-.stat-block {
-  display: grid;
-  grid-template-columns: 6.2rem 1fr 2.2rem;
-  align-items: center;
-  gap: 0.6rem;
-  width: 100%;
-  padding: 0.4rem 0.5rem;
-  border: none;
-  background: transparent;
-  border-radius: 8px;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.stat-block:hover,
-.stat-block:focus-visible {
-  background: var(--surface-color-2);
-}
-
-
-.stat-block .stat-value {
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-align: right;
-  color: var(--text-primary);
-}
-
-.stat-block .stat-label,
-.stats-total .stat-label {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.stat-bar {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--surface-color-2);
-  overflow: hidden;
-}
-
-.stat-fill {
-  display: block;
-  height: 100%;
-  width: 0;
-  border-radius: inherit;
-  background: var(--primary-color);
-  transition: width 0.4s ease;
-}
-
-.stat-male .stat-fill { background: var(--male-color); }
-.stat-female .stat-fill { background: var(--female-color); }
+.menu-line { border: 0; border-top: 1px solid var(--border-color); margin: 0.3rem 0.5rem; }
 
 /* Control bar (search + toolbar + filters) */
 .filter-panel {
@@ -807,8 +704,6 @@ footer {
   width: 100%;
 }
 
-
-
 /* Member card */
 .member-card {
   --accent: var(--male-color);
@@ -848,8 +743,6 @@ footer {
   animation: card-highlight 1.2s ease-out;
   border-color: var(--primary-color);
 }
-
-
 
 .avatar-container {
   position: relative;
@@ -896,8 +789,6 @@ footer {
   border: 2px solid var(--surface-color-2);
 }
 
-
-
 .member-name {
   font-family: var(--font-display);
   font-size: 1.2rem;
@@ -914,7 +805,6 @@ footer {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-
 
 .alternate-name {
   color: var(--text-muted);
@@ -985,7 +875,6 @@ footer {
 }
 
 /* Icon-only tools, hidden until the card is hovered or focused (always shown on touch) */
-
 
 .card-actions,
 .branch-actions {
@@ -1096,9 +985,6 @@ footer {
 }
 
 /* Tree connectors: a quiet guide line under the parent's avatar */
-
-
-
 
 /* Spouses / Children toggle: a compact pill rather than a full-width bar */
 .section-header {
@@ -1621,7 +1507,6 @@ textarea.form-control {
   display: none;
 }
 
-
 .container[role="reader"] .card-actions {
   display: none;
 }
@@ -1629,7 +1514,6 @@ textarea.form-control {
 .filter-panel[hidden] {
   display: none;
 }
-
 
 .container:not([role="root"]) .root-only {
   display: none;
@@ -2411,7 +2295,6 @@ textarea.form-control {
   height: 28px;
 }
 
-
 /* Columns view */
 .columns-scroll {
   display: flex;
@@ -3137,7 +3020,6 @@ textarea.form-control {
 
 /* corner controls */
 
-
 .corner-btn {
   width: 32px;
   height: 32px;
@@ -3151,9 +3033,6 @@ textarea.form-control {
 }
 .corner-btn:hover { background: color-mix(in srgb, var(--primary-light) 25%, transparent); color: var(--text-primary); }
 .corner-btn:active { transform: scale(.92); }
-
-
-
 
 /* desktop keeps hover tools */
 @media (min-width: 769px) {
@@ -3232,7 +3111,6 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
   
 }
 
-
 /* ======================================================================
    Premium refresh: header, toolbars, menus
    ====================================================================== */
@@ -3299,15 +3177,7 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
   transform-origin: top left;
 }
 @keyframes panel-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
-.stats-total .stat-value {
-  background: var(--primary-gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  font-size: 2.3rem;
-}
-.stat-bar { height: 8px; }
-.stat-block { padding: .5rem; border-radius: 12px; }
+
 .menu-item { padding: .65rem .7rem; border-radius: 12px; }
 .menu-item i {
   display: inline-grid;
@@ -4036,7 +3906,8 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
 .ps-shajra li::before { content: ''; position: absolute; left: .32rem; top: .55rem; width: .6rem; height: .6rem; border-radius: 50%; background: var(--primary-light); }
 .ps-shajra li:not(:last-child)::after { content: ''; position: absolute; left: .58rem; top: 1.2rem; bottom: -.4rem; width: 2px; background: color-mix(in srgb, var(--primary-light) 45%, transparent); }
 .ps-shajra li.me::before { background: var(--accent-color); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-color) 30%, transparent); }
-.ps-shajra button { display: block; width: 100%; text-align: left; font: inherit; color: inherit; border: 0; background: transparent; padding: .4rem .2rem; cursor: pointer; border-radius: 8px; }
+.ps-shajra li span { color: var(--text-muted); margin: 0 .15rem; }
+.ps-shajra button { display: inline; text-align: left; font: inherit; color: inherit; border: 0; background: transparent; padding: .4rem .2rem; cursor: pointer; border-radius: 8px; }
 .ps-shajra button:hover { background: color-mix(in srgb, var(--primary-light) 15%, transparent); }
 .ps-shajra small { color: var(--text-muted); }
 .cmp-rel { margin: .3rem 0; font-size: .92rem; line-height: 1.5; }
@@ -4401,3 +4272,5 @@ html[data-reduce-motion] .mv-unit, html[data-reduce-motion] .mv-card.in { transf
   .mv-tree .mv-head { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; column-gap: 0.6rem; }
   .mv-tree .mv-head h2 { width: 100%; }
 }
+.ov-bar-f.male { background: var(--male-color); }
+.ov-bar-f.female { background: var(--female-color); }
