@@ -4636,7 +4636,7 @@ function standIn(el, cls, draw, open) {
   el.tabIndex = -1;
   el.setAttribute("aria-hidden", "true");
   el.focus = () => button.focus();
-  const redraw = () => {
+  const redraw2 = () => {
     draw(text);
     button.hidden = el.hidden;
     button.disabled = el.disabled;
@@ -4646,10 +4646,10 @@ function standIn(el, cls, draw, open) {
     if ((pop == null ? void 0 : pop.anchor) === button) closePop();
     else open(button);
   });
-  el.addEventListener("change", redraw);
-  synced.set(el, redraw);
-  new MutationObserver(redraw).observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden", "value"] });
-  redraw();
+  el.addEventListener("change", redraw2);
+  synced.set(el, redraw2);
+  new MutationObserver(redraw2).observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden", "value"] });
+  redraw2();
 }
 function upgradeSelect(el) {
   const draw = (text) => {
@@ -4914,7 +4914,7 @@ function ask(title, yes = "Yes") {
       }
     };
     const no = h("button", { type: "button", class: "btn btn-outline", onclick: () => o.close() }, "Cancel");
-    const go2 = h("button", { type: "button", class: "btn " + (/^(Delete|Remove)$/.test(yes) ? "btn-danger" : "btn-primary"), onclick: () => {
+    const go2 = h("button", { type: "button", class: "btn " + (/^(Delete|Remove|Discard)$/.test(yes) ? "btn-danger" : "btn-primary"), onclick: () => {
       resolve(true);
       o.close();
     } }, yes);
@@ -4927,12 +4927,36 @@ function ask(title, yes = "Yes") {
     no.focus();
   });
 }
-function note(text) {
-  var _a2;
-  (_a2 = document.querySelector(".ui-note")) == null ? void 0 : _a2.remove();
-  const el = h("div", { class: "ui-note", role: "status" }, text);
+function keeper(form, extra = () => "") {
+  const read2 = () => JSON.stringify([[...form.querySelectorAll("input, textarea, select")].map((e) => /checkbox|radio/.test(e.type) ? e.checked : e.value), extra()]);
+  const start = read2();
+  return async () => read2() === start || ask("Discard changes?", "Discard");
+}
+let shownNote = null;
+function endNote(undone) {
+  var _a2, _b;
+  const n = shownNote;
+  if (!n) return;
+  shownNote = null;
+  clearTimeout(n.timer);
+  n.el.remove();
+  if (undone) (_a2 = n.undo) == null ? void 0 : _a2.call(n);
+  else (_b = n.done) == null ? void 0 : _b.call(n);
+}
+function note(text, { undo, done: done2 } = {}) {
+  endNote(false);
+  const el = h(
+    "div",
+    { class: "ui-note", role: "status" },
+    text,
+    undo ? h("button", { type: "button", class: "ui-undo", onclick: () => endNote(true) }, "Undo") : null
+  );
   document.body.append(el);
-  setTimeout(() => el.remove(), 3500);
+  shownNote = { el, undo, done: done2, timer: setTimeout(() => endNote(false), undo ? 6e3 : 3500) };
+}
+const holding = () => !!(shownNote == null ? void 0 : shownNote.done);
+function commit() {
+  if (holding()) endNote(false);
 }
 const CARD_W = 132, CARD_H = 186, GAP_X = 18, GAP_Y = 62;
 const SVG = "http://www.w3.org/2000/svg";
@@ -5629,23 +5653,26 @@ function h(tag, props, ...kids) {
   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(kid));
   return el;
 }
-function overlay(title, body, { closable = true, onClose } = {}) {
+function overlay(title, body, { closable = true, onClose, leave } = {}) {
   const close = () => {
     box2.remove();
     onClose == null ? void 0 : onClose();
   };
+  const dismiss = leave ? async () => {
+    if (await leave()) close();
+  } : close;
   const box2 = h(
     "div",
     { class: "auth-overlay", role: "dialog", "aria-modal": "true" },
     h(
       "div",
       { class: "auth-card" },
-      h("div", { class: "auth-head" }, h("h2", {}, title), closable ? h("button", { class: "auth-x", type: "button", "aria-label": "Close", onclick: close }, "×") : null),
+      h("div", { class: "auth-head" }, h("h2", {}, title), closable ? h("button", { class: "auth-x", type: "button", "aria-label": "Close", onclick: dismiss }, "×") : null),
       body
     )
   );
   if (closable) box2.addEventListener("click", (e) => {
-    if (e.target === box2) close();
+    if (e.target === box2) dismiss();
   });
   document.body.append(box2);
   return { box: box2, close };
@@ -6569,7 +6596,7 @@ function openSuggest(m) {
     h("button", { class: "auth-btn", type: "submit" }, "Send suggestion"),
     msg
   );
-  const o = overlay("Suggest fix", form);
+  const o = overlay("Suggest fix", form, { leave: keeper(form) });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -6778,7 +6805,7 @@ function renderOverview() {
   };
 }
 const personRow = (cls, path, ...kids) => h("button", { type: "button", class: cls, "data-open": path }, ...kids);
-function upcomingPane() {
+function upcomingItems() {
   const today = startOfToday();
   const items = [];
   for (const m of X.members()) {
@@ -6788,6 +6815,11 @@ function upcomingPane() {
     if (b && !isGone(p)) {
       const at2 = nextOccurrence(b, today);
       if (at2) items.push({ at: at2, days: daysBetween(today, at2), icon: "cake-candles", title: p.name || "Unnamed", sub: `turns ${at2.getFullYear() - b.y}`, path: m.path });
+    }
+    const d = parseDate(p.dod);
+    if (d) {
+      const at2 = nextOccurrence(d, today), n = at2 && at2.getFullYear() - d.y;
+      if (n > 0) items.push({ at: at2, days: daysBetween(today, at2), icon: "dove", title: p.name || "Unnamed", sub: `${ordinal(n)} death anniversary`, path: m.path });
     }
     const a = parseDate(p.anniversary);
     if (a && !isGone(p)) {
@@ -6803,7 +6835,23 @@ function upcomingPane() {
     const days = daysBetween(today, at2);
     if (days >= 0) items.push({ at: at2, days, icon: "champagne-glasses", title: ev.title, sub: [ev.time, ev.place].filter(Boolean).join(" · ") || "Family event", path: null, event: true });
   }
-  items.sort((x, y) => x.days - y.days);
+  return items.sort((x, y) => x.days - y.days);
+}
+function renderSoon() {
+  const chip2 = document.getElementById("soonChip");
+  if (!chip2 || !X) return;
+  const soon2 = upcomingItems().filter((i) => i.days <= 7);
+  const today = soon2.filter((i) => i.days === 0).length;
+  chip2.hidden = !soon2.length;
+  chip2.replaceChildren(h("i", { class: "fas fa-calendar-day", "aria-hidden": "true" }), ` ${today ? "Today" : "This week"}: ${today || soon2.length}`);
+  chip2.onclick = () => {
+    overviewTab = "upcoming";
+    X.setView("overview");
+  };
+}
+function upcomingPane() {
+  startOfToday();
+  const items = upcomingItems();
   const shown2 = items.filter((i) => i.days <= 90);
   if (!shown2.length)
     return h(
@@ -7065,7 +7113,7 @@ function openEventForm(ev) {
     h("button", { class: "auth-btn", type: "submit" }, ev ? "Save event" : "Add event"),
     msg
   );
-  const o = overlay(ev ? "Edit event" : "New event", form);
+  const o = overlay(ev ? "Edit event" : "New event", form, { leave: keeper(form) });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const rec = { id: (ev == null ? void 0 : ev.id) || Math.random().toString(36).slice(2, 10), title: title.value.trim(), date: date.value, time: time.value, place: place2.value.trim(), notes: notes.value.trim(), going: going.value.trim() };
@@ -7491,7 +7539,7 @@ function openBulkAdd() {
     go2,
     msg
   );
-  const o = overlay("Bulk add people", form);
+  const o = overlay("Bulk add people", form, { leave: keeper(form) });
   const parsed = () => {
     var _a3;
     return parseBulk(area.value, (_a3 = X.person(where.value)) == null ? void 0 : _a3.gender);
@@ -7888,6 +7936,7 @@ const extras = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProper
   parseBulk,
   refreshInboxBadge,
   renderOverview,
+  renderSoon,
   searchFor,
   shareLink,
   sharePerson
@@ -7939,6 +7988,7 @@ let filterByStat = null;
 function setView(view) {
   currentView = view;
   localStorage.setItem("view", view);
+  if (view === "tree") queueMicrotask(renderSoon);
   document.querySelector(".container").setAttribute("data-view", view);
   document.querySelectorAll(".view-btn").forEach((btn) => {
     const active = btn.dataset.view === view;
@@ -8794,6 +8844,7 @@ function toggleCardTools(btn) {
 function renderTree() {
   invalidateRelationIndex();
   queueMicrotask(renderPinnedBar);
+  queueMicrotask(renderSoon);
   if (!data || !data.rootPerson) return;
   document.getElementById("familyName").textContent = data.familyName || "Family Tree";
   const tg = document.querySelector(".tagline");
@@ -9546,6 +9597,7 @@ async function applyInlineChange(path, field2, value2) {
   invalidateRelationIndex();
   const member = getByPath(path);
   if (!member) return;
+  const was = { ...member };
   if (field2 === "status") {
     if (value2 === "alive" && member.dod && !await ask("Clear death date?")) return;
     if (value2 === "alive") delete member.dod;
@@ -9557,6 +9609,21 @@ async function applyInlineChange(path, field2, value2) {
   pendingEdits++;
   uploadDataToServer();
   syncEditButton();
+  note("Changed", { undo: () => {
+    var _a2;
+    const now = (_a2 = getRelationIndex().bySerial.get(was.serial)) == null ? void 0 : _a2.member;
+    if (!now) return;
+    for (const k of [field2, "dod"]) if (k in was) now[k] = was[k];
+    else if (k === field2) delete now[k];
+    redraw();
+    uploadDataToServer();
+  } });
+}
+function redraw() {
+  invalidateRelationIndex();
+  renderTree();
+  if (currentView !== "tree") applyViewVisibility();
+  updateStats();
 }
 function startNameEdit(nameEl) {
   var _a2;
@@ -9573,11 +9640,11 @@ function startNameEdit(nameEl) {
   input.focus();
   input.select();
   let done2 = false;
-  const finish = (commit) => {
+  const finish = (commit2) => {
     if (done2) return;
     done2 = true;
     const value2 = input.value.trim();
-    if (commit && value2 && value2 !== (member.name || "")) applyInlineChange(path, "name", value2);
+    if (commit2 && value2 && value2 !== (member.name || "")) applyInlineChange(path, "name", value2);
     else input.replaceWith(nameEl);
   };
   input.addEventListener("keydown", (e) => {
@@ -9985,14 +10052,21 @@ function showModal(type, path) {
   setModalTab("basics");
   prepareSpouseSource(type, path);
   syncModalPreview();
+  unchanged = keeper(form, () => modalPics);
   modal.classList.add("show");
   requestAnimationFrame(() => {
     const firstInput = form.querySelector('input[name="name"]');
     if (firstInput) firstInput.focus();
   });
 }
-function closeModal() {
+let unchanged = null;
+async function closeModal() {
+  if (unchanged && !await unchanged()) return;
+  hideModal();
+}
+function hideModal() {
   var _a2;
+  unchanged = null;
   if (startingTree && !((_a2 = data == null ? void 0 : data.rootPerson) == null ? void 0 : _a2.name)) {
     startingTree = false;
     reload();
@@ -10049,7 +10123,7 @@ function addExistingSpouse(path) {
   me.links = me.links || [];
   me.links.push({ type: "spouse", serial: other.member.serial });
   invalidateRelationIndex();
-  closeModal();
+  hideModal();
   renderTree();
   if (currentView !== "tree") applyViewVisibility();
   updateStats();
@@ -10073,7 +10147,7 @@ function linkExistingSpouse(path, serial) {
     me.links.push({ type: "spouse", serial });
   }
   invalidateRelationIndex();
-  closeModal();
+  hideModal();
   renderTree();
   if (currentView !== "tree") applyViewVisibility();
   updateStats();
@@ -10187,7 +10261,7 @@ document.getElementById("memberForm").addEventListener("submit", function(e) {
     }
   }
   invalidateRelationIndex();
-  closeModal();
+  hideModal();
   if (rebuildForCoParent) renderTree();
   updateStats();
   uploadDataToServer();
@@ -10255,7 +10329,7 @@ const sync = createSync({
     updateStats();
     document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
   },
-  idle: () => !document.querySelector(".modal.show, .auth-overlay, .chip-menu:not([hidden]), .ui-pop, .movie, .container[data-edit]"),
+  idle: () => !holding() && !document.querySelector(".modal.show, .auth-overlay, .chip-menu:not([hidden]), .ui-pop, .movie, .container[data-edit]"),
   state: (pending2, conflicts) => {
     const chip2 = document.getElementById("syncChip");
     chip2.hidden = !pending2 && !conflicts.length;
@@ -10280,6 +10354,7 @@ window.addEventListener("beforeunload", (e) => {
 });
 function uploadDataToServer(whole) {
   if (!canWrite()) return saving;
+  commit();
   if (!whole && !startingTree) return sync.capture();
   startingTree = false;
   data.date = (/* @__PURE__ */ new Date()).getTime();
@@ -10312,6 +10387,8 @@ async function deleteMember(path) {
   if (!await ask("Delete whole branch?", "Delete")) {
     return;
   }
+  commit();
+  const before = JSON.stringify(data), opened = { ...expandState };
   const pathParts = path.split(".");
   const lastPart = pathParts.pop();
   const parentPath = pathParts.join(".");
@@ -10337,11 +10414,21 @@ async function deleteMember(path) {
       expandState = shifted;
     }
   }
-  renderTree();
-  if (currentView !== "tree") applyViewVisibility();
-  updateStats();
-  uploadDataToServer();
+  redraw();
+  note("Deleted", {
+    undo: () => {
+      data = JSON.parse(before);
+      expandState = opened;
+      setFamilyDoc(data);
+      redraw();
+    },
+    done: () => uploadDataToServer()
+  });
 }
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) commit();
+});
+window.addEventListener("pagehide", commit);
 function getByPath(path) {
   if (path === "root") return data.rootPerson;
   let obj = data.rootPerson;
