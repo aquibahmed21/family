@@ -1,7 +1,7 @@
 // The phone's Back (gesture or button) closes what is open, newest first, and leaves the app only when
 // nothing is. Each open layer owns one history entry. Layers are read from the page itself, so whatever
 // opens or closes one (a button, Escape, a tap outside) keeps history in step without saying so.
-import { closePop } from './controls.js';
+import { closePop, note } from './controls.js';
 import { closeMovie } from './movie.js';
 
 const all = (sel) => [...document.querySelectorAll(sel)];
@@ -10,11 +10,20 @@ const shown = (el) => !!el && el.getClientRects().length > 0;
 const click = (sel) => () => one(sel)?.click();
 
 let home = 'tree';
+
+// The lowest layer is the app itself: the first Back only warns, and a second one soon after leaves.
+let leaving = 0;
+function warn()
+{
+  note('Back again exits');
+  leaving = setTimeout(() => { leaving = 0; soon(); }, 3500);   // as long as the note shows
+}
 /** Every open layer as [key, close], the lowest first (only matters when several appear at once). */
 function openLayers()
 {
   const found = [];
   const add = (open, key, close) => { if (open) found.push([key, close]); };
+  add(!leaving, 'app', warn);
   const view = one('.container')?.getAttribute('data-view');
   add(view && view !== home, 'view', click(`.view-btn[data-view="${home}"]`));
   add(shown(one('.focus-exit')), 'focus', click('.focus-exit'));
@@ -45,6 +54,7 @@ function read()
   const now = new Map(openLayers());
   stack = stack.filter(([key]) => now.has(key)).map(([key]) => [key, now.get(key)]);
   for (const [key, close] of now) if (!stack.some(l => l[0] === key)) stack.push([key, close]);
+  stack.sort((a, b) => (b[0] === 'app') - (a[0] === 'app'));   // always underneath
 }
 
 function go(delta, then)
