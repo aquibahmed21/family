@@ -299,7 +299,7 @@ export function ask(title, yes = 'Yes')
     let o;
     const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); o.close(); } };
     const no = h('button', { type: 'button', class: 'btn btn-outline', onclick: () => o.close() }, 'Cancel');
-    const go = h('button', { type: 'button', class: 'btn ' + (/^(Delete|Remove)$/.test(yes) ? 'btn-danger' : 'btn-primary'), onclick: () => { resolve(true); o.close(); } }, yes);
+    const go = h('button', { type: 'button', class: 'btn ' + (/^(Delete|Remove|Discard)$/.test(yes) ? 'btn-danger' : 'btn-primary'), onclick: () => { resolve(true); o.close(); } }, yes);
     o = overlay(title, h('div', { class: 'ui-ask' }, no, go), { onClose: () => { document.removeEventListener('keydown', onKey, true); resolve(false); } });
     o.box.classList.add('ui-ask-overlay');
     document.addEventListener('keydown', onKey, true);
@@ -307,11 +307,38 @@ export function ask(title, yes = 'Yes')
   });
 }
 
-/** A short message that goes away by itself. */
-export function note(text)
+/** True at once for an untouched form, else the person is asked. Call before the person starts typing. */
+export function keeper(form, extra = () => '')
 {
-  document.querySelector('.ui-note')?.remove();
-  const el = h('div', { class: 'ui-note', role: 'status' }, text);
-  document.body.append(el);
-  setTimeout(() => el.remove(), 3500);
+  const read = () => JSON.stringify([[...form.querySelectorAll('input, textarea, select')].map(e => (/checkbox|radio/.test(e.type) ? e.checked : e.value)), extra()]);
+  const start = read();
+  return async () => read() === start || ask('Discard changes?', 'Discard');
 }
+
+// ---- short messages, optionally with Undo ------------------------------------------------------
+let shownNote = null;
+
+function endNote(undone)
+{
+  const n = shownNote;
+  if (!n) return;
+  shownNote = null;
+  clearTimeout(n.timer);
+  n.el.remove();
+  if (undone) n.undo?.(); else n.done?.();
+}
+
+/** A short message that goes away by itself. `undo` adds a button; `done` runs if it was not pressed. */
+export function note(text, { undo, done } = {})
+{
+  endNote(false);
+  const el = h('div', { class: 'ui-note', role: 'status' }, text,
+    undo ? h('button', { type: 'button', class: 'ui-undo', onclick: () => endNote(true) }, 'Undo') : null);
+  document.body.append(el);
+  shownNote = { el, undo, done, timer: setTimeout(() => endNote(false), undo ? 6000 : 3500) };
+}
+
+/** Something is still held back until its message ends. */
+export const holding = () => !!shownNote?.done;
+/** Lets it go through now (something else is being saved, or the page is being left). */
+export function commit() { if (holding()) endNote(false); }

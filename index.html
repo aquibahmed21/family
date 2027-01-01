@@ -173,11 +173,14 @@
     <!-- Pinned people: one-click shortcuts -->
     <div class="pinned-bar" id="pinnedBar" hidden></div>
 
+    <button type="button" class="soon-chip" id="soonChip" hidden></button>
+
     <!-- Tree Container -->
     <div class="tree-container">
       <div id="loadingState" class="loading">
-        <div class="spinner"></div>
-        Loading family tree...
+        <div class="skeleton" role="status" aria-label="Loading">
+          <i></i><i></i><i></i>
+        </div>
       </div>
       <div id="treeContent" class="tree" style="display: none;"></div>
       <div id="listContent" class="list-view" style="display: none;"></div>

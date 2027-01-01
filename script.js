@@ -1,12 +1,12 @@
 import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
 import { serverFetch, api, showLogin, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, getSession, adoptSharedFamily, forgetMissingFamily, CHOOSE_FAMILY } from './session.js';
 import { createSync } from './sync.js';
-import { ask, note } from './controls.js';
+import { ask, note, keeper, commit, holding } from './controls.js';
 import './tip.js';
 import { openMovie } from './movie.js';
 import { initBack, reload } from './back.js';
 import { setFamilyDoc, applySettings, effective, formatYMD } from './settings.js';
-import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate, openConflicts } from './extras.js';
+import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate, openConflicts, renderSoon } from './extras.js';
 
 // Global variables
 let data = null;
@@ -77,6 +77,7 @@ function setView(view)
 {
   currentView = view;
   localStorage.setItem('view', view);
+  if (view === 'tree') queueMicrotask(renderSoon);
   document.querySelector('.container').setAttribute('data-view', view);
 
   document.querySelectorAll('.view-btn').forEach(btn =>
@@ -1086,6 +1087,7 @@ function renderTree()
 {
   invalidateRelationIndex();
   queueMicrotask(renderPinnedBar);
+  queueMicrotask(renderSoon);
   if (!data || !data.rootPerson) return;
 
   document.getElementById('familyName').textContent = data.familyName || 'Family Tree';
@@ -2015,6 +2017,7 @@ async function applyInlineChange(path, field, value)
   invalidateRelationIndex();
   const member = getByPath(path);
   if (!member) return;
+  const was = { ...member };
 
   if (field === 'status')
   {
@@ -2030,6 +2033,22 @@ async function applyInlineChange(path, field, value)
   pendingEdits++;
   uploadDataToServer();      // kept on the device at once, so a closed page loses nothing
   syncEditButton();
+  note('Changed', { undo: () =>
+  {
+    const now = getRelationIndex().bySerial.get(was.serial)?.member;
+    if (!now) return;
+    for (const k of [field, 'dod']) if (k in was) now[k] = was[k]; else if (k === field) delete now[k];
+    redraw();
+    uploadDataToServer();
+  } });
+}
+
+function redraw()
+{
+  invalidateRelationIndex();
+  renderTree();
+  if (currentView !== 'tree') applyViewVisibility();
+  updateStats();
 }
 
 // Rename in place: the name turns into a text box, Enter or blur keeps it, Escape cancels
@@ -2613,6 +2632,7 @@ function showModal(type, path)
   prepareSpouseSource(type, path);
   syncModalPreview();
 
+  unchanged = keeper(form, () => modalPics);
   modal.classList.add('show');
   requestAnimationFrame(() =>
   {
@@ -2621,9 +2641,19 @@ function showModal(type, path)
   });
 }
 
-// Close modal
-function closeModal()
+let unchanged = null;
+
+// The person closing the form (X, Cancel, Escape, outside tap, Back): ask first if they typed anything
+async function closeModal()
 {
+  if (unchanged && !await unchanged()) return;
+  hideModal();
+}
+
+// Close modal
+function hideModal()
+{
+  unchanged = null;
   // Closing the first-person form without a name leaves no tree: go back to the empty state
   if (startingTree && !data?.rootPerson?.name) { startingTree = false; reload(); return; }
   startingTree = false;
@@ -2690,7 +2720,7 @@ function addExistingSpouse(path)
   me.links = me.links || [];
   me.links.push({ type: 'spouse', serial: other.member.serial });
   invalidateRelationIndex();
-  closeModal();
+  hideModal();
   renderTree();
   if (currentView !== 'tree') applyViewVisibility();
   updateStats();
@@ -2722,7 +2752,7 @@ function linkExistingSpouse(path, serial)
     me.links.push({ type: 'spouse', serial });
   }
   invalidateRelationIndex();
-  closeModal();
+  hideModal();
   renderTree();
   if (currentView !== 'tree') applyViewVisibility();
   updateStats();
@@ -2884,7 +2914,7 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
   }
 
   invalidateRelationIndex();
-  closeModal();
+  hideModal();
   // The shared child also has to appear under the other parent
   if (rebuildForCoParent) renderTree();
   updateStats();
@@ -2965,7 +2995,7 @@ const sync = createSync({
     updateStats();
     document.querySelector("#lastUpdated").textContent = GetDisplayTime(data.date ?? 0);
   },
-  idle: () => !document.querySelector('.modal.show, .auth-overlay, .chip-menu:not([hidden]), .ui-pop, .movie, .container[data-edit]'),
+  idle: () => !holding() && !document.querySelector('.modal.show, .auth-overlay, .chip-menu:not([hidden]), .ui-pop, .movie, .container[data-edit]'),
   state: (pending, conflicts) =>
   {
     const chip = document.getElementById('syncChip');
@@ -2994,6 +3024,7 @@ window.addEventListener('beforeunload', (e) => { if (sync.unsaved()) e.preventDe
 function uploadDataToServer(whole)
 {
   if (!canWrite()) return saving;      // read-only visitors and viewers never write
+  commit();
   if (!whole && !startingTree) return sync.capture();
   startingTree = false;
   data.date = new Date().getTime();
@@ -3033,6 +3064,8 @@ async function deleteMember(path)
     return;
   }
 
+  commit();      // an earlier delete goes through before this one is held
+  const before = JSON.stringify(data), opened = { ...expandState };
   const pathParts = path.split('.');
   const lastPart = pathParts.pop();
   const parentPath = pathParts.join('.');
@@ -3063,11 +3096,16 @@ async function deleteMember(path)
   }
 
   // Re-render so every remaining card's path (used by its buttons) matches the data again
-  renderTree();
-  if (currentView !== 'tree') applyViewVisibility();
-  updateStats();
-  uploadDataToServer();
+  redraw();
+  note('Deleted', {
+    undo: () => { data = JSON.parse(before); expandState = opened; setFamilyDoc(data); redraw(); },
+    done: () => uploadDataToServer()
+  });
 }
+
+// leaving the page ends the wait: the delete is kept on this device and sent
+document.addEventListener('visibilitychange', () => { if (document.hidden) commit(); });
+window.addEventListener('pagehide', commit);
 
 // Get member by path
 function getByPath(path)

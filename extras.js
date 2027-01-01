@@ -1,4 +1,5 @@
 import { reload } from './back.js';
+import { keeper } from './controls.js';
 // Extra features that sit beside the tree: person sheet (profile, story, photos, share), the Overview
 // view (upcoming dates, statistics, timeline), suggestions from visitors, and the admin inbox with
 // version history. script.js hands this module what it needs through initExtras().
@@ -275,7 +276,7 @@ export function openSuggest(m)
   const form = h('form', { class: 'auth-form' },
     h('p', { class: 'auth-hint' }, `You are suggesting a change for ${m.name || 'this person'}. An admin will look at it before anything changes.`),
     field, value, note, from, h('button', { class: 'auth-btn', type: 'submit' }, 'Send suggestion'), msg);
-  const o = overlay('Suggest fix', form);
+  const o = overlay('Suggest fix', form, { leave: keeper(form) });
   form.addEventListener('submit', async (e) =>
   {
     e.preventDefault();
@@ -446,7 +447,8 @@ export function renderOverview()
 
 const personRow = (cls, path, ...kids) => h('button', { type: 'button', class: cls, 'data-open': path }, ...kids);
 
-function upcomingPane()
+/** Birthdays, anniversaries and events still to come, soonest first. */
+function upcomingItems()
 {
   const today = startOfToday();
   const items = [];
@@ -459,6 +461,12 @@ function upcomingPane()
     {
       const at = nextOccurrence(b, today);
       if (at) items.push({ at, days: daysBetween(today, at), icon: 'cake-candles', title: p.name || 'Unnamed', sub: `turns ${at.getFullYear() - b.y}`, path: m.path });
+    }
+    const d = parseDate(p.dod);
+    if (d)
+    {
+      const at = nextOccurrence(d, today), n = at && at.getFullYear() - d.y;
+      if (n > 0) items.push({ at, days: daysBetween(today, at), icon: 'dove', title: p.name || 'Unnamed', sub: `${ordinal(n)} death anniversary`, path: m.path });
     }
     const a = parseDate(p.anniversary);
     if (a && !isGone(p))
@@ -476,7 +484,25 @@ function upcomingPane()
     const days = daysBetween(today, at);
     if (days >= 0) items.push({ at, days, icon: 'champagne-glasses', title: ev.title, sub: [ev.time, ev.place].filter(Boolean).join(' · ') || 'Family event', path: null, event: true });
   }
-  items.sort((x, y) => x.days - y.days);
+  return items.sort((x, y) => x.days - y.days);
+}
+
+/** A button above the tree when something falls today or this week. */
+export function renderSoon()
+{
+  const chip = document.getElementById('soonChip');
+  if (!chip || !X) return;
+  const soon = upcomingItems().filter(i => i.days <= 7);
+  const today = soon.filter(i => i.days === 0).length;
+  chip.hidden = !soon.length;
+  chip.replaceChildren(h('i', { class: 'fas fa-calendar-day', 'aria-hidden': 'true' }), ` ${today ? 'Today' : 'This week'}: ${today || soon.length}`);
+  chip.onclick = () => { overviewTab = 'upcoming'; X.setView('overview'); };
+}
+
+function upcomingPane()
+{
+  const today = startOfToday();
+  const items = upcomingItems();
   const shown = items.filter(i => i.days <= 90);
   if (!shown.length)
     return h('div', { class: 'ov-empty' }, h('i', { class: 'fas fa-calendar-day' }), h('strong', {}, 'Nothing in the next 90 days'),
@@ -681,7 +707,7 @@ function openEventForm(ev)
   const going = f({ type: 'text', placeholder: 'Who is coming (names, comma separated)', maxlength: 300, value: ev?.going || '' });
   const form = h('form', { class: 'auth-form' }, title, h('div', { class: 'ov-two' }, date, time), place, notes, going,
     h('button', { class: 'auth-btn', type: 'submit' }, ev ? 'Save event' : 'Add event'), msg);
-  const o = overlay(ev ? 'Edit event' : 'New event', form);
+  const o = overlay(ev ? 'Edit event' : 'New event', form, { leave: keeper(form) });
   form.addEventListener('submit', (e) =>
   {
     e.preventDefault();
@@ -1024,7 +1050,7 @@ export function openBulkAdd()
   const form = h('form', { class: 'auth-form' },
     h('label', { class: 'form-label' }, 'Add under'), where,
     h('label', { class: 'form-label' }, 'People (one per line)'), area, preview, go, msg);
-  const o = overlay('Bulk add people', form);
+  const o = overlay('Bulk add people', form, { leave: keeper(form) });
   const parsed = () => parseBulk(area.value, X.person(where.value)?.gender);
   const refresh = () =>
   {

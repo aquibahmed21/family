@@ -153,14 +153,16 @@ export function h(tag, props, ...kids)
   return el;
 }
 
-export function overlay(title, body, { closable = true, onClose } = {})
+/** `leave` may hold back the person's own closing (X, outside tap): it resolves true to let it happen. */
+export function overlay(title, body, { closable = true, onClose, leave } = {})
 {
   const close = () => { box.remove(); onClose?.(); };
+  const dismiss = leave ? async () => { if (await leave()) close(); } : close;
   const box = h('div', { class: 'auth-overlay', role: 'dialog', 'aria-modal': 'true' },
     h('div', { class: 'auth-card' },
-      h('div', { class: 'auth-head' }, h('h2', {}, title), closable ? h('button', { class: 'auth-x', type: 'button', 'aria-label': 'Close', onclick: close }, '×') : null),
+      h('div', { class: 'auth-head' }, h('h2', {}, title), closable ? h('button', { class: 'auth-x', type: 'button', 'aria-label': 'Close', onclick: dismiss }, '×') : null),
       body));
-  if (closable) box.addEventListener('click', e => { if (e.target === box) close(); });
+  if (closable) box.addEventListener('click', e => { if (e.target === box) dismiss(); });
   document.body.append(box);
   return { box, close };
 }
