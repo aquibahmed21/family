@@ -5376,12 +5376,21 @@ const click = (sel) => () => {
   return (_a2 = one(sel)) == null ? void 0 : _a2.click();
 };
 let home = "tree";
+let leaving = 0;
+function warn() {
+  note("Back again exits");
+  leaving = setTimeout(() => {
+    leaving = 0;
+    soon();
+  }, 3500);
+}
 function openLayers() {
   var _a2;
   const found = [];
   const add = (open, key, close) => {
     if (open) found.push([key, close]);
   };
+  add(!leaving, "app", warn);
   const view = (_a2 = one(".container")) == null ? void 0 : _a2.getAttribute("data-view");
   add(view && view !== home, "view", click(`.view-btn[data-view="${home}"]`));
   add(shown(one(".focus-exit")), "focus", click(".focus-exit"));
@@ -5413,6 +5422,7 @@ function read$1() {
   const now = new Map(openLayers());
   stack = stack.filter(([key]) => now.has(key)).map(([key]) => [key, now.get(key)]);
   for (const [key, close] of now) if (!stack.some((l) => l[0] === key)) stack.push([key, close]);
+  stack.sort((a, b) => (b[0] === "app") - (a[0] === "app"));
 }
 function go(delta, then) {
   moving = then || (() => {
