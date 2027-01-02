@@ -31,6 +31,8 @@ function place()
   const below = height - a.bottom - 12, above = a.top - 12;
   const up = below < Math.min(box.scrollHeight, 260) && above > below;
   box.style.maxHeight = Math.max(120, up ? above : below) + 'px';
+  // a searched list keeps its height while it filters, so the box being typed in does not move
+  if (box.querySelector('.ui-search')) box.style.height = Math.min(pop.full ??= box.scrollHeight + 2, 340, Math.max(120, up ? above : below)) + 'px';
   box.style.left = Math.max(8, Math.min(a.left, width - box.offsetWidth - 8)) + 'px';
   box.style.top = (up ? Math.max(8, a.top - box.offsetHeight - 4) : a.bottom + 4) + 'px';
 }
@@ -57,13 +59,15 @@ document.addEventListener('keydown', (e) =>
   else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && pop.box.contains(document.activeElement))
   {
     e.preventDefault();
-    const items = [...pop.box.querySelectorAll('button')];
+    const items = [...pop.box.querySelectorAll('button:not([hidden])')];
+    if (!items.length) return;
     const i = items.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
     items[(i + items.length) % items.length].focus();
   }
 }, true);
 document.addEventListener('scroll', (e) => { if (pop && !pop.box.contains(e.target)) place(); }, true);
 window.addEventListener('resize', place);
+window.visualViewport?.addEventListener('resize', place);     // the phone keyboard opening
 
 // ---- shared plumbing -------------------------------------------------------------------------
 const synced = new WeakMap();   // hidden field -> redraws its stand-in
@@ -104,6 +108,20 @@ function standIn(el, cls, draw, open)
 }
 
 // ---- dropdown --------------------------------------------------------------------------------
+const SEARCH_FROM = 8;   // longer lists get a search box
+
+function searchBox(items)
+{
+  const input = h('input', { type: 'text', class: 'ui-search', placeholder: 'Search', 'aria-label': 'Search', autocomplete: 'off', spellcheck: 'false' });
+  input.addEventListener('input', () =>
+  {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const item of items) item.hidden = !words.every(w => item.textContent.toLowerCase().includes(w));
+  });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); items.find(i => !i.hidden && !i.disabled)?.click(); } });
+  return input;
+}
+
 function upgradeSelect(el)
 {
   const draw = (text) => { text.textContent = el.options[el.selectedIndex]?.text ?? ''; };
@@ -113,11 +131,13 @@ function upgradeSelect(el)
       type: 'button', class: 'ui-option' + (i === el.selectedIndex ? ' current' : ''), role: 'option', 'aria-selected': String(i === el.selectedIndex), disabled: o.disabled,
       onclick: () => { const changed = i !== el.selectedIndex; closePop(); anchor.focus(); if (changed) { el.selectedIndex = i; emit(el); } }
     }, o.text));
-    const box = openPop(anchor, 'ui-list', ...items);
+    const search = items.length > SEARCH_FROM ? searchBox(items) : null;
+    const box = openPop(anchor, 'ui-list', ...(search ? [search] : []), ...items);
     box.setAttribute('role', 'listbox');
     const current = box.querySelector('.current') || items[0];
     current?.scrollIntoView({ block: 'nearest' });
-    current?.focus({ preventScroll: true });
+    // on a touch screen the keyboard waits until the box is tapped, so the list is not covered at once
+    (search && matchMedia('(pointer: fine)').matches ? search : current)?.focus({ preventScroll: true });
   });
   watchValue(el, HTMLSelectElement.prototype, ['value', 'selectedIndex'], () => synced.get(el)());
 }

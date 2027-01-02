@@ -4160,6 +4160,8 @@ body:has(#backToResultsBtn:not([style*="none"])) .container { padding-bottom: 5r
 .ui-option:hover, .ui-option:focus-visible { background: var(--surface-color-2); outline: none; }
 .ui-option.current { background: color-mix(in srgb, var(--primary-color) 18%, transparent); font-weight: 600; }
 .ui-option:disabled { opacity: 0.45; cursor: default; }
+.ui-option[hidden] { display: none; }
+.ui-search { position: sticky; top: -0.3rem; z-index: 1; flex: none; box-sizing: border-box; width: 100%; min-width: 12rem; margin-bottom: 0.2rem; padding: 0.5rem 0.7rem; border: 1px solid var(--border-color); border-radius: 8px; background: var(--surface-color); color: inherit; font: 500 16px var(--font-body); }
 
 .ui-cal { width: 17.5rem; }
 .ui-cal-head, .ui-cal-foot { display: flex; gap: 0.25rem; align-items: center; }
