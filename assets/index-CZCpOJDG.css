@@ -4275,3 +4275,12 @@ html[data-reduce-motion] .mv-unit, html[data-reduce-motion] .mv-card.in { transf
 
 .mg-changes { margin: 0.35rem 0; padding: 0; list-style: none; font-size: 0.85rem; overflow-wrap: anywhere; max-height: 11rem; overflow-y: auto; }
 .mg-changes li + li { margin-top: 0.2rem; }
+
+/* the family poster: one sheet, zoomed and panned on screen */
+.poster { position: fixed; inset: 0; z-index: 1500; display: grid; grid-template-rows: auto 1fr; background: #101a18; animation: ui-in 0.25s ease-out; }
+.po-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; padding: 0.5rem; }
+.po-btn { display: inline-flex; align-items: center; gap: 0.35rem; min-width: 2.4rem; justify-content: center; padding: 0.45rem 0.7rem; border: 1px solid rgba(243, 246, 242, 0.2); border-radius: 999px; background: rgba(243, 246, 242, 0.08); color: #f3f6f2; font: 600 0.8rem var(--font-body); cursor: pointer; }
+.po-btn:disabled { opacity: 0.4; }
+.po-stage { overflow: auto; text-align: center; padding: 0.5rem; cursor: grab; }
+.po-stage canvas { max-width: none; vertical-align: top; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+.po-stage p { color: #f3f6f2; padding: 3rem 1rem; }

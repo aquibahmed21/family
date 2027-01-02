@@ -4242,9 +4242,9 @@ function blobResponse(blob) {
   });
 }
 function jsonResponse(value2) {
-  const body = JSON.stringify(value2);
-  return new Response(body, {
-    headers: { "Content-Type": "application/json", "Content-Length": String(new TextEncoder().encode(body).length) }
+  const body2 = JSON.stringify(value2);
+  return new Response(body2, {
+    headers: { "Content-Type": "application/json", "Content-Length": String(new TextEncoder().encode(body2).length) }
   });
 }
 async function readJson(cache2, key) {
@@ -4609,26 +4609,26 @@ document.addEventListener("scroll", (e) => {
 }, true);
 window.addEventListener("resize", place);
 const synced = /* @__PURE__ */ new WeakMap();
-function watchValue(el, proto, props, draw) {
+function watchValue(el, proto, props, draw2) {
   for (const prop of props) {
     const own = Object.getOwnPropertyDescriptor(proto, prop);
     Object.defineProperty(el, prop, { configurable: true, get() {
       return own.get.call(el);
     }, set(v) {
       own.set.call(el, v);
-      draw();
+      draw2();
     } });
   }
 }
 const emit = (el) => {
   for (const type of ["input", "change"]) el.dispatchEvent(new Event(type, { bubbles: true }));
 };
-function standIn(el, cls, draw, open) {
-  const text = h("span", { class: "ui-text" });
+function standIn(el, cls, draw2, open) {
+  const text2 = h("span", { class: "ui-text" });
   const button = h(
     "button",
     { type: "button", class: `ui-field ${cls} ${el.className}`.trim(), "aria-haspopup": "true", "aria-expanded": "false", "aria-label": el.getAttribute("aria-label") },
-    text,
+    text2,
     icon$2(cls === "ui-date" ? "calendar-day" : cls === "ui-time" ? "clock" : "chevron-down")
   );
   el.before(button);
@@ -4637,7 +4637,7 @@ function standIn(el, cls, draw, open) {
   el.setAttribute("aria-hidden", "true");
   el.focus = () => button.focus();
   const redraw2 = () => {
-    draw(text);
+    draw2(text2);
     button.hidden = el.hidden;
     button.disabled = el.disabled;
   };
@@ -4652,11 +4652,11 @@ function standIn(el, cls, draw, open) {
   redraw2();
 }
 function upgradeSelect(el) {
-  const draw = (text) => {
+  const draw2 = (text2) => {
     var _a2;
-    text.textContent = ((_a2 = el.options[el.selectedIndex]) == null ? void 0 : _a2.text) ?? "";
+    text2.textContent = ((_a2 = el.options[el.selectedIndex]) == null ? void 0 : _a2.text) ?? "";
   };
-  standIn(el, "ui-select", draw, (anchor) => {
+  standIn(el, "ui-select", draw2, (anchor) => {
     const items = [...el.options].map((o, i) => h("button", {
       type: "button",
       class: "ui-option" + (i === el.selectedIndex ? " current" : ""),
@@ -4697,7 +4697,7 @@ function calendar(el, anchor) {
   };
   const box2 = openPop(anchor, "ui-cal");
   const cell = (label, on2, onclick, extra = "") => h("button", { type: "button", class: "ui-cell" + (on2 ? " current" : "") + extra, onclick }, label);
-  const draw = () => {
+  const draw2 = () => {
     const step = (by) => () => {
       if (mode === "years") y += by * 20;
       else if (mode === "months") y += by;
@@ -4706,7 +4706,7 @@ function calendar(el, anchor) {
         y = next2.getFullYear();
         m = next2.getMonth();
       }
-      draw();
+      draw2();
     };
     const head2 = h(
       "div",
@@ -4714,11 +4714,11 @@ function calendar(el, anchor) {
       h("button", { type: "button", class: "ui-cell", "aria-label": "Previous", onclick: step(-1) }, icon$2("chevron-left")),
       h("button", { type: "button", class: "ui-cell ui-title", "data-tip": "Pick month", onclick: () => {
         mode = "months";
-        draw();
+        draw2();
       } }, MONTHS$1[m]),
       h("button", { type: "button", class: "ui-cell ui-title", "data-tip": "Pick year", onclick: () => {
         mode = "years";
-        draw();
+        draw2();
       } }, String(y)),
       h("button", { type: "button", class: "ui-cell", "aria-label": "Next", onclick: step(1) }, icon$2("chevron-right"))
     );
@@ -4728,13 +4728,13 @@ function calendar(el, anchor) {
       grid = h("div", { class: "ui-grid cols-4" }, Array.from({ length: 20 }, (_, i) => cell(String(from + i), from + i === y, () => {
         y = from + i;
         mode = "months";
-        draw();
+        draw2();
       })));
     } else if (mode === "months")
       grid = h("div", { class: "ui-grid cols-4" }, MONTHS$1.map((name, i) => cell(name, i === m, () => {
         m = i;
         mode = "days";
-        draw();
+        draw2();
       })));
     else {
       const lead = new Date(y, m, 1).getDay(), count = new Date(y, m + 1, 0).getDate();
@@ -4758,7 +4758,7 @@ function calendar(el, anchor) {
     ));
     place();
   };
-  draw();
+  draw2();
 }
 function clock(el, anchor) {
   let [hh, mm] = el.value ? el.value.split(":") : [null, null];
@@ -4809,16 +4809,16 @@ function clock(el, anchor) {
 }
 function upgradeWhen(el) {
   const date = el.type === "date";
-  const draw = (text) => {
+  const draw2 = (text2) => {
     const parsed = date && readDate(el.value);
-    text.textContent = parsed ? formatYMD(parsed) : el.value || (date ? "Pick date" : "Pick time");
-    text.classList.toggle("empty", !el.value);
+    text2.textContent = parsed ? formatYMD(parsed) : el.value || (date ? "Pick date" : "Pick time");
+    text2.classList.toggle("empty", !el.value);
   };
   if (el.required) {
     el.required = false;
     el.dataset.required = "";
   }
-  standIn(el, date ? "ui-date" : "ui-time", draw, (anchor) => (date ? calendar : clock)(el, anchor));
+  standIn(el, date ? "ui-date" : "ui-time", draw2, (anchor) => (date ? calendar : clock)(el, anchor));
   watchValue(el, HTMLInputElement.prototype, ["value"], () => synced.get(el)());
 }
 document.addEventListener("submit", (e) => {
@@ -4943,12 +4943,12 @@ function endNote(undone) {
   if (undone) (_a2 = n.undo) == null ? void 0 : _a2.call(n);
   else (_b = n.done) == null ? void 0 : _b.call(n);
 }
-function note(text, { undo, done: done2 } = {}) {
+function note(text2, { undo, done: done2 } = {}) {
   endNote(false);
   const el = h(
     "div",
     { class: "ui-note", role: "status" },
-    text,
+    text2,
     undo ? h("button", { type: "button", class: "ui-undo", onclick: () => endNote(true) }, "Undo") : null
   );
   document.body.append(el);
@@ -4958,21 +4958,22 @@ const holding = () => !!(shownNote == null ? void 0 : shownNote.done);
 function commit() {
   if (holding()) endNote(false);
 }
-const CARD_W = 132, CARD_H = 186, GAP_X = 18, GAP_Y = 62;
+const CARD_W = 132, CARD_H = 186;
+const GAP_X = 18, GAP_Y = 62;
 const SVG = "http://www.w3.org/2000/svg";
 const LINE_COLOURS = ["#e3bd82", "#8fc4a8", "#9db8e0", "#e39db2", "#c9b0e8"];
 const BIG = 150;
 const LOOKS = [["tree", "sitemap", "Tree grows"], ["screens", "table-cells", "Screens"], ["line", "arrow-down-long", "My line"], ["all", "play", "Play all"]];
 const icon$1 = (name) => h("i", { class: "fas fa-" + name, "aria-hidden": "true" });
-const cut = (text, n) => {
-  const t = String(text || "").trim().split("\n")[0];
+const cut = (text2, n) => {
+  const t = String(text2 || "").trim().split("\n")[0];
   return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
 const yearOf = (s) => {
   var _a2;
   return (_a2 = /^\d{4}/.exec(s || "")) == null ? void 0 : _a2[0];
 };
-let X$1 = null, box = null, stage, head, bar, playBtn, soundBtn;
+let X$1 = null, box$1 = null, stage, head, bar, playBtn, soundBtn;
 let scenes = [], at = 0, playing = false, timer$1 = 0, left = 0, since = 0;
 function years(p) {
   const born = yearOf(p.dob), died = yearOf(p.dod);
@@ -4982,7 +4983,7 @@ function face(p) {
   const pic = p.image && readLocal().cardPics !== false;
   return h("div", { class: "mv-face" }, pic ? h("img", { alt: "", "data-picture": p.image }) : null, h("i", { class: "fas fa-user", hidden: !!pic }));
 }
-function card(p, extra = "") {
+function card$1(p, extra = "") {
   const show2 = readLocal();
   const story = show2.cardNotes === false ? "" : cut(p.story || p.notes, 90);
   const when2 = years(p);
@@ -5054,6 +5055,23 @@ function layout(root, cols, rows) {
   place2(top, 0, 0);
   return top;
 }
+function linkTo(kid) {
+  if (!kid.parent) return null;
+  const page = kid.turn && kid.turn.block.pages[kid.turn.page];
+  const stacked = page && page.length > 1;
+  if (stacked && page[0][0] !== kid) return null;
+  const couple2 = kid.parent.couple.length;
+  const fromX = kid.parent.x + kid.from * (CARD_W + 8) + CARD_W / 2;
+  const bus = kid.parent.y + CARD_H + (couple2 > 2 ? 12 + kid.from * Math.min(12, 40 / (couple2 - 1)) : GAP_Y / 2);
+  let toX = kid.x + CARD_W / 2, toY = kid.y, box2 = null;
+  if (stacked) {
+    const f = frame(page.flat());
+    box2 = { x: f.l - 7, y: f.t - 7, width: f.r - f.l + 14, height: f.b - f.t + 14 };
+    toX = (f.l + f.r) / 2;
+    toY = box2.y;
+  }
+  return { mother: couple2 > 2 ? kid.from : null, box: box2, path: `M${fromX} ${kid.parent.y + CARD_H} V${bus} H${toX} V${toY}` };
+}
 const frame = (nodes) => ({
   l: Math.min(...nodes.map((u) => u.x)),
   r: Math.max(...nodes.map((u) => u.x + u.own)),
@@ -5063,7 +5081,7 @@ const frame = (nodes) => ({
 const withParents = (kids) => [.../* @__PURE__ */ new Set([...kids, ...kids.map((k) => k.parent).filter(Boolean)])];
 const scaleFor = (f, W, H) => Math.min((W - 24) / (f.r - f.l), (H - 24) / (f.b - f.t), 1.35);
 function treeScenes(root) {
-  box.classList.add("mv-tree");
+  box$1.classList.add("mv-tree");
   const W = stage.clientWidth, H = stage.clientHeight;
   const least = Math.min(W > 900 ? 0.8 : X$1.members().length > BIG ? 0.5 : 0.6, (H - 24) / (2 * CARD_H + GAP_Y));
   const cols = Math.max(2, Math.floor(W / 0.7 / (CARD_W + GAP_X)));
@@ -5090,32 +5108,20 @@ function treeScenes(root) {
   const shown2 = [];
   steps.forEach((step, i) => {
     for (const kid of step.kids) {
-      const unit = h("div", { class: "mv-unit", style: `left:${kid.x}px;top:${kid.y}px` }, kid.couple.map((p, n) => card(p, n ? "spouse" : "")));
+      const unit = h("div", { class: "mv-unit", style: `left:${kid.x}px;top:${kid.y}px` }, kid.couple.map((p, n) => card$1(p, n ? "spouse" : "")));
       world.append(unit);
       shown2.push([unit, i, kid]);
-      if (!kid.parent) continue;
-      const page = kid.turn && kid.turn.block.pages[kid.turn.page];
-      const stacked = page && page.length > 1;
-      if (stacked && page[0][0] !== kid) continue;
-      const couple2 = kid.parent.couple.length;
-      const fromX = kid.parent.x + kid.from * (CARD_W + 8) + CARD_W / 2;
-      const bus = kid.parent.y + CARD_H + (couple2 > 2 ? 12 + kid.from * Math.min(12, 40 / (couple2 - 1)) : GAP_Y / 2);
-      const colour = couple2 > 2 ? LINE_COLOURS[kid.from % LINE_COLOURS.length] : "";
-      let toX = kid.x + CARD_W / 2, toY = kid.y;
-      const draw = (tag, attrs) => {
+      const link = linkTo(kid);
+      if (!link) continue;
+      const draw2 = (tag, attrs) => {
         const el = document.createElementNS(SVG, tag);
         for (const [key, value2] of Object.entries(attrs)) el.setAttribute(key, value2);
-        if (colour) el.style.stroke = colour;
+        if (link.mother != null) el.style.stroke = LINE_COLOURS[link.mother % LINE_COLOURS.length];
         lines.append(el);
         shown2.push([el, i, kid]);
       };
-      if (stacked) {
-        const f = frame(page.flat());
-        draw("rect", { x: f.l - 7, y: f.t - 7, width: f.r - f.l + 14, height: f.b - f.t + 14, rx: 24, pathLength: 1 });
-        toX = (f.l + f.r) / 2;
-        toY = f.t - 7;
-      }
-      draw("path", { d: `M${fromX} ${kid.parent.y + CARD_H} V${bus} H${toX} V${toY}`, pathLength: 1 });
+      if (link.box) draw2("rect", { ...link.box, rx: 24, pathLength: 1 });
+      draw2("path", { d: link.path, pathLength: 1 });
     }
   });
   const pace = Math.max(1500, Math.min(3e3, 18e4 / steps.length));
@@ -5143,9 +5149,9 @@ function treeScenes(root) {
   });
 }
 function screenScenes(members) {
-  const zoom = members.length > BIG ? 0.75 : 1;
-  const cols = Math.max(2, Math.floor((stage.clientWidth - 16) / zoom / (CARD_W + 10)));
-  const rows = Math.max(1, Math.floor((stage.clientHeight - 16) / zoom / (CARD_H + 10)));
+  const zoom2 = members.length > BIG ? 0.75 : 1;
+  const cols = Math.max(2, Math.floor((stage.clientWidth - 16) / zoom2 / (CARD_W + 10)));
+  const rows = Math.max(1, Math.floor((stage.clientHeight - 16) / zoom2 / (CARD_H + 10)));
   const fit = cols * rows;
   const byGen = /* @__PURE__ */ new Map();
   for (const m of members) (byGen.get(m.generation) || byGen.set(m.generation, []).get(m.generation)).push(X$1.person(m.path));
@@ -5156,8 +5162,8 @@ function screenScenes(members) {
     sub: `${page.total} ${page.total === 1 ? "person" : "people"}`,
     ms: pace + storyTime(page.people),
     draw() {
-      stage.replaceChildren(h("div", { class: "mv-grid", style: `zoom:${zoom}` }, page.people.map((p, i) => {
-        const c = card(p, "in");
+      stage.replaceChildren(h("div", { class: "mv-grid", style: `zoom:${zoom2}` }, page.people.map((p, i) => {
+        const c = card$1(p, "in");
         c.style.animationDelay = Math.min(i * 90, 900) + "ms";
         return c;
       })));
@@ -5172,7 +5178,7 @@ function lineScenes(path) {
     sub: `${i + 1} of ${chain.length}`,
     ms: 3e3 + storyTime([p]),
     draw() {
-      stage.replaceChildren(h("div", { class: "mv-one" }, card(p, "big in")));
+      stage.replaceChildren(h("div", { class: "mv-one" }, card$1(p, "big in")));
     }
   }));
 }
@@ -5258,7 +5264,7 @@ function show$1(i) {
     ...((_a2 = scene.parents) == null ? void 0 : _a2.length) ? [h("div", { class: "mv-parents" }, scene.parents.map(chip))] : []
   );
   scene.draw();
-  hydratePictures(box);
+  hydratePictures(box$1);
   bar.style.width = (at + 1) / scenes.length * 100 + "%";
   left = scene.ms;
   if (playing) {
@@ -5281,7 +5287,7 @@ function toggle() {
   setPlaying(!playing);
 }
 function play(look, linePath) {
-  box.classList.remove("choosing");
+  box$1.classList.remove("choosing");
   const data2 = X$1.doc();
   const make = {
     tree: () => treeScenes(data2.rootPerson),
@@ -5314,13 +5320,13 @@ function menu() {
   setPlaying(false);
   stopMusic();
   scenes = [];
-  box.classList.remove("mv-tree");
-  box.classList.add("choosing");
+  box$1.classList.remove("mv-tree");
+  box$1.classList.add("choosing");
   head.replaceChildren(h("h2", {}, X$1.doc().familyName || "Family"));
   stage.replaceChildren(h("div", { class: "mv-menu" }, LOOKS.map(([key, ic, label]) => h("button", { type: "button", class: "mv-look", "data-look": key, onclick: () => choose(key) }, icon$1(ic), h("span", {}, label)))));
   stage.querySelector("button").focus();
 }
-function onKey(e) {
+function onKey$1(e) {
   var _a2, _b;
   if (document.querySelector(".ui-pop")) return;
   const act = { Escape: closeMovie, " ": toggle, ArrowRight: () => scenes.length && show$1(at + 1), ArrowLeft: () => scenes.length && show$1(at - 1) }[e.key];
@@ -5337,20 +5343,20 @@ const onResize = () => {
   hydratePictures(stage);
 };
 function closeMovie() {
-  if (!box) return;
+  if (!box$1) return;
   setPlaying(false);
   stopMusic();
-  document.removeEventListener("keydown", onKey, true);
+  document.removeEventListener("keydown", onKey$1, true);
   document.removeEventListener("visibilitychange", onHide);
   window.removeEventListener("resize", onResize);
-  box.remove();
-  box = null;
+  box$1.remove();
+  box$1 = null;
   document.body.classList.remove("mv-open");
 }
 function openMovie(hooks) {
   var _a2;
   X$1 = hooks;
-  if (box || !((_a2 = X$1.doc()) == null ? void 0 : _a2.rootPerson)) return;
+  if (box$1 || !((_a2 = X$1.doc()) == null ? void 0 : _a2.rootPerson)) return;
   const button = (ic, tip2, onclick) => h("button", { type: "button", class: "mv-btn", title: tip2, "aria-label": tip2, onclick }, icon$1(ic));
   head = h("div", { class: "mv-head" });
   stage = h("div", { class: "mv-stage", onclick: (e) => {
@@ -5365,7 +5371,7 @@ function openMovie(hooks) {
     }
     showSound();
   });
-  box = h(
+  box$1 = h(
     "div",
     { class: "movie", role: "dialog", "aria-modal": "true", "aria-label": "Family movie" },
     head,
@@ -5382,15 +5388,326 @@ function openMovie(hooks) {
       h("div", { class: "mv-bar" }, bar)
     )
   );
-  box.children[1].classList.add("mv-close");
-  document.body.append(box);
+  box$1.children[1].classList.add("mv-close");
+  document.body.append(box$1);
   document.body.classList.add("mv-open");
-  document.addEventListener("keydown", onKey, true);
+  document.addEventListener("keydown", onKey$1, true);
   document.addEventListener("visibilitychange", onHide);
   window.addEventListener("resize", onResize);
   playing = false;
   showSound();
   menu();
+}
+const PAPER = "#f4efe2", INK = "#1d2b25", GREEN = "#1f5c47", SOFT = "#6b776f";
+const BRANCHES = ["#1f6f52", "#b4772f", "#3f6fa8", "#a84a6a", "#6d55a8", "#6f7a2a"];
+const TINT = { male: "#4a7aa8", female: "#c06a86" };
+const MARGIN = 40, HEAD = 150, COL = 250, ROW = 20;
+const MAX_PIXELS = 16e6, MAX_SIDE = 16e3;
+const body = (size, weight = 500) => `${weight} ${size}px Inter, sans-serif`;
+const display = (size) => `600 ${size}px Fraunces, Georgia, serif`;
+let box = null, sheet = null, zoom = 1, onKey = null;
+function text(g, value2, x, y, { font = body(12), colour = INK, align = "left", max } = {}) {
+  g.font = font;
+  g.fillStyle = colour;
+  g.textAlign = align;
+  let t = String(value2);
+  while (max && t.length > 1 && g.measureText(t).width > max) t = t.slice(0, -2).trimEnd() + "…";
+  g.fillText(t, x, y);
+}
+function nameLines(g, name, width) {
+  g.font = body(13, 700);
+  const words = String(name).split(/\s+/);
+  let first = words.shift() || "";
+  while (words.length && g.measureText(first + " " + words[0]).width <= width) first += " " + words.shift();
+  return words.length ? [first, words.join(" ")] : [first];
+}
+function rounded(g, x, y, w, hh, r) {
+  g.beginPath();
+  g.roundRect(x, y, w, hh, r);
+}
+function card(g, p, x, y, colour, picture) {
+  rounded(g, x, y, CARD_W, CARD_H, 14);
+  g.fillStyle = "#fff";
+  g.fill();
+  g.lineWidth = 2.5;
+  g.strokeStyle = colour;
+  g.stroke();
+  const cx = x + CARD_W / 2, cy = y + 56, r = 40;
+  const tint = TINT[String(p.gender || "").toLowerCase()] || SOFT;
+  g.save();
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.clip();
+  g.fillStyle = tint + "2e";
+  g.fillRect(cx - r, cy - r, r * 2, r * 2);
+  if (picture) {
+    const side = Math.min(picture.width, picture.height);
+    g.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, cx - r, cy - r, r * 2, r * 2);
+  } else text(g, String(p.name || "?").trim().charAt(0).toUpperCase(), cx, cy + 11, { font: display(32), colour: tint, align: "center" });
+  g.restore();
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.lineWidth = 2;
+  g.strokeStyle = p.dod ? "#9a9a9a" : tint;
+  g.stroke();
+  if (p.serial != null) {
+    g.beginPath();
+    g.arc(x + CARD_W - 16, y + 16, 12, 0, Math.PI * 2);
+    g.fillStyle = colour;
+    g.fill();
+    text(g, p.serial, x + CARD_W - 16, y + 20, { font: body(11, 700), colour: "#fff", align: "center" });
+  }
+  const lines = nameLines(g, p.name || "Unnamed", CARD_W - 14);
+  lines.forEach((l, i) => text(g, l, cx, y + 120 + i * 17, { font: body(13, 700), align: "center", max: CARD_W - 14 }));
+  const when2 = years(p);
+  if (when2) text(g, when2, cx, y + 160, { font: body(11), colour: SOFT, align: "center", max: CARD_W - 10 });
+}
+function families(top) {
+  const out = [], branches = [];
+  const visit = (node, colour) => {
+    out.push({ node, colour });
+    for (const kid of node.kids) {
+      let own = colour;
+      if (node === top) {
+        own = BRANCHES[branches.length % BRANCHES.length];
+        branches.push({ name: kid.person.name || "Unnamed", colour: own });
+      }
+      visit(kid, own);
+    }
+  };
+  visit(top, GREEN);
+  return { all: out, branches };
+}
+async function loadPictures(people) {
+  const got = /* @__PURE__ */ new Map();
+  if (readLocal().cardPics === false) return got;
+  await Promise.all(people.filter((p) => p.image).map(async (p) => {
+    try {
+      const url2 = await pictureUrl(p.image, { thumb: true });
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = url2;
+      await img.decode();
+      got.set(p, img);
+    } catch (e) {
+    }
+  }));
+  return got;
+}
+async function draw(hooks) {
+  const doc = hooks.doc();
+  const members = [...hooks.members()].sort((a, b) => (a.serial ?? 0) - (b.serial ?? 0));
+  const top = layout(doc.rootPerson, 4, 1e9);
+  const { all: all2, branches } = families(top);
+  const pictures = await loadPictures(all2.flatMap((f) => f.node.couple));
+  await Promise.all([document.fonts.load(display(32)), document.fonts.load(body(13, 700))]).catch(() => {
+  });
+  const generations = /* @__PURE__ */ new Map();
+  for (const m of members) generations.set(m.generation, (generations.get(m.generation) || 0) + 1);
+  const sideRows = generations.size + branches.length + 10;
+  const treeW = Math.max(700, top.w), tall = Math.max(top.h, sideRows * ROW + 40);
+  const listCols = Math.max(1, Math.ceil(members.length * ROW / Math.max(tall - 40, 400)));
+  const perCol = Math.ceil(members.length / listCols);
+  const inner = Math.max(tall, perCol * ROW + 40);
+  const W = MARGIN * 4 + listCols * COL + treeW + COL, H = HEAD + inner + MARGIN;
+  const scale = Math.min(2, Math.sqrt(MAX_PIXELS / (W * H)), MAX_SIDE / W, MAX_SIDE / H);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.floor(W * scale);
+  canvas.height = Math.floor(H * scale);
+  const g = canvas.getContext("2d");
+  g.scale(scale, scale);
+  g.fillStyle = PAPER;
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = GREEN;
+  g.fillRect(0, 0, W, HEAD - 40);
+  const title = `${doc.familyName || "Family"} Family Tree`.replace(/family family/i, "Family");
+  text(g, title.toUpperCase(), W / 2, 62, { font: display(44), colour: "#fff", align: "center", max: W - 80 });
+  if (doc.tagline) text(g, doc.tagline, W / 2, 90, { font: body(15), colour: "#dbe9e1", align: "center", max: W - 80 });
+  const heading = (label, x, y2) => {
+    text(g, label.toUpperCase(), x, y2, { font: display(18), colour: GREEN });
+    g.fillStyle = GREEN;
+    g.fillRect(x, y2 + 7, COL - 20, 2);
+  };
+  heading("People", MARGIN, HEAD);
+  members.forEach((m, i) => {
+    const x = MARGIN + Math.floor(i / perCol) * COL, y2 = HEAD + 30 + i % perCol * ROW;
+    text(g, m.serial ?? "", x + 26, y2, { font: body(11, 700), colour: GREEN, align: "right" });
+    text(g, m.name || "Unnamed", x + 34, y2, { max: COL - 54 });
+  });
+  const right = W - MARGIN - COL + 20;
+  heading("Generations", right, HEAD);
+  let y = HEAD + 30;
+  for (const [gen, count] of [...generations].sort((a, b) => a[0] - b[0])) {
+    text(g, `Generation ${gen}`, right, y);
+    text(g, count, right + COL - 20, y, { font: body(12, 700), align: "right" });
+    y += ROW;
+  }
+  const key = (label, rows) => {
+    y += 24;
+    heading(label, right, y);
+    y += 30;
+    for (const r of rows) {
+      g.fillStyle = r.colour;
+      rounded(g, right, y - 10, 14, 12, 3);
+      g.fill();
+      text(g, r.name, right + 22, y, { max: COL - 44 });
+      y += ROW;
+    }
+  };
+  if (branches.length) key("Branches", branches);
+  key("Key", [{ name: "Male", colour: TINT.male }, { name: "Female", colour: TINT.female }, { name: "Deceased", colour: "#9a9a9a" }]);
+  g.translate(MARGIN * 2 + listCols * COL + (treeW - top.w) / 2, HEAD);
+  for (const { node, colour } of all2) {
+    const link = linkTo(node);
+    if (!link) continue;
+    g.strokeStyle = node.parent === top ? GREEN : colour;
+    g.lineWidth = 2.5;
+    if (link.box) {
+      rounded(g, link.box.x, link.box.y, link.box.width, link.box.height, 20);
+      g.stroke();
+    }
+    g.stroke(new Path2D(link.path));
+  }
+  for (const { node, colour } of all2) {
+    node.couple.forEach((p, i) => {
+      const x = node.x + i * (CARD_W + 8);
+      if (i) {
+        g.fillStyle = colour;
+        g.fillRect(x - 8, node.y + 56, 8, 3);
+      }
+      card(g, p, x, node.y, colour, pictures.get(p));
+    });
+  }
+  return { canvas, w: W, h: H };
+}
+const blobOf = (canvas, type, quality) => new Promise((res, rej) => canvas.toBlob((b) => b ? res(b) : rej(new Error("too large")), type, quality));
+async function pdfOf({ canvas, w, h: height }) {
+  const jpeg = await blobOf(canvas, "image/jpeg", 0.92);
+  const k = Math.min(0.75, 14400 / Math.max(w, height));
+  const pw = (w * k).toFixed(2), ph = (height * k).toFixed(2);
+  const draw2 = `q ${pw} 0 0 ${ph} 0 0 cm /I Do Q`;
+  const objects = [
+    ["<< /Type /Catalog /Pages 2 0 R >>"],
+    ["<< /Type /Pages /Kids [3 0 R] /Count 1 >>"],
+    [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /I 4 0 R >> >> /Contents 5 0 R >>`],
+    [`<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.size} >>
+stream
+`, jpeg, "\nendstream"],
+    [`<< /Length ${draw2.length} >>
+stream
+${draw2}
+endstream`]
+  ];
+  const parts2 = [], offsets = [];
+  let length = 0;
+  const add = (part) => {
+    parts2.push(part);
+    length += part.size ?? part.length;
+  };
+  add("%PDF-1.4\n");
+  objects.forEach((o, i) => {
+    offsets.push(length);
+    add(`${i + 1} 0 obj
+`);
+    o.forEach(add);
+    add("\nendobj\n");
+  });
+  const xref = length;
+  add(`xref
+0 ${objects.length + 1}
+0000000000 65535 f 
+${offsets.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("")}`);
+  add(`trailer
+<< /Size ${objects.length + 1} /Root 1 0 R >>
+startxref
+${xref}
+%%EOF`);
+  return new Blob(parts2, { type: "application/pdf" });
+}
+async function save(kind, name) {
+  try {
+    const blob = kind === "pdf" ? await pdfOf(sheet) : await blobOf(sheet.canvas, "image/png");
+    const a = h("a", { href: URL.createObjectURL(blob), download: `${name}.${kind}` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+    note("Saved");
+  } catch (e) {
+    note("Save failed");
+  }
+}
+function closePoster() {
+  if (!box) return;
+  document.removeEventListener("keydown", onKey, true);
+  box.remove();
+  box = sheet = null;
+}
+async function openPoster(hooks) {
+  var _a2;
+  if (box || !((_a2 = hooks.doc()) == null ? void 0 : _a2.rootPerson)) return;
+  const stage2 = h("div", { class: "po-stage" }, h("p", {}, "Drawing…"));
+  const name = String(hooks.doc().familyName || "family").replace(/[^\p{L}\p{N}]+/gu, "-");
+  const setZoom = (z) => {
+    if (!sheet) return;
+    const cx = (stage2.scrollLeft + stage2.clientWidth / 2) / zoom, cy = (stage2.scrollTop + stage2.clientHeight / 2) / zoom;
+    zoom = Math.min(2, Math.max(0.05, z));
+    sheet.canvas.style.width = sheet.w * zoom + "px";
+    stage2.scrollTo(cx * zoom - stage2.clientWidth / 2, cy * zoom - stage2.clientHeight / 2);
+  };
+  const fit = () => setZoom(Math.min((stage2.clientWidth - 16) / sheet.w, (stage2.clientHeight - 16) / sheet.h));
+  const button = (ic, tip2, onclick, label) => h(
+    "button",
+    { type: "button", class: "po-btn", title: tip2, "aria-label": tip2, onclick },
+    h("i", { class: "fas fa-" + ic, "aria-hidden": "true" }),
+    label || null
+  );
+  const tools = [
+    button("minus", "Zoom out", () => setZoom(zoom / 1.3)),
+    button("expand", "Fit screen", () => sheet && fit()),
+    button("plus", "Zoom in", () => setZoom(zoom * 1.3)),
+    button("image", "Save image", () => save("png", name), "Image"),
+    button("file-pdf", "Save PDF", () => save("pdf", name), "PDF")
+  ];
+  tools.slice(3).forEach((b) => {
+    b.disabled = true;
+  });
+  box = h(
+    "div",
+    { class: "poster", role: "dialog", "aria-modal": "true", "aria-label": "Family poster" },
+    h("div", { class: "po-bar" }, tools, button("xmark", "Close", closePoster)),
+    stage2
+  );
+  onKey = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closePoster();
+    }
+  };
+  document.addEventListener("keydown", onKey, true);
+  document.body.append(box);
+  let from = null;
+  stage2.onpointerdown = (e) => {
+    if (e.pointerType === "mouse") from = { x: e.clientX + stage2.scrollLeft, y: e.clientY + stage2.scrollTop };
+  };
+  stage2.onpointermove = (e) => {
+    if (from && e.buttons) stage2.scrollTo(from.x - e.clientX, from.y - e.clientY);
+  };
+  const mine = box;
+  try {
+    const drawn = await draw(hooks);
+    if (box !== mine) return;
+    sheet = drawn;
+    stage2.replaceChildren(sheet.canvas);
+    zoom = 1;
+    setZoom(Math.max(0.35, Math.min(1, (stage2.clientWidth - 16) / sheet.w)));
+    stage2.scrollTo((stage2.scrollWidth - stage2.clientWidth) / 2, 0);
+    tools.slice(3).forEach((b) => {
+      b.disabled = false;
+    });
+  } catch (e) {
+    console.error(e);
+    stage2.replaceChildren(h("p", {}, "Poster failed"));
+  }
 }
 const all = (sel) => [...document.querySelectorAll(sel)];
 const one = (sel) => document.querySelector(sel);
@@ -5432,6 +5749,7 @@ function openLayers() {
   add(one(".chip-menu:not([hidden])"), "chip", () => {
     one(".chip-menu").hidden = true;
   });
+  add(one(".poster"), "poster", closePoster);
   add(one(".movie"), "movie", closeMovie);
   add(one(".movie:not(.choosing)"), "playing", click(".mv-controls button"));
   add(one("#photoViewer:not([hidden])"), "photo", click("#pvClose"));
@@ -5579,9 +5897,9 @@ function clearSession() {
   store.del(SESSION_KEY);
   store.del(ROOT_FAMILY_KEY);
 }
-function leaveNotice(text) {
+function leaveNotice(text2) {
   try {
-    sessionStorage.setItem(NOTICE_KEY, text);
+    sessionStorage.setItem(NOTICE_KEY, text2);
   } catch (e) {
   }
 }
@@ -5633,8 +5951,8 @@ async function serverFetch(path, options = {}, { auth = true } = {}) {
   }
   return res;
 }
-async function api(path, method = "GET", body) {
-  const res = await serverFetch(path, body === void 0 ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function api(path, method = "GET", body2) {
+  const res = await serverFetch(path, body2 === void 0 ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body2) });
   let out = null;
   try {
     out = await res.json();
@@ -5653,7 +5971,7 @@ function h(tag, props, ...kids) {
   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(kid));
   return el;
 }
-function overlay(title, body, { closable = true, onClose, leave } = {}) {
+function overlay(title, body2, { closable = true, onClose, leave } = {}) {
   const close = () => {
     box2.remove();
     onClose == null ? void 0 : onClose();
@@ -5668,7 +5986,7 @@ function overlay(title, body, { closable = true, onClose, leave } = {}) {
       "div",
       { class: "auth-card" },
       h("div", { class: "auth-head" }, h("h2", {}, title), closable ? h("button", { class: "auth-x", type: "button", "aria-label": "Close", onclick: dismiss }, "×") : null),
-      body
+      body2
     )
   );
   if (closable) box2.addEventListener("click", (e) => {
@@ -5678,8 +5996,8 @@ function overlay(title, body, { closable = true, onClose, leave } = {}) {
   return { box: box2, close };
 }
 const status = () => h("p", { class: "auth-msg", role: "status" });
-const say = (el, text, bad = true) => {
-  el.textContent = text;
+const say = (el, text2, bad = true) => {
+  el.textContent = text2;
   el.classList.toggle("ok", !bad);
 };
 function purgePrivateCaches() {
@@ -5748,8 +6066,8 @@ async function openFamilyChooser(blocking = false) {
   var _a2;
   const msg = status();
   const list = h("div", { class: "acct-actions" }, h("p", { class: "auth-hint" }, "Loading…"));
-  const body = h("div", { class: "auth-form acct" }, list, msg);
-  const o = overlay(CHOOSE_FAMILY, body, { closable: !blocking });
+  const body2 = h("div", { class: "auth-form acct" }, list, msg);
+  const o = overlay(CHOOSE_FAMILY, body2, { closable: !blocking });
   try {
     const r = await serverFetch("/public/families", {}, { auth: false });
     if (!r.ok) throw new Error("server answered " + r.status);
@@ -5858,19 +6176,19 @@ function mountAccountUI() {
   if (notice) showLogin(notice);
 }
 const icon = (name) => h("i", { class: "fas fa-" + name });
-const action = (iconName, text, fn, cls = "") => h(
+const action = (iconName, text2, fn, cls = "") => h(
   "button",
   { type: "button", class: "acct-action " + cls, onclick: fn },
   h("span", { class: "acct-action-ico" }, icon(iconName)),
-  h("span", { class: "acct-action-txt" }, text),
+  h("span", { class: "acct-action-txt" }, text2),
   icon("chevron-right")
 );
 function openAccount() {
   const s = getSession();
   if (!s) return;
   const msg = status();
-  const body = h("div", { class: "auth-form acct" });
-  const o = overlay("Account", body);
+  const body2 = h("div", { class: "auth-form acct" });
+  const o = overlay("Account", body2);
   const fam = s.role === "root" ? currentFamily() : s.family;
   const famName = s.role === "root" ? fam || "All families" : s.familyName || s.family;
   const initial = (s.label || "?").trim().charAt(0).toUpperCase();
@@ -5896,7 +6214,7 @@ function openAccount() {
       openDeleteFamily(fam);
     }, "danger") : null
   ].filter(Boolean);
-  body.append(
+  body2.append(
     h(
       "div",
       { class: "acct-profile" },
@@ -6228,10 +6546,10 @@ function hide() {
 }
 function show(el, touch) {
   var _a2;
-  const text = textOf(el);
-  if (!text || !el.isConnected) return;
-  if (!touch && ((_a2 = el.innerText) == null ? void 0 : _a2.trim().toLowerCase()) === text.trim().toLowerCase()) return;
-  tip.textContent = text;
+  const text2 = textOf(el);
+  if (!text2 || !el.isConnected) return;
+  if (!touch && ((_a2 = el.innerText) == null ? void 0 : _a2.trim().toLowerCase()) === text2.trim().toLowerCase()) return;
+  tip.textContent = text2;
   tip.hidden = false;
   const a = el.getBoundingClientRect();
   const width = tip.offsetWidth, height = tip.offsetHeight;
@@ -6509,7 +6827,7 @@ function openPerson(path) {
     sg.onclick = () => openSuggest(m);
     actions.push(sg);
   }
-  const body = h(
+  const body2 = h(
     "div",
     { class: "ps" },
     h(
@@ -6533,9 +6851,9 @@ function openPerson(path) {
     grid,
     writerSection(m)
   );
-  const o = overlay("Profile", body);
+  const o = overlay("Profile", body2);
   o.box.classList.add("ps-overlay");
-  hydratePictures(body);
+  hydratePictures(body2);
   window.__personPath = path;
   return o;
 }
@@ -6545,7 +6863,7 @@ function writerSection(m) {
   const box2 = h("section", { class: "ps-section", hidden: true });
   const url2 = `/family/${encodeURIComponent(currentFamily())}/users`;
   const msg = status();
-  const draw = async () => {
+  const draw2 = async () => {
     const writers = (await api(url2)).filter((u) => u.role === "writer");
     box2.hidden = !writers.length;
     const elsewhere = (u) => {
@@ -6555,14 +6873,14 @@ function writerSection(m) {
     box2.replaceChildren(h("h3", {}, "Writer"), switches(...writers.map((u) => switchRow(u.label, elsewhere(u), u.person === m.serial, async (on2) => {
       try {
         await api(`${url2}/${u.id}`, "PATCH", { person: on2 ? m.serial : null });
-        await draw();
+        await draw2();
       } catch (e) {
-        await draw();
+        await draw2();
         say(msg, e.message);
       }
     }))), msg);
   };
-  draw().catch(() => {
+  draw2().catch(() => {
   });
   return box2;
 }
@@ -6637,20 +6955,20 @@ function openManage() {
   const msg = status();
   const list = h("div", { class: "mg-list" });
   const tabs = h("div", { class: "mg-tabs" });
-  const body = h("div", { class: "auth-form acct" }, tabs, list, msg);
+  const body2 = h("div", { class: "auth-form acct" }, tabs, list, msg);
   const inbox = canManage();
-  const o = overlay(inbox ? "Suggestions & history" : "History", body);
+  const o = overlay(inbox ? "Suggestions & history" : "History", body2);
   let tab = inbox ? "inbox" : "history";
   tabs.hidden = !inbox;
-  const draw = async () => {
+  const draw2 = async () => {
     tabs.replaceChildren(
       h("button", { type: "button", class: "mg-tab" + (tab === "inbox" ? " on" : ""), onclick: () => {
         tab = "inbox";
-        draw();
+        draw2();
       } }, "Suggestions"),
       h("button", { type: "button", class: "mg-tab" + (tab === "history" ? " on" : ""), onclick: () => {
         tab = "history";
-        draw();
+        draw2();
       } }, "History")
     );
     list.replaceChildren(h("p", { class: "auth-hint" }, "Loading…"));
@@ -6671,7 +6989,7 @@ function openManage() {
                 setTimeout(() => reload(), 700);
               } else {
                 say(msg, r.message, false);
-                draw();
+                draw2();
                 refreshInboxBadge();
               }
             } catch (err) {
@@ -6739,7 +7057,7 @@ function openManage() {
       say(msg, err.message);
     }
   };
-  draw();
+  draw2();
   return o;
 }
 const valueText = (v) => v === void 0 || v === null || v === "" ? "Empty" : typeof v === "object" ? Object.values(v).join(", ") : String(v);
@@ -6752,7 +7070,7 @@ function openConflicts({ list, resolve }) {
   const box2 = h("div", { class: "mg-list" });
   const o = overlay("Choose version", h("div", { class: "auth-form acct" }, box2));
   const typed = (op) => op.op === "add" ? op.person.name : op.set ? Object.entries(op.set).map(([k, v]) => `${k}: ${valueText(v)}`).join("\n") : op.op === "doc" || op.op === "event" ? valueText(op.value) : op.op;
-  const draw = () => {
+  const draw2 = () => {
     const items = list();
     if (!items.length) {
       o.close();
@@ -6762,7 +7080,7 @@ function openConflicts({ list, resolve }) {
       var _a2;
       const act = (mine2) => {
         resolve(c.cid, mine2);
-        draw();
+        draw2();
       };
       const btn = (label, fn, ok) => h("button", { type: "button", class: "ps-btn" + (ok ? " ok" : ""), onclick: fn }, label);
       const op = c.op || {};
@@ -6783,7 +7101,7 @@ function openConflicts({ list, resolve }) {
       );
     }));
   };
-  draw();
+  draw2();
 }
 let overviewTab = "upcoming";
 let timelineKind = "all";
@@ -7035,13 +7353,13 @@ function placeOf(addr) {
   if (!parts2.length) return "";
   return parts2.length === 1 ? parts2[0] : parts2[parts2.length - 2];
 }
-function searchFor(text) {
+function searchFor(text2) {
   var _a2;
   const panel = document.getElementById("filterPanel");
   if (panel == null ? void 0 : panel.hidden) (_a2 = document.getElementById("searchToggleBtn")) == null ? void 0 : _a2.click();
   const input = document.getElementById("searchInput");
   if (!input) return;
-  input.value = text;
+  input.value = text2;
   input.dispatchEvent(new Event("input"));
   panel == null ? void 0 : panel.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -7148,15 +7466,15 @@ const VIEW_CHOICES = [["tree", "Tree"], ["diagram", "Chart"], ["relations", "Con
 const DATE_CHOICES = [["dmy", "5 Jan 2001"], ["mdy", "Jan 5, 2001"], ["ymd", "2001-01-05"], ["num", "05/01/2001"], ["long", "5 January 2001"]];
 function segRow(title, hint, opts, current, onPick) {
   const box2 = h("div", { class: "seg disp-seg" });
-  const draw = (cur) => box2.replaceChildren(...opts.map(([v, label, icon2]) => h(
+  const draw2 = (cur) => box2.replaceChildren(...opts.map(([v, label, icon2]) => h(
     "button",
     { type: "button", class: "seg-option" + (cur === v ? " on" : ""), onclick: () => {
       onPick(v);
-      draw(v);
+      draw2(v);
     } },
     h("span", {}, icon2 ? h("i", { class: "fas fa-" + icon2 }) : null, icon2 ? " " : "", label)
   )));
-  draw(current);
+  draw2(current);
   return h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, title), null, box2);
 }
 function selectRow(title, hint, opts, current, onPick) {
@@ -7203,13 +7521,13 @@ const canFamilySettings = () => {
   return ["admin", "root"].includes((_a2 = getSession()) == null ? void 0 : _a2.role);
 };
 function openSettings(startTab = "local") {
-  const body = h("div", { class: "auth-form set-sheet" });
-  const o = overlay("Settings", body);
+  const body2 = h("div", { class: "auth-form set-sheet" });
+  const o = overlay("Settings", body2);
   o.box.classList.add("set-overlay");
   const tabs = h("div", { class: "mg-tabs" });
   const pane = h("div", { class: "set-pane" });
-  body.append(tabs, pane);
-  const save = (key, value2) => {
+  body2.append(tabs, pane);
+  const save2 = (key, value2) => {
     var _a2;
     const l = readLocal();
     l[key] = value2;
@@ -7249,27 +7567,27 @@ function openSettings(startTab = "local") {
       {},
       group(
         "Display",
-        segRow("Theme", null, [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], l.theme, (v) => save("theme", v)),
-        segRow("Text size", null, [["normal", "Normal"], ["large", "Large"], ["xlarge", "XL"]], l.text, (v) => save("text", v)),
-        segRow("Relation words", null, [["default", "Default"], ["english", "English"], ["local", "Urdu"]], l.terms, (v) => save("terms", v)),
-        selectRow("Date format", null, [["default", "Default"], ...DATE_CHOICES], l.dateFormat, (v) => save("dateFormat", v)),
+        segRow("Theme", null, [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], l.theme, (v) => save2("theme", v)),
+        segRow("Text size", null, [["normal", "Normal"], ["large", "Large"], ["xlarge", "XL"]], l.text, (v) => save2("text", v)),
+        segRow("Relation words", null, [["default", "Default"], ["english", "English"], ["local", "Urdu"]], l.terms, (v) => save2("terms", v)),
+        selectRow("Date format", null, [["default", "Default"], ...DATE_CHOICES], l.dateFormat, (v) => save2("dateFormat", v)),
         switches(
-          switchRow("Compact cards", null, !!l.compact, (on2) => save("compact", on2)),
-          switchRow("Less motion", null, effective("motion") === "reduce", (on2) => save("motion", on2 ? "reduce" : "normal"))
+          switchRow("Compact cards", null, !!l.compact, (on2) => save2("compact", on2)),
+          switchRow("Less motion", null, effective("motion") === "reduce", (on2) => save2("motion", on2 ? "reduce" : "normal"))
         )
       ),
       group(
         "Startup",
-        selectRow("First view", null, [["default", "Default"], ["last", "Last used"], ...VIEW_CHOICES], l.startView, (v) => save("startView", v)),
-        segRow("Tree starts", null, [["default", "Default"], ["collapsed", "Closed"], ["expanded", "Open"]], l.startTree, (v) => save("startTree", v)),
-        segRow("Go to", null, [["default", "Last person"], ["root", "Top"]], l.startPerson, (v) => save("startPerson", v))
+        selectRow("First view", null, [["default", "Default"], ["last", "Last used"], ...VIEW_CHOICES], l.startView, (v) => save2("startView", v)),
+        segRow("Tree starts", null, [["default", "Default"], ["collapsed", "Closed"], ["expanded", "Open"]], l.startTree, (v) => save2("startTree", v)),
+        segRow("Go to", null, [["default", "Last person"], ["root", "Top"]], l.startPerson, (v) => save2("startPerson", v))
       ),
       group("Cards show", switches(
-        switchRow("Pictures", null, l.cardPics !== false, (on2) => save("cardPics", on2)),
-        switchRow("Contacts", null, l.cardContact !== false, (on2) => save("cardContact", on2)),
-        switchRow("Address", null, l.cardAddress !== false, (on2) => save("cardAddress", on2)),
-        switchRow("Notes", null, l.cardNotes !== false, (on2) => save("cardNotes", on2)),
-        switchRow("Serial number", null, l.cardSerial !== false, (on2) => save("cardSerial", on2))
+        switchRow("Pictures", null, l.cardPics !== false, (on2) => save2("cardPics", on2)),
+        switchRow("Contacts", null, l.cardContact !== false, (on2) => save2("cardContact", on2)),
+        switchRow("Address", null, l.cardAddress !== false, (on2) => save2("cardAddress", on2)),
+        switchRow("Notes", null, l.cardNotes !== false, (on2) => save2("cardNotes", on2)),
+        switchRow("Serial number", null, l.cardSerial !== false, (on2) => save2("cardSerial", on2))
       )),
       group(
         "This device",
@@ -7378,28 +7696,28 @@ function openSettings(startTab = "local") {
         d.role = v;
         drawBranch();
       });
-      const save2 = h("button", { type: "button", class: "auth-btn" }, "Save");
+      const save3 = h("button", { type: "button", class: "auth-btn" }, "Save");
       const err = status();
-      save2.onclick = async () => {
-        const body2 = { label: name.value.trim(), role: d.role, person: d.role === "writer" && d.person ? Number(d.person) : null };
-        if (pin.value) body2.pin = pin.value;
+      save3.onclick = async () => {
+        const body3 = { label: name.value.trim(), role: d.role, person: d.role === "writer" && d.person ? Number(d.person) : null };
+        if (pin.value) body3.pin = pin.value;
         if (!u && !pin.value) {
           say(err, "PIN needed", true);
           return;
         }
-        if (u) body2.disabled = d.disabled;
+        if (u) body3.disabled = d.disabled;
         try {
-          await api(url2(u == null ? void 0 : u.id), u ? "PATCH" : "POST", body2);
-          await draw2();
+          await api(url2(u == null ? void 0 : u.id), u ? "PATCH" : "POST", body3);
+          await draw3();
         } catch (e) {
           say(err, e.message, true);
         }
       };
-      const cancel = h("button", { type: "button", class: "ps-btn", onclick: () => draw2() }, "Cancel");
+      const cancel = h("button", { type: "button", class: "ps-btn", onclick: () => draw3() }, "Cancel");
       const del = u ? sureButton("trash", "Delete", async () => {
         try {
           await api(url2(u.id), "DELETE");
-          await draw2();
+          await draw3();
         } catch (e) {
           say(err, e.message, true);
         }
@@ -7413,10 +7731,10 @@ function openSettings(startTab = "local") {
         ...u ? [switchRow("Disabled", null, d.disabled, (on2) => {
           d.disabled = on2;
         })] : [],
-        h("div", { class: "ps-actions set-actions" }, save2, cancel, del)
+        h("div", { class: "ps-actions set-actions" }, save3, cancel, del)
       ), err);
     };
-    const draw2 = async () => {
+    const draw3 = async () => {
       let list = [];
       try {
         list = await api(url2());
@@ -7444,21 +7762,21 @@ function openSettings(startTab = "local") {
         msg
       );
     };
-    draw2();
+    draw3();
     return wrap;
   };
-  const draw = (which) => {
+  const draw2 = (which) => {
     tab = which;
     tabs.replaceChildren(
-      h("button", { type: "button", class: "mg-tab" + (tab === "local" ? " on" : ""), onclick: () => draw("local") }, "Phone"),
-      ...canFamilySettings() ? [h("button", { type: "button", class: "mg-tab" + (tab === "family" ? " on" : ""), onclick: () => draw("family") }, "Family")] : [],
-      ...canFamilySettings() && currentFamily() ? [h("button", { type: "button", class: "mg-tab" + (tab === "users" ? " on" : ""), onclick: () => draw("users") }, "Users")] : []
+      h("button", { type: "button", class: "mg-tab" + (tab === "local" ? " on" : ""), onclick: () => draw2("local") }, "Phone"),
+      ...canFamilySettings() ? [h("button", { type: "button", class: "mg-tab" + (tab === "family" ? " on" : ""), onclick: () => draw2("family") }, "Family")] : [],
+      ...canFamilySettings() && currentFamily() ? [h("button", { type: "button", class: "mg-tab" + (tab === "users" ? " on" : ""), onclick: () => draw2("users") }, "Users")] : []
     );
     tabs.hidden = tabs.children.length < 2;
     pane.replaceChildren(tab === "users" && canFamilySettings() ? usersPane() : tab === "family" && canFamilySettings() ? familyPane() : localPane());
   };
   let tab = tab0(startTab);
-  draw(tab);
+  draw2(tab);
   return o;
 }
 const tab0 = (t) => t === "family" && canFamilySettings() ? "family" : "local";
@@ -7471,20 +7789,20 @@ Ahmed, M, 1950-03-02
   + Nida, F
     Zoya, F, 2005-05-05
   Rubina, F`;
-function parseBulk(text, targetGender) {
+function parseBulk(text2, targetGender) {
   const errors = [];
   const top = [];
   const lastAt = [];
   let count = 0;
-  String(text || "").split(/\r?\n/).forEach((raw, idx) => {
+  String(text2 || "").split(/\r?\n/).forEach((raw, idx) => {
     if (!raw.trim()) return;
     const line = idx + 1;
     const lead = /^[ \t]*/.exec(raw)[0].replace(/\t/g, "  ").length;
     const depth2 = Math.floor(lead / 2);
-    let body = raw.trim();
-    const spouse = body.startsWith("+");
-    if (spouse) body = body.slice(1).trim();
-    const [nameRaw, genRaw, dobRaw] = body.split(",").map((x) => x.trim());
+    let body2 = raw.trim();
+    const spouse = body2.startsWith("+");
+    if (spouse) body2 = body2.slice(1).trim();
+    const [nameRaw, genRaw, dobRaw] = body2.split(",").map((x) => x.trim());
     if (!nameRaw) {
       errors.push(`Line ${line}: no name`);
       return;
@@ -7598,7 +7916,7 @@ function findProblems() {
   const ms = X.members();
   const rows = ms.map((m) => ({ m, p: X.person(m.path) })).filter((r) => r.p);
   const out = [];
-  const add = (sev, text, path) => out.push({ sev, text, path });
+  const add = (sev, text2, path) => out.push({ sev, text: text2, path });
   const today = Date.now();
   const serials = /* @__PURE__ */ new Map();
   rows.forEach((r) => {
@@ -7676,18 +7994,18 @@ function openChecks() {
   let tab = "problems";
   const list = h("div", { class: "mg-list" });
   const tabs = h("div", { class: "mg-tabs" });
-  const body = h("div", { class: "auth-form acct" }, tabs, list);
-  const o = overlay("Check data", body);
+  const body2 = h("div", { class: "auth-form acct" }, tabs, list);
+  const o = overlay("Check data", body2);
   const icon2 = { error: "circle-xmark", warn: "triangle-exclamation", info: "circle-info" };
-  const draw = () => {
+  const draw2 = () => {
     tabs.replaceChildren(
       h("button", { type: "button", class: "mg-tab" + (tab === "problems" ? " on" : ""), onclick: () => {
         tab = "problems";
-        draw();
+        draw2();
       } }, `Problems (${problems.length})`),
       h("button", { type: "button", class: "mg-tab" + (tab === "dups" ? " on" : ""), onclick: () => {
         tab = "dups";
-        draw();
+        draw2();
       } }, `Duplicates (${dups.length})`)
     );
     if (tab === "problems") {
@@ -7711,7 +8029,7 @@ function openChecks() {
       )) : [h("p", { class: "auth-hint" }, "No duplicate names found.")]);
     }
   };
-  draw();
+  draw2();
   return o;
 }
 function askDuplicate(type, name, matches) {
@@ -7724,7 +8042,7 @@ function askDuplicate(type, name, matches) {
       resolve(v);
     };
     const who = (m) => `#${m.serial}${m.dob ? ", born " + fmt(parseDate(m.dob)) : ""}${m.ownerName ? `, ${m.relation === "child" ? "child" : "spouse"} of ${m.ownerName}` : ""}`;
-    const body = h(
+    const body2 = h(
       "div",
       { class: "auth-form acct" },
       h("p", { class: "auth-hint" }, `${matches.length === 1 ? "Someone" : "People"} called "${name}" ${matches.length === 1 ? "is" : "are"} already in the tree. If it is the same person, do not add a copy.`),
@@ -7744,7 +8062,7 @@ function askDuplicate(type, name, matches) {
         h("button", { type: "button", class: "ps-btn", onclick: () => finish("cancel") }, "Cancel")
       )
     );
-    const o = overlay("Already in the tree?", body, { onClose: () => finish("cancel") });
+    const o = overlay("Already in the tree?", body2, { onClose: () => finish("cancel") });
   });
 }
 function ancestry(path) {
@@ -7788,11 +8106,11 @@ function lineageSection(path) {
   const name = (p) => p.m.name || "Unnamed";
   const son = (p) => p.gender === "Female" ? "daughter" : "son";
   const up = line.slice().reverse();
-  const text = up.slice(1).reduce((said, parents, i) => `${said}, ${son(up[i].m)} of ${couple(parents).map(name).join(" and ")}`, name(up[0]));
+  const text2 = up.slice(1).reduce((said, parents, i) => `${said}, ${son(up[i].m)} of ${couple(parents).map(name).join(" and ")}`, name(up[0]));
   const copy = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-copy" }), " Copy");
   copy.onclick = async () => {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(text2);
       copy.textContent = "Copied";
     } catch (e) {
       copy.textContent = "Could not copy";
@@ -7838,8 +8156,8 @@ function openCompare(pathA) {
     ...people.filter((p) => p.path !== pathA).map((p) => h("option", { value: p.path }, `${p.name || "Unnamed"} #${p.serial}`))
   );
   const out = h("div", { class: "cmp" });
-  const body = h("div", { class: "auth-form" }, h("p", { class: "auth-hint" }, `Compare ${((_a2 = X.person(pathA)) == null ? void 0 : _a2.name) || "this person"} with:`), select, out);
-  const o = overlay("Compare", body);
+  const body2 = h("div", { class: "auth-form" }, h("p", { class: "auth-hint" }, `Compare ${((_a2 = X.person(pathA)) == null ? void 0 : _a2.name) || "this person"} with:`), select, out);
+  const o = overlay("Compare", body2);
   const facts = (path) => {
     const p = X.person(path), info = people.find((x) => x.path === path) || {};
     const gone = isGone(p), b = parseDate(p.dob), d = parseDate(p.dod), age = X.ageOf(p);
@@ -7855,7 +8173,7 @@ function openCompare(pathA) {
       Children: String(info.childrenCount ?? 0)
     };
   };
-  const draw = () => {
+  const draw2 = () => {
     out.replaceChildren();
     if (!select.value) return;
     const A = facts(pathA), B = facts(select.value);
@@ -7871,7 +8189,7 @@ function openCompare(pathA) {
       h("table", { class: "cmp-table" }, ...keys2.map((k) => h("tr", { class: A[k] === B[k] ? "same" : "" }, h("th", {}, k), h("td", {}, A[k] ?? "—"), h("td", {}, B[k] ?? "—"))))
     );
   };
-  select.onchange = draw;
+  select.onchange = draw2;
   return o;
 }
 const seenKey = () => "lastSeen:" + (currentFamily() || "");
@@ -8035,10 +8353,10 @@ function applyViewVisibility() {
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
   const changed = lastShownView !== currentView;
-  Object.entries(VIEW_PANES).forEach(([view, [id, display]]) => {
+  Object.entries(VIEW_PANES).forEach(([view, [id, display2]]) => {
     const pane = document.getElementById(id);
     if (!pane) return;
-    pane.style.display = currentView === view ? display : "none";
+    pane.style.display = currentView === view ? display2 : "none";
     if (changed && currentView === view && lastShownView !== null) {
       pane.classList.remove("pane-enter");
       void pane.offsetWidth;
@@ -8113,19 +8431,19 @@ function renderListView() {
       </div>
     </div>`;
   };
-  let body;
+  let body2;
   if (listSort === "generation") {
     const groups = {};
     members.forEach((m) => (groups[m.generation] = groups[m.generation] || []).push(m));
-    body = Object.keys(groups).map((g) => `<h3 class="person-group">Generation ${g} <span>${groups[g].length}</span></h3><div class="person-grid">${groups[g].map(card2).join("")}</div>`).join("");
-  } else body = `<div class="person-grid">${members.map(card2).join("")}</div>`;
+    body2 = Object.keys(groups).map((g) => `<h3 class="person-group">Generation ${g} <span>${groups[g].length}</span></h3><div class="person-grid">${groups[g].map(card2).join("")}</div>`).join("");
+  } else body2 = `<div class="person-grid">${members.map(card2).join("")}</div>`;
   listEl.innerHTML = `
     <div class="list-bar">
       <span class="list-count">${members.length} ${members.length === 1 ? "person" : "people"}</span>
       <div class="list-sorts" role="group" aria-label="Sort people">
         ${LIST_SORTS.map((s) => `<button type="button" class="list-sort${s.key === listSort ? " active" : ""}" data-sort="${s.key}"><i class="fas ${s.icon}"></i> ${s.label}</button>`).join("")}
       </div>
-    </div>${body}`;
+    </div>${body2}`;
   const open = (target) => {
     const item = target.closest(".person-card");
     if (!item) return;
@@ -8165,6 +8483,9 @@ function renderDiagramView() {
         <span class="diagram-stats">${people.length} people · ${generations} generation${generations === 1 ? "" : "s"}</span>
       </div>
       <div class="diagram-tools">
+      <div class="diagram-zoom">
+        <button type="button" class="diagram-text-btn" data-act="poster" title="Family poster"><i class="fas fa-scroll"></i> Poster</button>
+      </div>
       <div class="diagram-zoom" role="group" aria-label="Branches">
         <button type="button" class="diagram-text-btn" data-act="expand" title="Expand all"><i class="fas fa-expand-arrows-alt"></i> Expand all</button>
         <button type="button" class="diagram-text-btn" data-act="collapse" title="Collapse all"><i class="fas fa-compress-arrows-alt"></i> Collapse all</button>
@@ -8218,7 +8539,8 @@ function renderDiagramView() {
     var _a2;
     const act = e.target.closest("[data-act]");
     if (act) {
-      if (act.dataset.act === "expand") expandAll();
+      if (act.dataset.act === "poster") openPoster({ doc: () => data, members: collectMembers });
+      else if (act.dataset.act === "expand") expandAll();
       else collapseAll();
       return;
     }
@@ -8510,8 +8832,8 @@ function renderColumnsView() {
   columnsSel.forEach((path, i) => {
     const parent = safeGetByPath(path);
     const next2 = columnsSel[i + 1];
-    const body = section("Spouses", "fa-ring", path, "spouses", parent.spouses || [], next2) + section("Children", "fa-users", path, "children", parent.children || [], next2);
-    columns.push(`<div class="col">${body || '<p class="col-empty">No spouses or children recorded.</p>'}</div>`);
+    const body2 = section("Spouses", "fa-ring", path, "spouses", parent.spouses || [], next2) + section("Children", "fa-users", path, "children", parent.children || [], next2);
+    columns.push(`<div class="col">${body2 || '<p class="col-empty">No spouses or children recorded.</p>'}</div>`);
   });
   const last = columnsSel[columnsSel.length - 1];
   const p = safeGetByPath(last);
@@ -10260,13 +10582,13 @@ document.getElementById("memberForm").addEventListener("submit", function(e) {
     if (parentCard) {
       const sectionHeaders = parentCard.querySelectorAll(".section-title");
       sectionHeaders.forEach((header) => {
-        const text = header.textContent;
-        if (type === "spouse" && text.includes("Spouses")) {
+        const text2 = header.textContent;
+        if (type === "spouse" && text2.includes("Spouses")) {
           header.textContent = `Spouses`;
           header.setAttribute("mValue", sectionCount(parent, "spouses"));
           const count = header.parentElement.querySelector(".section-count");
           if (count) count.textContent = sectionCount(parent, "spouses");
-        } else if (type === "child" && text.includes("Children")) {
+        } else if (type === "child" && text2.includes("Children")) {
           header.textContent = `Children`;
           header.setAttribute("mValue", parent.children.length);
           const count = header.parentElement.querySelector(".section-count");
@@ -10323,8 +10645,8 @@ const sync = createSync({
   key: syncKey,
   writer: () => uiRole() === "writer",
   data: () => data,
-  post: async (body) => {
-    const res = await serverFetch(familyPath() + "/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  post: async (body2) => {
+    const res = await serverFetch(familyPath() + "/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body2) });
     return { status: res.status, body: await res.json().catch(() => ({})) };
   },
   fetch: async (since2) => {
@@ -10623,9 +10945,9 @@ window.openBulkAdd = openBulkAdd;
 window.openChecks = openChecks;
 window.setView = setView;
 let modalPics = { image: "", photos: [] };
-function setStatus(id, text, bad) {
+function setStatus(id, text2, bad) {
   const el = document.getElementById(id);
-  el.textContent = text || "";
+  el.textContent = text2 || "";
   el.style.color = bad ? "var(--danger-color, #b3402f)" : "";
 }
 function renderModalPics() {
