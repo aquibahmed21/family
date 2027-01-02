@@ -267,6 +267,8 @@ function renderDiagramView()
 
   const people = collectMembers();
   const generations = people.reduce((n, m) => Math.max(n, m.generation), 0);
+  const root = getComputedStyle(document.documentElement);
+  chartType = { rem: parseFloat(root.fontSize), node: innerWidth <= 480 ? 0.78 : 0.85, font: root.getPropertyValue('--font-body') };
 
   el.innerHTML = `
     <div class="diagram-bar">
@@ -778,6 +780,28 @@ function toggleDiagramSection(sectionPath)
   renderDiagramView();
 }
 
+// Off-screen people are not laid out (see .chart-person), so each one states its width up front
+const pen = document.createElement('canvas').getContext('2d');
+let chartType = null;
+
+function textWidth(text, size, weight)
+{
+  pen.font = `${weight} ${size * chartType.rem}px ${chartType.font}`;
+  return pen.measureText(text).width;
+}
+
+/** A Spouses or Children pill: two icons, three gaps, the label and the padded count. */
+function groupWidth(label, icon, count)
+{
+  return Math.ceil((0.4 + icon + 1.2 + 0.9) * chartType.rem + textWidth(label, 0.78, 600) + textWidth(count, 0.68, 600));
+}
+
+function chartWidth(name, meta, serial)
+{
+  const { rem, node } = chartType, wide = textWidth;
+  return Math.ceil(34 + 1.2 * rem + Math.max(wide(name, node, 600), wide(meta, 0.72, 400)) + wide(serial, 0.7, 600));
+}
+
 // Build the <li> for one person plus their (possibly collapsed) branches
 function renderDiagramPerson(member, path)
 {
@@ -795,7 +819,7 @@ function renderDiagramPerson(member, path)
     const inner = exp ? member.spouses.map((sp, i) => renderDiagramPerson(sp, `${path}.spouses[${i}]`)).join('') : '';
     branches.push(`
       <li>
-        <div class="chart-node chart-group spouses" data-toggle="${groupPath}">
+        <div class="chart-node chart-group spouses" data-toggle="${groupPath}" style="contain-intrinsic-size:auto ${groupWidth('Spouses', 0.75, member.spouses.length)}px auto 18px">
           <i class="fas fa-chevron-right ${exp ? 'expanded' : ''}"></i>
           <i class="fas fa-ring"></i> Spouses <span class="chart-count">${member.spouses.length}</span>
         </div>
@@ -810,7 +834,7 @@ function renderDiagramPerson(member, path)
     const inner = exp ? member.children.map((ch, i) => renderDiagramPerson(ch, `${path}.children[${i}]`)).join('') : '';
     branches.push(`
       <li>
-        <div class="chart-node chart-group children" data-toggle="${groupPath}">
+        <div class="chart-node chart-group children" data-toggle="${groupPath}" style="contain-intrinsic-size:auto ${groupWidth('Children', 0.94, member.children.length)}px auto 18px">
           <i class="fas fa-chevron-right ${exp ? 'expanded' : ''}"></i>
           <i class="fas fa-users"></i> Children <span class="chart-count">${member.children.length}</span>
         </div>
@@ -828,7 +852,7 @@ function renderDiagramPerson(member, path)
 
   return `
     <li>
-      <div class="chart-node chart-person ${genderClass}${isDeceased ? ' deceased' : ''}" data-path="${path}" title="${esc(displayName)} · #${member.serial ?? 'N/A'}">
+      <div class="chart-node chart-person ${genderClass}${isDeceased ? ' deceased' : ''}" data-path="${path}" title="${esc(displayName)} · #${member.serial ?? 'N/A'}" style="contain-intrinsic-size:auto ${chartWidth(displayName, meta.join(' · '), `#${member.serial ?? 'N/A'}`)}px auto 34px">
         <span class="chart-avatar">${esc(initial)}</span>
         <span class="chart-text">
           <span class="chart-name">${esc(displayName)}</span>

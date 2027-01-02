@@ -1760,6 +1760,7 @@ textarea.form-control {
 
 .chart-person {
   --accent: var(--male-color);
+  content-visibility: auto;
   cursor: pointer;
   transition: border-color 0.15s ease, transform 0.15s ease;
 }
@@ -1819,6 +1820,7 @@ textarea.form-control {
 /* Spouses / Children branch toggles: small tinted pills */
 .chart-group {
   --tint: var(--accent-color);
+  content-visibility: auto;
   cursor: pointer;
   gap: 0.4rem;
   padding: 0.25rem 0.7rem;

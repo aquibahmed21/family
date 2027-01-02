@@ -285,6 +285,8 @@ export async function openPoster(hooks)
   const mine = box;
   try
   {
+    // let the window show before the long draw
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const drawn = await draw(hooks);
     if (box !== mine) return;           // closed while drawing
     sheet = drawn;
