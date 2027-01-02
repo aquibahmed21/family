@@ -14,6 +14,29 @@ const branch = (p, out = []) =>
   return out;
 };
 
+/**
+ * Whatever a file or a server holds, the pages draw text: numbers become text, anything else that does
+ * not belong is dropped, so one bad value cannot stop the whole tree from showing. Changes `doc` itself.
+ */
+export function tidy(doc)
+{
+  if (!doc || !isObject(doc.rootPerson)) { if (doc) delete doc.rootPerson; return doc; }
+  (function walk(p, depth)
+  {
+    for (const key of Object.keys(p))
+    {
+      const v = p[key];
+      if (key === 'spouses' || key === 'children') { p[key] = Array.isArray(v) && depth < 80 ? v.filter(isObject) : []; p[key].forEach(x => walk(x, depth + 1)); }
+      else if (key === 'links') p[key] = Array.isArray(v) ? v.filter(isObject) : [];
+      else if (key === 'photos') p[key] = Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
+      else if (key === 'serial' || key === 'coParent') { if (Number.isFinite(Number(v))) p[key] = Number(v); else delete p[key]; }
+      else if (typeof v === 'number') p[key] = v ? String(v) : '';
+      else if (typeof v !== 'string') delete p[key];
+    }
+  })(doc.rootPerson, 0);
+  return doc;
+}
+
 function index(doc)
 {
   const map = new Map();
@@ -120,12 +143,19 @@ export function createSync(cfg)
   const tell = () => cfg.state(queue().length, read(clashKey()));
   const addClashes = (list) => { if (list.length) store(clashKey(), [...read(clashKey()), ...list.map(c => ({ cid: crypto.randomUUID(), ...c }))]); };
   const unsaved = () => !!memory?.length;
-  const enqueue = (ops) => keepQueue([...queue(), { id: crypto.randomUUID(), ops: JSON.parse(JSON.stringify(ops)) }]);
+  // the server takes at most 500 changes at a time, so a big paste goes in several goes
+  const enqueue = (ops) =>
+  {
+    const list = [...queue()];
+    for (let i = 0; i < ops.length; i += 500) list.push({ id: crypto.randomUUID(), ops: JSON.parse(JSON.stringify(ops.slice(i, i + 500))) });
+    keepQueue(list);
+  };
 
   function apply(doc)
   {
     if (!cfg.idle()) { waiting = doc; return; }
     waiting = null;
+    tidy(doc);
     snapshot = JSON.stringify(doc);
     cfg.show(doc);
   }

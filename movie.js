@@ -305,7 +305,7 @@ function startMusic()
     nextAt = 0.1; chord = 0;
     loop = setInterval(schedule, 400);
   }
-  audio.resume();
+  audio.resume().catch(() => {});
 }
 
 function stopMusic()
@@ -330,8 +330,9 @@ function setPlaying(on)
   clearTimeout(timer);
   if (playing) left = Math.max(400, left - (Date.now() - since));
   playing = on;
-  if (on) { since = Date.now(); timer = setTimeout(next, left); audio?.resume(); }
-  else audio?.suspend();
+  // closing the movie can beat these, which is fine
+  if (on) { since = Date.now(); timer = setTimeout(next, left); audio?.resume().catch(() => {}); }
+  else audio?.suspend().catch(() => {});
   playBtn.replaceChildren(icon(on ? 'pause' : 'play'));
   playBtn.title = on ? 'Pause' : 'Play';
   playBtn.setAttribute('aria-label', playBtn.title);
@@ -339,6 +340,7 @@ function setPlaying(on)
 
 function show(i)
 {
+  if (!scenes.length) return;      // still on the choice of looks
   at = Math.max(0, Math.min(i, scenes.length - 1));
   const scene = scenes[at];
   head.replaceChildren(h('h2', {}, scene.title), ...(scene.sub ? [h('p', {}, scene.sub)] : []),

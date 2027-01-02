@@ -233,11 +233,11 @@
             <div class="form-grid">
               <div class="form-group span-2">
                 <label class="form-label">Full name <b>*</b></label>
-                <input type="text" name="name" class="form-control" required placeholder="e.g. Abdul Majeed">
+                <input type="text" name="name" maxlength="100" class="form-control" required placeholder="e.g. Abdul Majeed">
               </div>
               <div class="form-group span-2">
                 <label class="form-label">Alternate / family name</label>
-                <input type="text" name="alternateName" class="form-control" placeholder="Optional">
+                <input type="text" name="alternateName" maxlength="100" class="form-control" placeholder="Optional">
               </div>
             </div>
 
@@ -269,7 +269,7 @@
             <div class="form-grid">
               <div class="form-group">
                 <label class="form-label">Religion</label>
-                <input type="text" name="religion" class="form-control" value="Muslim" placeholder="Enter religion">
+                <input type="text" name="religion" maxlength="60" class="form-control" value="Muslim" placeholder="Enter religion">
               </div>
               <div class="form-group">
                 <span class="form-label">Profile picture</span>
@@ -346,27 +346,27 @@
             <div class="form-grid">
               <div class="form-group">
                 <label class="form-label">Phone</label>
-                <input type="tel" name="phone" class="form-control" placeholder="Phone number">
+                <input type="tel" name="phone" maxlength="20" class="form-control" placeholder="Phone number">
               </div>
               <div class="form-group">
                 <label class="form-label">Email</label>
-                <input type="email" name="email" class="form-control" placeholder="Email address">
+                <input type="email" name="email" maxlength="100" class="form-control" placeholder="Email address">
               </div>
             </div>
 
             <div class="form-group">
               <label class="form-label" id="addressLabel">Address</label>
-              <textarea name="address" id="addressInput" class="form-control" rows="2" placeholder="Home address"></textarea>
+              <textarea name="address" maxlength="300" id="addressInput" class="form-control" rows="2" placeholder="Home address"></textarea>
             </div>
 
             <div class="form-group">
               <label class="form-label">Notes</label>
-              <textarea name="notes" class="form-control" rows="2" placeholder="Anything worth remembering..."></textarea>
+              <textarea name="notes" maxlength="1000" class="form-control" rows="2" placeholder="Anything worth remembering..."></textarea>
             </div>
 
             <div class="form-group">
               <label class="form-label">Life story</label>
-              <textarea name="story" class="form-control" rows="5" placeholder="A few paragraphs about this person: where they lived, what they did, what people remember."></textarea>
+              <textarea name="story" maxlength="5000" class="form-control" rows="5" placeholder="A few paragraphs about this person: where they lived, what they did, what people remember."></textarea>
             </div>
           </section>
 

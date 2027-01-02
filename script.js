@@ -1,6 +1,6 @@
 import { hydratePictures, pictureUrl, uploadPicture, isPictureId } from './photos.js';
-import { serverFetch, api, showLogin, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, getSession, adoptSharedFamily, forgetMissingFamily, CHOOSE_FAMILY } from './session.js';
-import { createSync } from './sync.js';
+import { serverFetch, api, showLogin, familyPath, localKey, currentFamily, canWrite, uiRole, mountAccountUI, getSession, adoptSharedFamily, forgetMissingFamily, CHOOSE_FAMILY, esc } from './session.js';
+import { createSync, tidy } from './sync.js';
 import { ask, note, keeper, commit, holding } from './controls.js';
 import './tip.js';
 import { openMovie } from './movie.js';
@@ -53,11 +53,6 @@ function showNoFamily()
   const ls = document.getElementById('loadingState');
   ls.style.display = '';
   ls.innerHTML = `<div class="no-family"><i class="fas fa-circle-info"></i><p><strong>No family</strong></p></div>`;
-}
-
-function escAttr(v)
-{
-  return String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
 // Signed-in viewers see people as "Private"; the public read-only view (names and gender only) shows names
@@ -125,13 +120,10 @@ function applyViewVisibility()
     const pane = document.getElementById(id);
     if (!pane) return;
     pane.style.display = currentView === view ? display : 'none';
-    // Short fade-and-rise when a different view comes in (not on every refresh of the same view)
-    if (changed && currentView === view && lastShownView !== null)
-    {
-      pane.classList.remove('pane-enter');
-      void pane.offsetWidth;
-      pane.classList.add('pane-enter');
-    }
+    // Short fade-and-rise when a different view comes in (not on every refresh of the same view).
+    // A CSS animation restarts by itself when a pane comes back from display:none, so nothing here
+    // forces a layout of the old content just before it is redrawn.
+    if (changed) pane.classList.toggle('pane-enter', currentView === view && lastShownView !== null);
   });
   lastShownView = currentView;
 
@@ -195,19 +187,19 @@ function renderListView()
     const initial = maskNames(role) ? '?' : displayName.trim().charAt(0).toUpperCase();
     const age = ageOf(m);
     const chips = [];
-    if (m.maritalStatus) chips.push(`<span class="result-tag">${m.maritalStatus}</span>`);
+    if (m.maritalStatus) chips.push(`<span class="result-tag">${esc(m.maritalStatus)}</span>`);
     if (true)
     {
       const dead = isDeceasedMember(m);
       chips.push(`<span class="result-tag life ${dead ? 'deceased' : 'alive'}"><i class="fas fa-${dead ? 'dove' : 'seedling'}"></i> ${dead ? 'Deceased' : 'Alive'}</span>`);
     }
     if (age !== null) chips.push(`<span class="result-tag">${m.dod ? 'Died aged ' + age : age + ' yrs'}</span>`);
-    if (m.religion) chips.push(`<span class="result-tag">${m.religion}</span>`);
+    if (m.religion) chips.push(`<span class="result-tag">${esc(m.religion)}</span>`);
     const lines = relationLines(m);
     return `<div class="person-card${m.dod ? ' deceased' : ''}" data-path="${m.path}" tabindex="0">
-      <span class="result-avatar ${String(m.gender).toLowerCase()}">${initial}</span>
+      <span class="result-avatar ${esc(String(m.gender).toLowerCase())}">${esc(initial)}</span>
       <div class="person-main">
-        <div class="person-title"><strong>${displayName}</strong><small>#${m.serial ?? 'N/A'}</small>${meBadgeHTML(m.path)}</div>
+        <div class="person-title"><strong>${esc(displayName)}</strong><small>#${m.serial ?? 'N/A'}</small>${meBadgeHTML(m.path)}</div>
         ${lines.map(l => `<small class="result-rel"><i class="fas ${l.icon}"></i>${l.text}</small>`).join('')}
         ${chips.length ? `<div class="person-chips">${chips.join('')}</div>` : ''}
       </div>
@@ -409,7 +401,7 @@ function personChip(m, path, role)
   const name = maskNames(role) ? 'Private' : (m.name || 'Unnamed');
   const cls = `${m.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(m) ? ' deceased' : ''}`;
   return `<button type="button" class="person-chip ${cls}" data-path="${path}" title="Open in tree">
-    <span class="mini-avatar">${personInitial(m, role)}</span>${name}<small>#${m.serial ?? 'N/A'}</small></button>`;
+    <span class="mini-avatar">${esc(personInitial(m, role))}</span>${esc(name)}<small>#${m.serial ?? 'N/A'}</small></button>`;
 }
 
 // ---------- Relations view: how are two people related? ----------
@@ -640,7 +632,7 @@ function renderRelationsView()
   {
     const steps = chain.length - 1;
     result = `<div class="rel-summary"><span class="rel-badge"><i class="fas fa-link"></i></span>
-        <div class="rel-summary-text"><small>Relationship</small><span>${describeRelation(nodes, chain)}</span></div>
+        <div class="rel-summary-text"><small>Relationship</small><span>${esc(describeRelation(nodes, chain))}</span></div>
         <span class="rel-steps">${steps} step${steps === 1 ? '' : 's'}</span></div>
       <ol class="rel-chain">${chain.map((s, i) => `<li class="rel-step${i === 0 ? ' first' : ''}${i === chain.length - 1 ? ' last' : ''}">
         ${i ? `<span class="rel-hop"><i class="fas fa-arrow-down-long"></i> ${hop[s.via]}</span>` : ''}
@@ -648,13 +640,13 @@ function renderRelationsView()
   }
 
   el.innerHTML = `
-    <datalist id="relPeople">${[...byLabel.keys()].map(k => `<option value="${k.replace(/"/g, '')}"></option>`).join('')}</datalist>
+    <datalist id="relPeople">${[...byLabel.keys()].map(k => `<option value="${esc(k)}"></option>`).join('')}</datalist>
     <div class="rel-form">
       <label class="field-pill"><span class="rel-cap">From</span>
-        <input id="relA" list="relPeople" placeholder="First person" value="${textOf(relA).replace(/"/g, '')}" autocomplete="off"></label>
+        <input id="relA" list="relPeople" placeholder="First person" value="${esc(textOf(relA))}" autocomplete="off"></label>
       <button type="button" class="icon-btn" id="relSwap" title="Swap people" aria-label="Swap people"><i class="fas fa-right-left"></i></button>
       <label class="field-pill"><span class="rel-cap">To</span>
-        <input id="relB" list="relPeople" placeholder="Second person" value="${textOf(relB).replace(/"/g, '')}" autocomplete="off"></label>
+        <input id="relB" list="relPeople" placeholder="Second person" value="${esc(textOf(relB))}" autocomplete="off"></label>
     </div>
     <div class="rel-result">${result}</div>`;
 
@@ -701,8 +693,8 @@ function renderColumnsView()
     const hasKin = (m.spouses && m.spouses.length) || (m.children && m.children.length);
     const meta = [m.maritalStatus, isDeceasedMember(m) ? 'deceased' : ''].filter(Boolean).join(' · ');
     return `<button type="button" class="col-row${selected ? ' selected' : ''}" data-path="${path}">
-      <span class="result-avatar ${m.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(m) ? ' deceased' : ''}">${personInitial(m, role)}</span>
-      <span class="col-text"><strong>${maskNames(role) ? 'Private' : (m.name || 'Unnamed')}</strong>${meta ? `<small>${meta}</small>` : ''}</span>
+      <span class="result-avatar ${m.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(m) ? ' deceased' : ''}">${esc(personInitial(m, role))}</span>
+      <span class="col-text"><strong>${maskNames(role) ? 'Private' : esc(m.name || 'Unnamed')}</strong>${meta ? `<small>${esc(meta)}</small>` : ''}</span>
       <small class="col-serial">#${m.serial ?? 'N/A'}</small>
       ${hasKin ? '<i class="fas fa-chevron-right col-caret"></i>' : ''}
     </button>`;
@@ -742,11 +734,11 @@ function renderColumnsView()
   ].filter(f => f[2]);
   const profile = `<aside class="col col-profile">
     <div class="profile-head">
-      <span class="result-avatar big ${p.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(p) ? ' deceased' : ''}">${p.image ? `<img class="result-pic" data-picture="${escAttr(p.image)}" alt=""><span hidden>${personInitial(p, role)}</span>` : personInitial(p, role)}</span>
-      <div><strong>${maskNames(role) ? 'Private' : (p.name || 'Unnamed')}</strong><small>#${p.serial ?? 'N/A'} · Generation ${(last.match(/\.children\[/g) || []).length + 1}</small></div>
+      <span class="result-avatar big ${p.gender === 'Female' ? 'female' : 'male'}${isDeceasedMember(p) ? ' deceased' : ''}">${p.image ? `<img class="result-pic" data-picture="${esc(p.image)}" alt=""><span hidden>${esc(personInitial(p, role))}</span>` : esc(personInitial(p, role))}</span>
+      <div><strong>${maskNames(role) ? 'Private' : esc(p.name || 'Unnamed')}</strong><small>#${p.serial ?? 'N/A'} · Generation ${(last.match(/\.children\[/g) || []).length + 1}</small></div>
     </div>
-    ${facts.map(f => `<div class="profile-fact"><i class="fas ${f[0]}"></i><span><small>${f[1]}</small>${f[2]}</span></div>`).join('')}
-    ${p.notes ? `<p class="profile-notes">${p.notes}</p>` : ''}
+    ${facts.map(f => `<div class="profile-fact"><i class="fas ${f[0]}"></i><span><small>${f[1]}</small>${esc(f[2])}</span></div>`).join('')}
+    ${p.notes ? `<p class="profile-notes">${esc(p.notes)}</p>` : ''}
     <button type="button" class="btn btn-outline" data-open="${last}"><i class="fas fa-sitemap"></i> Open in tree</button>
   </aside>`;
 
@@ -836,11 +828,11 @@ function renderDiagramPerson(member, path)
 
   return `
     <li>
-      <div class="chart-node chart-person ${genderClass}${isDeceased ? ' deceased' : ''}" data-path="${path}" title="${displayName} · #${member.serial ?? 'N/A'}">
-        <span class="chart-avatar">${initial}</span>
+      <div class="chart-node chart-person ${genderClass}${isDeceased ? ' deceased' : ''}" data-path="${path}" title="${esc(displayName)} · #${member.serial ?? 'N/A'}">
+        <span class="chart-avatar">${esc(initial)}</span>
         <span class="chart-text">
-          <span class="chart-name">${displayName}</span>
-          ${meta.length ? `<span class="chart-meta">${meta.join(' · ')}</span>` : ''}
+          <span class="chart-name">${esc(displayName)}</span>
+          ${meta.length ? `<span class="chart-meta">${esc(meta.join(' · '))}</span>` : ''}
         </span>
         <span class="chart-serial">#${member.serial ?? 'N/A'}</span>
       </div>
@@ -900,7 +892,7 @@ async function deleteTree()
 // Load family tree data
 function loadFamilyTree()
 {
-  data = retrieveJsonLocally();
+  data = tidy(retrieveJsonLocally());
   if (data && !data.rootPerson) data = null;
   if (data)
   {
@@ -924,6 +916,7 @@ function loadFamilyTree()
     .then(json =>
     {
       if (json === null) return;
+      tidy(json);
       serverDate = json?.date || 0;
       if (json?.closed)
       {
@@ -1054,7 +1047,7 @@ function focusOn(path)
   focusPath = path && path !== 'root' ? path : null;
   renderTree();
   const c = document.getElementById('treeContent');
-  if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (c) bringIntoView(c, 'start');
 }
 
 // root -> ... -> focused person, each ancestor clickable
@@ -1073,8 +1066,8 @@ function buildFocusBar(path)
     const nm = (mem && mem.name ? mem.name : 'Unnamed').split(' ')[0];
     const last = i === prefixes.length - 1;
     return last
-      ? `<span class="crumb current" aria-current="page">${nm}</span>`
-      : `<button type="button" class="crumb" onclick="focusOn('${p}')">${nm}</button><i class="fas fa-chevron-right crumb-sep"></i>`;
+      ? `<span class="crumb current" aria-current="page">${esc(nm)}</span>`
+      : `<button type="button" class="crumb" onclick="focusOn('${p}')">${esc(nm)}</button><i class="fas fa-chevron-right crumb-sep"></i>`;
   }).join('');
   bar.innerHTML = `<button type="button" class="focus-exit" onclick="focusOn(null)" title="Show full tree"><i class="fas fa-arrow-left"></i><span>Full tree</span></button>
     <div class="crumbs">${crumbs}</div>`;
@@ -1178,9 +1171,9 @@ function relationLines(m)
     const label = m.relation === 'child'
       ? (m.gender === 'Female' ? 'Daughter of' : m.gender === 'Male' ? 'Son of' : 'Child of')
       : (m.gender === 'Female' ? 'Wife of' : m.gender === 'Male' ? 'Husband of' : 'Spouse of');
-    lines.push({ icon: m.relation === 'child' ? 'fa-child' : 'fa-ring', text: `${label} <b>${m.ownerName}</b>${m.coParentName ? ` &amp; <b>${m.coParentName}</b>` : ''}` });
+    lines.push({ icon: m.relation === 'child' ? 'fa-child' : 'fa-ring', text: `${label} <b>${esc(m.ownerName)}</b>${m.coParentName ? ` &amp; <b>${esc(m.coParentName)}</b>` : ''}` });
   }
-  const list = (arr) => arr.length > 3 ? `${arr.slice(0, 3).join(', ')} +${arr.length - 3}` : arr.join(', ');
+  const list = (arr) => esc(arr.length > 3 ? `${arr.slice(0, 3).join(', ')} +${arr.length - 3}` : arr.join(', '));
   if (m.spouseNames.length) lines.push({ icon: 'fa-ring', text: `Spouse: <b>${list(m.spouseNames)}</b>` });
   if (m.childNames.length) lines.push({ icon: 'fa-users', text: `Children: <b>${list(m.childNames)}</b>` });
   if (m.siblingNames.length) lines.push({ icon: 'fa-people-arrows', text: `Siblings: <b>${list(m.siblingNames)}</b>` });
@@ -1287,7 +1280,6 @@ function setupSearchAndFilters()
 
     const role = getCurrentRole();
     // Highlight the matched part of a name (plain text only; the name is escaped first)
-    const esc = (t) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const needle = q && !q.startsWith('#') ? q : '';
     const mark = (name) =>
     {
@@ -1301,14 +1293,14 @@ function setupSearchAndFilters()
       const displayName = maskNames(role) ? 'Private' : (m.name || 'Unnamed');
       const initial = maskNames(role) ? '?' : displayName.trim().charAt(0).toUpperCase();
       const tags = [m.gender, m.maritalStatus].filter(Boolean)
-        .map(t => `<span class="result-tag">${t}</span>`).join('')
+        .map(t => `<span class="result-tag">${esc(t)}</span>`).join('')
         + (`<span class="result-tag life ${isDeceasedMember(m) ? 'deceased' : 'alive'}"><i class="fas fa-${isDeceasedMember(m) ? 'dove' : 'seedling'}"></i> ${isDeceasedMember(m) ? 'Deceased' : 'Alive'}</span>`);
       const lines = relationLines(m);
       if (q && m._place && m.address) lines.unshift({ icon: 'fa-location-dot', text: esc(m.address.length > 60 ? m.address.slice(0, 60) + '…' : m.address) });
       return `<div class="result-item" data-path="${m.path}" tabindex="0">
-         <span class="result-avatar ${String(m.gender).toLowerCase()}">${initial}</span>
+         <span class="result-avatar ${esc(String(m.gender).toLowerCase())}">${esc(initial)}</span>
          <span class="result-main">
-           <strong>${maskNames(role) ? displayName : mark(displayName)}</strong>
+           <strong>${maskNames(role) ? esc(displayName) : mark(displayName)}</strong>
            <small>#${m.serial ?? 'N/A'}</small>${meBadgeHTML(m.path)}
            ${lines.map(l => `<small class="result-rel"><i class="fas ${l.icon}"></i>${l.text}</small>`).join('')}
          </span>
@@ -1455,6 +1447,17 @@ function setupSearchAndFilters()
 }
 
 // Expand sections along a path and scroll to the card
+// Off-screen cards only have an estimated height (see .member-card in styles.css), so a long smooth
+// scroll would miss. Jump there, let the cards around it take their real size, then settle.
+async function bringIntoView(el, block)
+{
+  for (let i = 0; i < 3; i++)
+  {
+    el.scrollIntoView({ behavior: 'instant', block });
+    await new Promise(r => requestAnimationFrame(r));
+  }
+}
+
 async function navigateToPath(path)
 {
   if (!path) return;
@@ -1495,7 +1498,7 @@ async function navigateToPath(path)
   const card = document.querySelector(`.member-card[data-path="${path}"]`);
   if (card)
   {
-    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    await bringIntoView(card, 'center');
     card.classList.add('highlight');
     card.addEventListener('animationend', () =>
     {
@@ -1684,7 +1687,7 @@ function relativeLinksHTML(member)
   const other = coParentOf(member);
   const otherParentRow = other
     ? `<div class="member-links other-parent"><i class="fas fa-user-group"></i><span class="link-label">Other parent</span>
-        <button type="button" class="link-chip" data-serial="${other.serial}">${other.name || 'Unnamed'}</button></div>`
+        <button type="button" class="link-chip" data-serial="${other.serial}">${esc(other.name || 'Unnamed')}</button></div>`
     : '';
   return otherParentRow + ['sibling', 'cousin'].map(type =>
   {
@@ -1692,7 +1695,7 @@ function relativeLinksHTML(member)
     if (!list.length) return '';
     return `<div class="member-links"><i class="fas ${LINK_ICONS[type]}"></i>
       <span class="link-label">${LINK_TYPES[type]}${list.length > 1 ? 's' : ''}</span>
-      ${list.map(r => `<button type="button" class="link-chip" data-serial="${r.serial}">${r.name || 'Unnamed'}</button>`).join('')}</div>`;
+      ${list.map(r => `<button type="button" class="link-chip" data-serial="${r.serial}">${esc(r.name || 'Unnamed')}</button>`).join('')}</div>`;
   }).join('');
 }
 
@@ -1740,13 +1743,13 @@ function renderLinkModal()
 
   document.getElementById('linkPeople').innerHTML = [...idx.bySerial.values()]
     .filter(r => r.member.serial !== linkTarget && canSee(r.member, role))
-    .map(r => `<option value="${label(r.member).replace(/"/g, '')}"></option>`).join('');
+    .map(r => `<option value="${esc(label(r.member))}"></option>`).join('');
 
   const rows = directLinks(linkTarget).map(l =>
   {
     const other = idx.bySerial.get(l.other).member;
     return `<div class="link-row"><span class="link-type ${l.type}">${LINK_TYPES[l.type]}</span>
-      <span class="link-name">${other.name || 'Unnamed'} <small>#${other.serial}</small></span>
+      <span class="link-name">${esc(other.name || 'Unnamed')} <small>#${other.serial}</small></span>
       <button type="button" class="link-remove" data-owner="${l.owner}" data-other="${l.other}" data-type="${l.type}" title="Remove link" aria-label="Remove link"><i class="fas fa-times"></i></button></div>`;
   });
   document.getElementById('linkList').innerHTML = rows.length
@@ -1876,7 +1879,7 @@ function renderPinnedBar()
   bar.innerHTML = people.length ? `<span class="pinned-label"><i class="fas fa-thumbtack"></i> Pinned</span>
     ${people.map(p => `<span class="pin-chip ${p.member.gender === 'Female' ? 'female' : 'male'}">
       <button type="button" class="pin-go" data-serial="${p.serial}" title="Go to person">
-        <span class="mini-avatar">${(p.member.name || '?').trim().charAt(0).toUpperCase()}</span><span class="pin-name">${p.member.name || 'Unnamed'}</span></button>
+        <span class="mini-avatar">${esc((p.member.name || '?').trim().charAt(0).toUpperCase())}</span><span class="pin-name">${esc(p.member.name || 'Unnamed')}</span></button>
       <button type="button" class="pin-x" data-pin="${p.serial}" title="Unpin" aria-label="Unpin"><i class="fas fa-times"></i></button></span>`).join('')}` : '';
 }
 
@@ -2151,7 +2154,7 @@ function renderMember(member, parent, path, level, cardOnly = false)
   // Avatar HTML
   const showPics = true;
   const avatarHTML = member.image && showPics
-    ? `<img data-picture="${escAttr(member.image)}" alt="${escAttr(member.name)}">
+    ? `<img data-picture="${esc(member.image)}" alt="${esc(member.name)}">
            <i class="fas fa-user" hidden></i>`
     : `<i class="fas fa-user"></i>`;
   const photoCount = showPics && Array.isArray(member.photos) ? member.photos.length : 0;
@@ -2185,9 +2188,9 @@ function renderMember(member, parent, path, level, cardOnly = false)
     details.push({ icon: 'envelope', label: 'Email', value: member.email, cls: 'contact-field' });
 
   const detailsHTML = details.map(detail => `
-        <div class="detail-item ${detail.cls || ''}${detail.field ? ' chip-editable' : ''}" value="${detail.value}"${detail.field ? ` data-field="${detail.field}" data-value="${detail.raw}"` : ''}>
+        <div class="detail-item ${detail.cls || ''}${detail.field ? ' chip-editable' : ''}" value="${esc(detail.value)}"${detail.field ? ` data-field="${detail.field}" data-value="${esc(detail.raw)}"` : ''}>
           <i class="fas fa-${detail.icon}"></i>
-          <span>${detail.value}</span>
+          <span>${esc(detail.value)}</span>
         </div>
       `).join('');
 
@@ -2204,9 +2207,9 @@ function renderMember(member, parent, path, level, cardOnly = false)
           </div>
           <div class="member-info">
             <div class="member-name">
-              <span class="name${member.name ? '' : ' name-empty'}">${member.name || ''}</span>
-              ${member.alternateName ? `<span class="alternate-name">(${member.alternateName})</span>` : ''}
-              <span class="serial-badge">#${member.serial || 'N/A'}</span>
+              <span class="name${member.name ? '' : ' name-empty'}">${esc(member.name)}</span>
+              ${member.alternateName ? `<span class="alternate-name">(${esc(member.alternateName)})</span>` : ''}
+              <span class="serial-badge">#${esc(member.serial || 'N/A')}</span>
               ${meBadgeHTML(path)}
               <i class="fas fa-thumbtack pinned-star" title="Pinned"></i>
             </div>
@@ -2215,8 +2218,8 @@ function renderMember(member, parent, path, level, cardOnly = false)
               ${photoCount ? `<button type="button" class="photo-chip" data-photos-path="${path}" title="View pictures"><i class="fas fa-images"></i> ${photoCount}</button>` : ''}
             </div>
             ${relativeLinksHTML(member)}
-            ${member.address ? `<div class="member-address"><i class="fas fa-map-marker-alt"></i> ${member.address}</div>` : ''}
-            ${member.notes ? `<div class="member-notes"><i class="fas fa-quote-left"></i> ${member.notes}</div>` : ''}
+            ${member.address ? `<div class="member-address"><i class="fas fa-map-marker-alt"></i> ${esc(member.address)}</div>` : ''}
+            ${member.notes ? `<div class="member-notes"><i class="fas fa-quote-left"></i> ${esc(member.notes)}</div>` : ''}
           </div>
           <div class="card-corner">
             <button type="button" class="corner-btn" onclick="openPerson('${path}')" title="Open profile" aria-label="Open profile"><i class="fas fa-id-card"></i></button>
@@ -2385,7 +2388,7 @@ function createSection(type, path, member, title, icon, level)
         <i class="fas fa-${icon}"></i>
         <span class="section-title" mValue="${sectionCount(member, type)}">${title}</span>
         <span class="section-count">${sectionCount(member, type)}</span>
-        <span class="section-of">${escAttr(member.name || '')}</span>
+        <span class="section-of">${esc(member.name || '')}</span>
       `;
 
   sectionHeader.onclick = () => toggleSection(sectionPath);
@@ -2518,7 +2521,7 @@ function syncModalPreview()
     // Only rebuild when the picture changed, so typing a name does not make it flicker
     if (avatar.querySelector('img')?.dataset.picture !== modalPics.image)
     {
-      avatar.innerHTML = `<img class="modal-pic" data-picture="${escAttr(modalPics.image)}" alt="">`;
+      avatar.innerHTML = `<img class="modal-pic" data-picture="${esc(modalPics.image)}" alt="">`;
       hydratePictures(avatar);
     }
   }
@@ -2562,7 +2565,7 @@ function prepareCoParent(type, path)
 
   const spouses = owner ? linkedRelatives(owner, 'spouse') : [];
   select.innerHTML = '<option value="">Not recorded</option>'
-    + spouses.map(s => `<option value="${s.serial}">${(s.name || 'Unnamed').replace(/"/g, '')} #${s.serial}</option>`).join('');
+    + spouses.map(s => `<option value="${s.serial}">${esc(s.name || 'Unnamed')} #${s.serial}</option>`).join('');
   group.hidden = !spouses.length;
   // With exactly one linked spouse, a new child most likely belongs to both
   if (type === 'child' && spouses.length === 1) select.value = String(spouses[0].serial);
@@ -2661,7 +2664,7 @@ function hideModal()
   unchanged = null;
   // Closing the first-person form without a name leaves no tree: go back to the empty state
   if (startingTree && !data?.rootPerson?.name) { startingTree = false; reload(); return; }
-  startingTree = false;
+  // a named first person keeps the flag: the save that follows must send the whole tree, and clears it
   document.getElementById('memberForm').dataset.dupOk = '';
   document.getElementById('modal').classList.remove('show');
 }
@@ -2696,7 +2699,7 @@ function prepareSpouseSource(type, path)
   const role = getCurrentRole();
   document.getElementById('existingSpousePeople').innerHTML = [...getRelationIndex().bySerial.values()]
     .filter(r => r.member !== self && canSee(r.member, role))
-    .map(r => `<option value="${`${r.member.name || 'Unnamed'} #${r.member.serial}`.replace(/"/g, '')}"></option>`).join('');
+    .map(r => `<option value="${esc(`${r.member.name || 'Unnamed'} #${r.member.serial}`)}"></option>`).join('');
   document.getElementById('existingSpouse').value = '';
   setSpouseSource('new');
 }
@@ -2809,6 +2812,12 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
       memberData[key] = value.trim();
     }
   }
+
+  // `required` lets a name of only spaces through, and nothing checks the two dates against each other
+  if (!memberData.name) return note('Name needed');
+  const today = new Date().toLocaleDateString('en-CA');   // yyyy-mm-dd, local
+  if (memberData.dob > today || memberData.dod > today) return note('Future date');
+  if (memberData.dob && memberData.dod && memberData.dod < memberData.dob) return note('Death before birth');
 
   const type = this.dataset.type;
   const path = this.dataset.path;
@@ -3223,14 +3232,15 @@ function importJSON(event)
   if (!file) return;
 
   const reader = new FileReader();
-  reader.onload = function (e)
+  reader.onload = async function (e)
   {
     try
     {
       const imported = JSON.parse(e.target.result);
-      if (imported.familyName && imported.rootPerson)
+      if (imported?.familyName && typeof imported.rootPerson === 'object' && imported.rootPerson && !Array.isArray(imported.rootPerson))
       {
-        data = imported;
+        if (data?.rootPerson && !await ask('Replace tree?', 'Replace')) return;
+        data = tidy(imported);
         expandState = {}; // Reset expansion state
         collapseAll();
         uploadDataToServer(true);
@@ -3401,7 +3411,7 @@ function renderModalPics()
   const grid = document.getElementById('photoGrid');
   grid.innerHTML = modalPics.photos.map((id, i) => `
     <div class="photo-cell" data-i="${i}">
-      <img data-picture="${escAttr(id)}" alt="Picture ${i + 1}" loading="lazy">
+      <img data-picture="${esc(id)}" alt="Picture ${i + 1}" loading="lazy">
       <div class="photo-cell-tools">
         <button type="button" class="tool-btn" data-act="profile" title="Use as profile"${id === modalPics.image ? ' disabled' : ''}><i class="fas fa-user-circle"></i></button>
         <button type="button" class="tool-btn" data-act="remove" title="Remove picture"><i class="fas fa-trash"></i></button>

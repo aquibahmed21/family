@@ -167,6 +167,9 @@ export function overlay(title, body, { closable = true, onClose, leave } = {})
   return { box, close };
 }
 
+/** For text that goes into an HTML string: everything people typed must pass through this. */
+export const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 export const status = () => h('p', { class: 'auth-msg', role: 'status' });
 export const say = (el, text, bad = true) => { el.textContent = text; el.classList.toggle('ok', !bad); };
 

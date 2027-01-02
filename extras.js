@@ -1028,6 +1028,9 @@ export function parseBulk(text, targetGender)
     const g = String(genRaw || '').toLowerCase();
     let gender = g.startsWith('f') ? 'Female' : g.startsWith('m') ? 'Male' : '';
     if (dobRaw && !/^\d{4}-\d{2}-\d{2}$/.test(dobRaw)) { errors.push(`Line ${line}: birth date must look like 1950-03-02`); return; }
+    // 2000-13-45 has the right shape but is no day; nobody is born tomorrow
+    if (dobRaw && !(new Date(dobRaw + 'T00:00:00Z').toJSON()?.startsWith(dobRaw) && dobRaw <= new Date().toLocaleDateString('en-CA'))) { errors.push(`Line ${line}: bad date`); return; }
+    if (nameRaw.length > 100) { errors.push(`Line ${line}: long name`); return; }
     const node = { name: nameRaw, gender, maritalStatus: spouse ? 'Married' : 'Single', status: 'alive', spouses: [], children: [] };
     if (dobRaw) node.dob = dobRaw;
     let owner = null;

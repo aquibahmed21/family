@@ -3800,7 +3800,7 @@ button.crumb:hover { color: var(--text-primary); background: color-mix(in srgb, 
 .ov-tabs { display: flex; gap: .35rem; padding: .3rem; border: 1px solid var(--border-color); border-radius: 999px; background: var(--surface-color); margin-bottom: .9rem; position: sticky; top: 0; z-index: 5; }
 .ov-tab { flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: .4rem; padding: .55rem .5rem; border: 0; border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; transition: background .2s, color .2s; }
 .ov-tab.on { background: var(--primary-color); color: #fff; box-shadow: 0 6px 16px color-mix(in srgb, var(--primary-color) 40%, transparent); }
-.ov-pane { display: grid; gap: .55rem; }
+.ov-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem; overflow-wrap: anywhere; }
 .ov-h { margin: .7rem 0 .1rem; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
 .ov-decade { position: sticky; top: 3.4rem; z-index: 3; padding: .25rem 0; background: var(--background); }
 .ov-row {
@@ -3996,7 +3996,9 @@ html[data-empty] .view-row, html[data-empty] .header-stats .stat-pill:not(.acct-
    Member card: a grid that answers to its own width (not the screen's),
    so indentation can never make text collide with buttons.
    ====================================================================== */
-.member-card { container-type: inline-size; }
+/* Cards off screen are not laid out or painted until scrolled to: a large tree stays quick. */
+.member-card { container-type: inline-size; content-visibility: auto; contain-intrinsic-size: auto 230px; }
+.person-card { content-visibility: auto; contain-intrinsic-size: auto 150px; }
 .card-header {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
