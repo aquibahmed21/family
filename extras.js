@@ -316,14 +316,17 @@ const when = (t) => new Date(t).toLocaleString([], { day: 'numeric', month: 'sho
 
 export function openManage()
 {
-  if (!canManage()) return;
+  if (!seesChanges()) return;
   const fam = encodeURIComponent(currentFamily());
   const msg = status();
   const list = h('div', { class: 'mg-list' });
   const tabs = h('div', { class: 'mg-tabs' });
   const body = h('div', { class: 'auth-form acct' }, tabs, list, msg);
-  const o = overlay('Suggestions & history', body);
-  let tab = 'inbox';
+  // a writer has no inbox: only the history of their own changes
+  const inbox = canManage();
+  const o = overlay(inbox ? 'Suggestions & history' : 'History', body);
+  let tab = inbox ? 'inbox' : 'history';
+  tabs.hidden = !inbox;
 
   const draw = async () =>
   {
@@ -366,9 +369,10 @@ export function openManage()
         if (!items.length) { list.replaceChildren(h('p', { class: 'auth-hint' }, 'Nothing saved yet. Each save keeps the version before it.')); return; }
         list.replaceChildren(...items.map(v => h('div', { class: 'mg-card' },
           h('div', { class: 'mg-title' }, h('strong', {}, when(v.at)), h('span', { class: 'mg-field' }, pluralize(v.members, 'person') + ' in this version')),
-          h('p', { class: 'mg-value' }, 'Then changed: ' + v.summary),
+          // an older server sends only the one-line summary
+          v.changes?.length ? h('ul', { class: 'mg-changes' }, v.changes.map(changeRow)) : h('p', { class: 'mg-value' }, v.summary),
           h('small', {}, 'Changed by ' + v.by + (v.role ? ' (' + v.role + ')' : '')),
-          h('div', { class: 'mg-btns' },
+          !inbox ? null : h('div', { class: 'mg-btns' },
             h('button', { type: 'button', class: 'ps-btn', onclick: async (e) =>
             {
               const b = e.currentTarget;
@@ -384,13 +388,21 @@ export function openManage()
   return o;
 }
 
+const valueText = (v) => (v === undefined || v === null || v === '' ? 'Empty' : typeof v === 'object' ? Object.values(v).join(', ') : String(v));
+const CHANGE_LABELS = { gender: 'Gender', status: 'Status', maritalStatus: 'Marital status', anniversary: 'Anniversary', dob: 'Born', dod: 'Died', image: 'Picture', photos: 'Pictures', links: 'Links', coParent: 'Other parent', familyName: 'Family name', tagline: 'Tagline', settings: 'Settings', mark: 'Privacy' };
+
+function changeRow(c)
+{
+  const label = c.field ? CHANGE_LABELS[c.field] || SUGGEST_LABELS[c.field] || c.field : c.what;
+  return h('li', {}, h('strong', {}, c.name), ` · ${label}`, 'from' in c ? `: ${valueText(c.from)} → ${valueText(c.to)}` : '');
+}
+
 /** Changes that clashed with somebody else's: both values are shown and nothing goes until one is picked. */
 export function openConflicts({ list, resolve })
 {
   const box = h('div', { class: 'mg-list' });
   const o = overlay('Choose version', h('div', { class: 'auth-form acct' }, box));
-  const text = (v) => v === undefined || v === null || v === '' ? 'Empty' : typeof v === 'object' ? Object.values(v).join(', ') : String(v);
-  const typed = (op) => op.op === 'add' ? op.person.name : op.set ? Object.entries(op.set).map(([k, v]) => `${k}: ${text(v)}`).join('\n') : op.op === 'doc' || op.op === 'event' ? text(op.value) : op.op;
+  const typed = (op) => op.op === 'add' ? op.person.name : op.set ? Object.entries(op.set).map(([k, v]) => `${k}: ${valueText(v)}`).join('\n') : op.op === 'doc' || op.op === 'event' ? valueText(op.value) : op.op;
   const draw = () =>
   {
     const items = list();
@@ -401,13 +413,13 @@ export function openConflicts({ list, resolve })
       const btn = (label, fn, ok) => h('button', { type: 'button', class: 'ps-btn' + (ok ? ' ok' : ''), onclick: fn }, label);
       const op = c.op || {};
       const mineValue = op.op === 'edit' ? op.set?.[c.field] : op.value;
-      const mine = c.kind === 'field' ? text(mineValue) : c.kind === 'changed' ? 'Delete' : (c.ops || [op]).map(typed).join('\n');
+      const mine = c.kind === 'field' ? valueText(mineValue) : c.kind === 'changed' ? 'Delete' : (c.ops || [op]).map(typed).join('\n');
       const field = (c.field || '').split('.').pop();
       const about = c.kind === 'field' ? field : c.kind === 'changed' ? 'changed meanwhile' : c.kind === 'gone' ? 'was deleted' : c.reason;
       return h('div', { class: 'mg-card' },
         h('div', { class: 'mg-title' }, h('strong', {}, c.name || field || 'Not saved'), h('span', { class: 'mg-field' }, about)),
         h('p', { class: 'mg-value' }, 'Yours: ' + mine),
-        c.kind === 'field' ? h('p', { class: 'mg-value' }, 'Theirs: ' + text(c.theirs)) : null,
+        c.kind === 'field' ? h('p', { class: 'mg-value' }, 'Theirs: ' + valueText(c.theirs)) : null,
         h('div', { class: 'mg-btns' }, ...(c.kind === 'field' ? [btn('Keep mine', () => act(true), true), btn('Keep theirs', () => act(false))]
           : c.kind === 'changed' ? [btn('Delete', () => act(true)), btn('Keep', () => act(false), true)]
             : [btn('Copy', () => navigator.clipboard?.writeText(mine), true), btn('Discard', () => act(false))])));
@@ -422,12 +434,15 @@ export function openConflicts({ list, resolve })
 let overviewTab = 'upcoming';
 let timelineKind = 'all';
 
+/** Readers and visitors see no changes at all. */
+const seesChanges = () => ['writer', 'admin', 'root'].includes(getSession()?.role);
+
 export function renderOverview()
 {
   const el = document.getElementById('overviewContent');
   if (!el || !X) return;
   const tabs = [['upcoming', 'calendar-day', 'Upcoming'], ['events', 'champagne-glasses', 'Events'], ['stats', 'chart-column', 'Stats'], ['timeline', 'timeline', 'Timeline'], ['news', 'bell', 'New']]
-    .filter(([k]) => k === 'upcoming' || featureOn(k));
+    .filter(([k]) => k === 'upcoming' || (featureOn(k) && (k !== 'news' || seesChanges())));
   if (!tabs.some(t => t[0] === overviewTab)) overviewTab = 'upcoming';
   el.replaceChildren(
     h('div', { class: 'ov-tabs', role: 'tablist' }, ...tabs.map(([k, ic, label]) =>
@@ -1373,7 +1388,7 @@ async function loadChanges()
 async function markNewDot()
 {
   const btn = document.querySelector('.view-btn[data-view="overview"]');
-  if (!btn || !currentFamily() || !featureOn('news')) return;
+  if (!btn || !currentFamily() || !featureOn('news') || !seesChanges()) return;
   btn.querySelector('.new-dot')?.remove();
   let seen = Number(localStorage.getItem(seenKey()) || 0);
   if (!seen) { try { localStorage.setItem(seenKey(), String(Date.now())); } catch (e) { /* blocked */ } return; }   // first visit: nothing is "new" yet

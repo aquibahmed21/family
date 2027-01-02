@@ -376,7 +376,7 @@ export function openAccount()
   const initial = (s.label || '?').trim().charAt(0).toUpperCase();
 
   const actions = [
-    ['admin', 'root'].includes(s.role) && fam ? action('inbox', 'Suggestions & history', () => { o.close(); import('./extras.js').then(m => m.openManage()); }) : null,
+    ['writer', 'admin', 'root'].includes(s.role) && fam ? action(s.role === 'writer' ? 'clock-rotate-left' : 'inbox', s.role === 'writer' ? 'History' : 'Suggestions & history', () => { o.close(); import('./extras.js').then(m => m.openManage()); }) : null,
     action('key', 'Change PIN', () => { o.close(); openChangePin(); }),
     s.role === 'root' ? action('people-roof', 'Switch family', () => { o.close(); openFamilyChooser(false); }) : null,
     (s.role === 'root' || s.role === 'admin') && fam ? action('pen', 'Rename family', () => { o.close(); openRenameFamily(fam); }) : null,
