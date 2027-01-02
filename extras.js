@@ -1087,14 +1087,16 @@ export function openBulkAdd()
   };
   area.addEventListener('input', refresh);
   where.addEventListener('change', refresh);
-  form.addEventListener('submit', (e) =>
+  form.addEventListener('submit', async (e) =>
   {
     e.preventDefault();
     const r = parsed();
-    if (!r.count || r.errors.length) return;
-    const added = X.bulkAdd(where.value, r.people);
-    say(msg, `Added ${pluralize(added, 'person')}.`, false);
-    setTimeout(o.close, 900);
+    if (!r.count || r.errors.length || area.readOnly) return;
+    area.readOnly = go.disabled = true;
+    say(msg, 'Adding…', false);
+    const { added, state } = await X.bulkAdd(where.value, r.people);
+    say(msg, state || `Added ${pluralize(added, 'person')}.`, !!state);
+    setTimeout(o.close, state ? 2000 : 900);
   });
   return o;
 }

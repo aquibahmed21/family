@@ -86,7 +86,7 @@ function setView(view)
   if (data)
   {
     applyViewVisibility();
-    if (view === 'tree') renderTree();
+    if (view === 'tree' && treeKey() !== treeShows) renderTree();
   }
 }
 
@@ -1042,9 +1042,40 @@ const hideBackButton = () => { const b = document.getElementById('backToResultsB
 // ---------- Focus view: show one person's branch as the root, with a breadcrumb of ancestors ----------
 let focusPath = null;
 
+// Only the top of a large tree is built at once; a branch further down is built as it comes near the screen.
+let cardBudget = 0;                      // cards still to build straight away
+const builtBranches = new Set();         // built on scroll before: built again at once, so a redraw keeps the scroll place
+const laterBranches = new Map();         // empty section -> how to fill it
+const branchWatcher = new IntersectionObserver(
+  (entries) => entries.forEach(e => { if (e.isIntersecting) fillBranch(e.target); }), { rootMargin: '1000px 0px' });
+
+const branchSize = (m) => [...(m.spouses || []), ...(m.children || [])].reduce((n, c) => n + 1 + branchSize(c), 0);
+
+function fillBranch(content)
+{
+  const later = laterBranches.get(content);
+  if (!later) return;
+  dropBranch(content);
+  builtBranches.add(later.path);
+  cardBudget = 20;
+  later.build().forEach(el => content.appendChild(el));
+}
+
+function dropBranch(content)
+{
+  laterBranches.delete(content);
+  branchWatcher.unobserve(content);
+  content.style.minHeight = '';
+}
+
+// What the tree on screen was drawn from: coming back to it redraws only when this differs
+let treeShows = '';
+const treeKey = () => JSON.stringify([data, expandState, focusPath, getCurrentRole()]);
+
 function focusOn(path)
 {
   focusPath = path && path !== 'root' ? path : null;
+  builtBranches.clear();
   renderTree();
   const c = document.getElementById('treeContent');
   if (c) bringIntoView(c, 'start');
@@ -1092,6 +1123,9 @@ function renderTree()
   const tg = document.querySelector('.tagline'); if (tg) tg.textContent = data.tagline || 'Discover your heritage, preserve your legacy';
   const container = document.getElementById('treeContent');
   container.innerHTML = '';
+  branchWatcher.disconnect();
+  laterBranches.clear();
+  cardBudget = 40;
   let startPath = 'root';
   let startMember = data.rootPerson;
   if (focusPath && focusPath !== 'root')
@@ -1102,6 +1136,7 @@ function renderTree()
   }
   if (startPath !== 'root') container.appendChild(buildFocusBar(startPath));
   container.appendChild(renderMember(startMember, null, startPath, 0));
+  treeShows = treeKey();
 
   updateStats();
 }
@@ -1486,6 +1521,7 @@ async function navigateToPath(path)
   {
     const id = `section-${sp.replace(/[\[\].]/g, '-')}`;
     const el = document.getElementById(id);
+    if (el) fillBranch(el);
     if (el && el.classList.contains('collapsed'))
     {
       toggleSection(sp);
@@ -1915,7 +1951,10 @@ function setBranchExpanded(path, open)
     (m.children || []).forEach((c, i) => walk(c, `${p}.children[${i}]`));
   })(root, path);
   const old = document.querySelector(`.member-node[data-path="${path}"]`);
-  if (old) old.replaceWith(renderMember(root, null, path, 0));
+  if (!old) return;
+  cardBudget = 40;
+  old.replaceWith(renderMember(root, null, path, 0));
+  treeShows = treeKey();
 }
 
 // ---------- Edit mode: change status chips in place ----------
@@ -2135,6 +2174,7 @@ function markGeneration(node, path)
 
 function renderMember(member, parent, path, level, cardOnly = false)
 {
+  cardBudget--;
   const node = document.createElement('div');
   node.className = 'member-node';
   node.setAttribute('data-path', path);
@@ -2399,7 +2439,15 @@ function createSection(type, path, member, title, icon, level)
 
   if (isExp)
   {
-    renderSectionItems(member, path, type, level + 1).forEach(el => sectionContent.appendChild(el));
+    const build = () => renderSectionItems(member, path, type, level + 1);
+    if (cardBudget > 0 || builtBranches.has(sectionPath)) build().forEach(el => sectionContent.appendChild(el));
+    else
+    {
+      // about as tall as what will stand here, so the scroll bar is honest and branches do not all show at once
+      sectionContent.style.minHeight = (member[type] || []).reduce((n, c) => n + 1 + branchSize(c), 0) * 220 + 'px';
+      laterBranches.set(sectionContent, { path: sectionPath, build });
+      branchWatcher.observe(sectionContent);
+    }
   }
 
   section.appendChild(sectionHeader);
@@ -2435,7 +2483,9 @@ function toggleSection(sectionPath)
     const member = getByPath(memberPath);
 
     // Clear and render items
+    dropBranch(sectionContent);
     sectionContent.innerHTML = '';
+    cardBudget = 20;
     renderSectionItems(member, memberPath, type, pathParts.length - 1).forEach(el => sectionContent.appendChild(el));
   } else
   {
@@ -2444,6 +2494,7 @@ function toggleSection(sectionPath)
     toggleBtn.setAttribute('aria-expanded', 'false');
     treeConnections.classList.remove('expanded');
     sectionContent.className = 'section-content collapsed';
+    dropBranch(sectionContent);
 
     // Clear content after transition ends
     const onEnd = () =>
@@ -2456,6 +2507,7 @@ function toggleSection(sectionPath)
     };
     sectionContent.addEventListener('transitionend', onEnd);
   }
+  treeShows = treeKey();      // the screen already shows this
 }
 
 // Check if section is expanded
@@ -2467,6 +2519,7 @@ function isExpanded(path)
 // Expand all sections
 function expandAll()
 {
+  builtBranches.clear();
   expandState = {};
   renderTree();
   if (currentView === 'diagram') renderDiagramView();
@@ -2499,6 +2552,7 @@ function collapseAll()
   }
 
   setAllCollapsed(data.rootPerson, 'root');
+  builtBranches.clear();
   renderTree();
   if (currentView === 'diagram') renderDiagramView();
 }
@@ -2842,8 +2896,8 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
 
     // Re-render just this member card
     const memberCard = document.querySelector(`[data-path="${path}"]`);
-    const newCard = renderMember(member, null, path, 0);
-    memberCard.parentNode.replaceChild(newCard, memberCard);
+    // its branch may not be built yet (opened from another view): then the next draw shows the change
+    if (memberCard) memberCard.parentNode.replaceChild(renderMember(member, null, path, 0), memberCard);
 
   } else
   {
@@ -2864,7 +2918,9 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
       {
         const sectionContentId = `section-${spousesPath.replace(/[\[\].]/g, '-')}`;
         const sectionContent = document.getElementById(sectionContentId);
-        if (sectionContent)
+        // a branch not built yet gets the new person along with the others
+        if (laterBranches.has(sectionContent)) fillBranch(sectionContent);
+        else if (sectionContent)
         {
           const newIndex = parent.spouses.length - 1;
           const newSpouse = renderMember(memberData, parent, `${path}.spouses[${newIndex}]`, path.split('.').length);
@@ -2888,7 +2944,9 @@ document.getElementById('memberForm').addEventListener('submit', function (e)
       {
         const sectionContentId = `section-${childrenPath.replace(/[\[\].]/g, '-')}`;
         const sectionContent = document.getElementById(sectionContentId);
-        if (sectionContent)
+        // a branch not built yet gets the new person along with the others
+        if (laterBranches.has(sectionContent)) fillBranch(sectionContent);
+        else if (sectionContent)
         {
           const newIndex = parent.children.length - 1;
           const newChild = renderMember(memberData, parent, `${path}.children[${newIndex}]`, path.split('.').length);
@@ -2970,8 +3028,9 @@ function bulkAddPeople(parentPath, people)
   invalidateRelationIndex();
   renderTree();
   updateStats();
-  uploadDataToServer();
-  return added;
+  const clashes = sync.conflicts().length;
+  // `state` is empty once the server has every change
+  return uploadDataToServer().then(() => ({ added, state: sync.conflicts().length > clashes ? 'Not saved' : sync.pending() ? 'Unsent' : '' }));
 }
 
 // `serverDate` is the date of the tree the server holds, as this page last saw it. Everyday edits are sent as

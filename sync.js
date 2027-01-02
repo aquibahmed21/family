@@ -227,6 +227,7 @@ export function createSync(cfg)
       if (doc) apply(doc);
     },
     unsaved,
+    pending: () => queue().length,
     conflicts: () => read(clashKey()),
     /** The person decided. `mine` sends their value again, over what is there now. */
     resolve(cid, mine)
