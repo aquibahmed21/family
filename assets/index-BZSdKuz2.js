@@ -1,4 +1,4 @@
-var _a;
+var _a, _b;
 (function polyfill() {
   const relList = document.createElement("link").relList;
   if (relList && relList.supports && relList.supports("modulepreload")) {
@@ -1196,7 +1196,7 @@ if (withEventListeners) {
 }
 let Socket$1 = class Socket extends Emitter {
   constructor(uri, opts = {}) {
-    var _a2, _b;
+    var _a2, _b2;
     super();
     this.binaryType = defaultBinaryType;
     this.writeBuffer = [];
@@ -1233,7 +1233,7 @@ let Socket$1 = class Socket extends Emitter {
     if (opts.transportImplementations || ((_a2 = opts.transports) === null || _a2 === void 0 ? void 0 : _a2.length) && typeof opts.transports[0] === "function") {
       this.transports = [];
       this._transportsByName = /* @__PURE__ */ Object.create(null);
-      ((_b = opts.transportImplementations) !== null && _b !== void 0 ? _b : opts.transports).forEach((t) => {
+      ((_b2 = opts.transportImplementations) !== null && _b2 !== void 0 ? _b2 : opts.transports).forEach((t) => {
         const transportName = t.prototype.name;
         this.transports.push(transportName);
         this._transportsByName[transportName] = t;
@@ -2294,7 +2294,7 @@ class Socket2 extends Emitter {
    * @return self
    */
   emit(ev, ...args) {
-    var _a2, _b, _c;
+    var _a2, _b2, _c;
     if (RESERVED_EVENTS.hasOwnProperty(ev)) {
       throw new Error('"' + ev.toString() + '" is a reserved event name');
     }
@@ -2315,7 +2315,7 @@ class Socket2 extends Emitter {
       this._registerAckCallback(id, ack);
       packet.id = id;
     }
-    const isTransportWritable = (_b = (_a2 = this.io.engine) === null || _a2 === void 0 ? void 0 : _a2.transport) === null || _b === void 0 ? void 0 : _b.writable;
+    const isTransportWritable = (_b2 = (_a2 = this.io.engine) === null || _a2 === void 0 ? void 0 : _a2.transport) === null || _b2 === void 0 ? void 0 : _b2.writable;
     const isConnected = this.connected && !((_c = this.io.engine) === null || _c === void 0 ? void 0 : _c._hasPingExpired());
     const discardPacket = this.flags.volatile && !isTransportWritable;
     if (discardPacket) ;
@@ -3766,14 +3766,14 @@ async function fetchChunks(channel2, id, size, o) {
   let received = 0;
   let failed = false;
   const worker2 = async () => {
-    var _a2, _b, _c;
+    var _a2, _b2, _c;
     while (nextIndex < count && !failed) {
       const i = nextIndex++;
       if ((_a2 = o.signal) == null ? void 0 : _a2.aborted) throw new ProtocolError("closed", "download aborted");
       const off = i * o.chunk;
       const len = Math.min(o.chunk, size - off);
       const reply = await channel2.requestRetry({ type: MSG.DOWNLOAD_CHUNK, id, offset: off, chunkSize: o.chunk }, [MSG.DOWNLOAD_CHUNK, MSG.DOWNLOAD_FINISHED], o.retry);
-      if ((_b = o.signal) == null ? void 0 : _b.aborted) throw new ProtocolError("closed", "download aborted");
+      if ((_b2 = o.signal) == null ? void 0 : _b2.aborted) throw new ProtocolError("closed", "download aborted");
       if (reply.type !== MSG.DOWNLOAD_CHUNK || Number(reply.offset) !== off) throw new ProtocolError("bad-request", "unexpected chunk reply");
       const data2 = await toArrayBuffer(reply.data);
       if (data2.byteLength !== len) throw new ProtocolError("bad-request", "wrong chunk length");
@@ -4572,6 +4572,7 @@ function place() {
   const below = height - a.bottom - 12, above = a.top - 12;
   const up = below < Math.min(box2.scrollHeight, 260) && above > below;
   box2.style.maxHeight = Math.max(120, up ? above : below) + "px";
+  if (box2.querySelector(".ui-search")) box2.style.height = Math.min(pop.full ?? (pop.full = box2.scrollHeight + 2), 340, Math.max(120, up ? above : below)) + "px";
   box2.style.left = Math.max(8, Math.min(a.left, width - box2.offsetWidth - 8)) + "px";
   box2.style.top = (up ? Math.max(8, a.top - box2.offsetHeight - 4) : a.bottom + 4) + "px";
 }
@@ -4599,7 +4600,8 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "Tab") closePop();
   else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && pop.box.contains(document.activeElement)) {
     e.preventDefault();
-    const items = [...pop.box.querySelectorAll("button")];
+    const items = [...pop.box.querySelectorAll("button:not([hidden])")];
+    if (!items.length) return;
     const i = items.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
     items[(i + items.length) % items.length].focus();
   }
@@ -4608,6 +4610,7 @@ document.addEventListener("scroll", (e) => {
   if (pop && !pop.box.contains(e.target)) place();
 }, true);
 window.addEventListener("resize", place);
+(_a = window.visualViewport) == null ? void 0 : _a.addEventListener("resize", place);
 const synced = /* @__PURE__ */ new WeakMap();
 function watchValue(el, proto, props, draw2) {
   for (const prop of props) {
@@ -4651,12 +4654,29 @@ function standIn(el, cls, draw2, open) {
   new MutationObserver(redraw2).observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden", "value"] });
   redraw2();
 }
+const SEARCH_FROM = 8;
+function searchBox(items) {
+  const input = h("input", { type: "text", class: "ui-search", placeholder: "Search", "aria-label": "Search", autocomplete: "off", spellcheck: "false" });
+  input.addEventListener("input", () => {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const item of items) item.hidden = !words.every((w) => item.textContent.toLowerCase().includes(w));
+  });
+  input.addEventListener("keydown", (e) => {
+    var _a2;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      (_a2 = items.find((i) => !i.hidden && !i.disabled)) == null ? void 0 : _a2.click();
+    }
+  });
+  return input;
+}
 function upgradeSelect(el) {
   const draw2 = (text2) => {
     var _a2;
     text2.textContent = ((_a2 = el.options[el.selectedIndex]) == null ? void 0 : _a2.text) ?? "";
   };
   standIn(el, "ui-select", draw2, (anchor) => {
+    var _a2;
     const items = [...el.options].map((o, i) => h("button", {
       type: "button",
       class: "ui-option" + (i === el.selectedIndex ? " current" : ""),
@@ -4673,11 +4693,12 @@ function upgradeSelect(el) {
         }
       }
     }, o.text));
-    const box2 = openPop(anchor, "ui-list", ...items);
+    const search = items.length > SEARCH_FROM ? searchBox(items) : null;
+    const box2 = openPop(anchor, "ui-list", ...search ? [search] : [], ...items);
     box2.setAttribute("role", "listbox");
     const current = box2.querySelector(".current") || items[0];
     current == null ? void 0 : current.scrollIntoView({ block: "nearest" });
-    current == null ? void 0 : current.focus({ preventScroll: true });
+    (_a2 = search && matchMedia("(pointer: fine)").matches ? search : current) == null ? void 0 : _a2.focus({ preventScroll: true });
   });
   watchValue(el, HTMLSelectElement.prototype, ["value", "selectedIndex"], () => synced.get(el)());
 }
@@ -4934,14 +4955,14 @@ function keeper(form, extra = () => "") {
 }
 let shownNote = null;
 function endNote(undone) {
-  var _a2, _b;
+  var _a2, _b2;
   const n = shownNote;
   if (!n) return;
   shownNote = null;
   clearTimeout(n.timer);
   n.el.remove();
   if (undone) (_a2 = n.undo) == null ? void 0 : _a2.call(n);
-  else (_b = n.done) == null ? void 0 : _b.call(n);
+  else (_b2 = n.done) == null ? void 0 : _b2.call(n);
 }
 function note(text2, { undo, done: done2 } = {}) {
   endNote(false);
@@ -5090,8 +5111,8 @@ function treeScenes(root) {
   const room = Math.min(least, Math.max(0.48, (W - 24) / top.own));
   const fits = (kids) => scaleFor(frame(kids), W, H) >= room;
   const samePage = (a, b) => {
-    var _a2, _b, _c, _d, _e, _f;
-    return !a.turn && !b.turn || ((_a2 = a.turn) == null ? void 0 : _a2.block) === ((_b = b.turn) == null ? void 0 : _b.block) && ((_c = a.turn) == null ? void 0 : _c.page) === ((_d = b.turn) == null ? void 0 : _d.page) || ((_e = a.turn) == null ? void 0 : _e.block) !== ((_f = b.turn) == null ? void 0 : _f.block);
+    var _a2, _b2, _c, _d, _e, _f;
+    return !a.turn && !b.turn || ((_a2 = a.turn) == null ? void 0 : _a2.block) === ((_b2 = b.turn) == null ? void 0 : _b2.block) && ((_c = a.turn) == null ? void 0 : _c.page) === ((_d = b.turn) == null ? void 0 : _d.page) || ((_e = a.turn) == null ? void 0 : _e.block) !== ((_f = b.turn) == null ? void 0 : _f.block);
   };
   const steps = [{ kids: [top], gen: 1 }];
   for (let gen = 2, level = [top]; level.length; gen++) {
@@ -5327,10 +5348,10 @@ function menu() {
   stage.querySelector("button").focus();
 }
 function onKey$1(e) {
-  var _a2, _b;
+  var _a2, _b2;
   if (document.querySelector(".ui-pop")) return;
   const act = { Escape: closeMovie, " ": toggle, ArrowRight: () => scenes.length && show$1(at + 1), ArrowLeft: () => scenes.length && show$1(at - 1) }[e.key];
-  if (!act || e.key === " " && ((_b = (_a2 = e.target).closest) == null ? void 0 : _b.call(_a2, "button"))) return;
+  if (!act || e.key === " " && ((_b2 = (_a2 = e.target).closest) == null ? void 0 : _b2.call(_a2, "button"))) return;
   e.preventDefault();
   e.stopPropagation();
   act();
@@ -7622,7 +7643,7 @@ function openSettings(startTab = "local") {
       reload();
     });
     const reset = sureButton("rotate-left", "Reset settings", () => {
-      var _a3, _b;
+      var _a3, _b2;
       writeLocal({});
       try {
         Object.keys(localStorage).filter((k) => /^(me|lastPerson|lastSeen):/.test(k)).forEach((k) => localStorage.removeItem(k));
@@ -7630,7 +7651,7 @@ function openSettings(startTab = "local") {
       }
       applySettings();
       (_a3 = X == null ? void 0 : X.setMe) == null ? void 0 : _a3.call(X, null);
-      (_b = X == null ? void 0 : X.refreshSettings) == null ? void 0 : _b.call(X);
+      (_b2 = X == null ? void 0 : X.refreshSettings) == null ? void 0 : _b2.call(X);
       o.close();
       openSettings("local");
     });
@@ -8121,8 +8142,8 @@ function lineageSection(path) {
     }, 1600);
   };
   const life = (p) => {
-    var _a2, _b;
-    const born = (_a2 = parseDate(p.m.dob)) == null ? void 0 : _a2.y, died = (_b = parseDate(p.m.dod)) == null ? void 0 : _b.y;
+    var _a2, _b2;
+    const born = (_a2 = parseDate(p.m.dob)) == null ? void 0 : _a2.y, died = (_b2 = parseDate(p.m.dod)) == null ? void 0 : _b2.y;
     return born || died ? h("small", {}, ` ${born || "?"}–${died || ""}`) : null;
   };
   const go2 = (p) => h(
@@ -8643,7 +8664,7 @@ function buildRelationGraph(role) {
   return nodes;
 }
 function findRelationPath(nodes, from, to) {
-  var _a2, _b;
+  var _a2, _b2;
   if (!nodes.has(from) || !nodes.has(to)) return null;
   const prev = /* @__PURE__ */ new Map([[from, null]]);
   const queue = [from];
@@ -8661,7 +8682,7 @@ function findRelationPath(nodes, from, to) {
   }
   if (!prev.has(to)) return null;
   const chain = [];
-  for (let at2 = to; at2; at2 = (_a2 = prev.get(at2)) == null ? void 0 : _a2.from) chain.unshift({ path: at2, via: ((_b = prev.get(at2)) == null ? void 0 : _b.kind) || null });
+  for (let at2 = to; at2; at2 = (_a2 = prev.get(at2)) == null ? void 0 : _a2.from) chain.unshift({ path: at2, via: ((_b2 = prev.get(at2)) == null ? void 0 : _b2.kind) || null });
   return chain;
 }
 function bloodTerm(ups, downs, female) {
@@ -9829,7 +9850,7 @@ async function goToPinned(serial) {
   const back = document.getElementById("backToResultsBtn");
   if (back) back.style.display = "none";
 }
-(_a = document.getElementById("pinnedBar")) == null ? void 0 : _a.addEventListener("click", (e) => {
+(_b = document.getElementById("pinnedBar")) == null ? void 0 : _b.addEventListener("click", (e) => {
   const go2 = e.target.closest(".pin-go");
   if (go2) goToPinned(+go2.dataset.serial);
   const x = e.target.closest(".pin-x");
@@ -10639,8 +10660,8 @@ function bulkAddPeople(parentPath, people) {
 let serverDate = 0;
 let saving = Promise.resolve();
 const syncKey = () => {
-  var _a2, _b;
-  return `fam_outbox:${currentFamily()}:${(_a2 = getSession()) == null ? void 0 : _a2.role}:${(_b = getSession()) == null ? void 0 : _b.label}`;
+  var _a2, _b2;
+  return `fam_outbox:${currentFamily()}:${(_a2 = getSession()) == null ? void 0 : _a2.role}:${(_b2 = getSession()) == null ? void 0 : _b2.label}`;
 };
 const sync = createSync({
   key: syncKey,
