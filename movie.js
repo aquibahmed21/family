@@ -5,7 +5,8 @@ import { h } from './session.js';
 import { hydratePictures } from './photos.js';
 import { readLocal, writeLocal } from './settings.js';
 
-const CARD_W = 132, CARD_H = 186, GAP_X = 18, GAP_Y = 62;
+export const CARD_W = 132, CARD_H = 186;
+const GAP_X = 18, GAP_Y = 62;
 const SVG = 'http://www.w3.org/2000/svg';
 const LINE_COLOURS = ['#e3bd82', '#8fc4a8', '#9db8e0', '#e39db2', '#c9b0e8'];
 const BIG = 150;   // people: beyond this, cards shrink so more fit and the movie stays short
@@ -18,7 +19,7 @@ let X = null, box = null, stage, head, bar, playBtn, soundBtn;
 let scenes = [], at = 0, playing = false, timer = 0, left = 0, since = 0;
 
 // ---- one person ------------------------------------------------------------------------------
-function years(p)
+export function years(p)
 {
   const born = yearOf(p.dob), died = yearOf(p.dod);
   return born && died ? `${born} – ${died}` : born ? `Born ${born}` : died ? `Died ${died}` : '';
@@ -59,7 +60,7 @@ const storyTime = (people) => (people.some(p => p.story || p.notes) ? 1400 : 0);
  * form a block of at most `cols` by `rows`. A bigger family takes turns: each page of the block sits
  * in the same place under the parent, so the parent never leaves the screen.
  */
-function layout(root, cols, rows)
+export function layout(root, cols, rows)
 {
   const size = (person) =>
   {
@@ -110,6 +111,30 @@ function layout(root, cols, rows)
   return top;
 }
 
+/**
+ * The line from a parent down to one child: { mother, path, box? }. Brothers and sisters stacked in rows
+ * share one frame and one line (null for all but the first).
+ */
+export function linkTo(kid)
+{
+  if (!kid.parent) return null;
+  const page = kid.turn && kid.turn.block.pages[kid.turn.page];
+  const stacked = page && page.length > 1;
+  if (stacked && page[0][0] !== kid) return null;
+  const couple = kid.parent.couple.length;
+  const fromX = kid.parent.x + kid.from * (CARD_W + 8) + CARD_W / 2;
+  // each partner's line runs at its own height
+  const bus = kid.parent.y + CARD_H + (couple > 2 ? 12 + kid.from * Math.min(12, 40 / (couple - 1)) : GAP_Y / 2);
+  let toX = kid.x + CARD_W / 2, toY = kid.y, box = null;
+  if (stacked)
+  {
+    const f = frame(page.flat());
+    box = { x: f.l - 7, y: f.t - 7, width: f.r - f.l + 14, height: f.b - f.t + 14 };
+    toX = (f.l + f.r) / 2; toY = box.y;
+  }
+  return { mother: couple > 2 ? kid.from : null, box, path: `M${fromX} ${kid.parent.y + CARD_H} V${bus} H${toX} V${toY}` };
+}
+
 const frame = (nodes) => ({
   l: Math.min(...nodes.map(u => u.x)), r: Math.max(...nodes.map(u => u.x + u.own)),
   t: Math.min(...nodes.map(u => u.y)), b: Math.max(...nodes.map(u => u.y + CARD_H))
@@ -154,32 +179,18 @@ function treeScenes(root)
       const unit = h('div', { class: 'mv-unit', style: `left:${kid.x}px;top:${kid.y}px` }, kid.couple.map((p, n) => card(p, n ? 'spouse' : '')));
       world.append(unit);
       shown.push([unit, i, kid]);
-      if (!kid.parent) continue;
-      // brothers and sisters stacked in rows get one frame: a line each would pass through the row above
-      const page = kid.turn && kid.turn.block.pages[kid.turn.page];
-      const stacked = page && page.length > 1;
-      if (stacked && page[0][0] !== kid) continue;
-      const couple = kid.parent.couple.length;
-      const fromX = kid.parent.x + kid.from * (CARD_W + 8) + CARD_W / 2;
-      // each partner's line runs at its own height, in its own colour
-      const bus = kid.parent.y + CARD_H + (couple > 2 ? 12 + kid.from * Math.min(12, 40 / (couple - 1)) : GAP_Y / 2);
-      const colour = couple > 2 ? LINE_COLOURS[kid.from % LINE_COLOURS.length] : '';
-      let toX = kid.x + CARD_W / 2, toY = kid.y;
+      const link = linkTo(kid);
+      if (!link) continue;
       const draw = (tag, attrs) =>
       {
         const el = document.createElementNS(SVG, tag);
         for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
-        if (colour) el.style.stroke = colour;
+        if (link.mother != null) el.style.stroke = LINE_COLOURS[link.mother % LINE_COLOURS.length];
         lines.append(el);
         shown.push([el, i, kid]);
       };
-      if (stacked)
-      {
-        const f = frame(page.flat());
-        draw('rect', { x: f.l - 7, y: f.t - 7, width: f.r - f.l + 14, height: f.b - f.t + 14, rx: 24, pathLength: 1 });
-        toX = (f.l + f.r) / 2; toY = f.t - 7;
-      }
-      draw('path', { d: `M${fromX} ${kid.parent.y + CARD_H} V${bus} H${toX} V${toY}`, pathLength: 1 });
+      if (link.box) draw('rect', { ...link.box, rx: 24, pathLength: 1 });
+      draw('path', { d: link.path, pathLength: 1 });
     }
   });
   // a huge family plays each step faster and does not stop for stories

@@ -3,6 +3,7 @@
 // opens or closes one (a button, Escape, a tap outside) keeps history in step without saying so.
 import { closePop, note } from './controls.js';
 import { closeMovie } from './movie.js';
+import { closePoster } from './poster.js';
 
 const all = (sel) => [...document.querySelectorAll(sel)];
 const one = (sel) => document.querySelector(sel);
@@ -36,6 +37,7 @@ function openLayers()
   add(one('#linkModal.show'), 'link', () => window.closeLinkModal());
   for (const box of all('.auth-overlay')) { const x = box.querySelector('.auth-x'); add(x, box, () => x.click()); }
   add(one('.chip-menu:not([hidden])'), 'chip', () => { one('.chip-menu').hidden = true; });
+  add(one('.poster'), 'poster', closePoster);
   add(one('.movie'), 'movie', closeMovie);
   // while it plays, Back returns to the choice of looks first
   add(one('.movie:not(.choosing)'), 'playing', click('.mv-controls button'));

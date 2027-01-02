@@ -4,6 +4,7 @@ import { createSync } from './sync.js';
 import { ask, note, keeper, commit, holding } from './controls.js';
 import './tip.js';
 import { openMovie } from './movie.js';
+import { openPoster } from './poster.js';
 import { initBack, reload } from './back.js';
 import { setFamilyDoc, applySettings, effective, formatYMD } from './settings.js';
 import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate, openConflicts, renderSoon } from './extras.js';
@@ -284,6 +285,9 @@ function renderDiagramView()
         <span class="diagram-stats">${people.length} people · ${generations} generation${generations === 1 ? '' : 's'}</span>
       </div>
       <div class="diagram-tools">
+      <div class="diagram-zoom">
+        <button type="button" class="diagram-text-btn" data-act="poster" title="Family poster"><i class="fas fa-scroll"></i> Poster</button>
+      </div>
       <div class="diagram-zoom" role="group" aria-label="Branches">
         <button type="button" class="diagram-text-btn" data-act="expand" title="Expand all"><i class="fas fa-expand-arrows-alt"></i> Expand all</button>
         <button type="button" class="diagram-text-btn" data-act="collapse" title="Collapse all"><i class="fas fa-compress-arrows-alt"></i> Collapse all</button>
@@ -350,7 +354,8 @@ function renderDiagramView()
     const act = e.target.closest('[data-act]');
     if (act)
     {
-      if (act.dataset.act === 'expand') expandAll();
+      if (act.dataset.act === 'poster') openPoster({ doc: () => data, members: collectMembers });
+      else if (act.dataset.act === 'expand') expandAll();
       else collapseAll();
       return;
     }
