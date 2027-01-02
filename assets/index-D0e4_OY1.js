@@ -6554,6 +6554,7 @@ function createSync(cfg2) {
       if (doc) apply(doc);
     },
     unsaved,
+    pending: () => queue().length,
     conflicts: () => read(clashKey()),
     /** The person decided. `mine` sends their value again, over what is there now. */
     resolve(cid, mine) {
@@ -7949,13 +7950,15 @@ function openBulkAdd() {
   };
   area.addEventListener("input", refresh);
   where.addEventListener("change", refresh);
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const r = parsed();
-    if (!r.count || r.errors.length) return;
-    const added = X.bulkAdd(where.value, r.people);
-    say(msg, `Added ${pluralize(added, "person")}.`, false);
-    setTimeout(o.close, 900);
+    if (!r.count || r.errors.length || area.readOnly) return;
+    area.readOnly = go2.disabled = true;
+    say(msg, "Adding…", false);
+    const { added, state } = await X.bulkAdd(where.value, r.people);
+    say(msg, state || `Added ${pluralize(added, "person")}.`, !!state);
+    setTimeout(o.close, state ? 2e3 : 900);
   });
   return o;
 }
@@ -8390,7 +8393,7 @@ function setView(view) {
   });
   if (data) {
     applyViewVisibility();
-    if (view === "tree") renderTree();
+    if (view === "tree" && treeKey() !== treeShows) renderTree();
   }
 }
 const VIEW_PANES = {
@@ -9203,8 +9206,34 @@ const hideBackButton = () => {
   if (b) b.style.display = "none";
 };
 let focusPath = null;
+let cardBudget = 0;
+const builtBranches = /* @__PURE__ */ new Set();
+const laterBranches = /* @__PURE__ */ new Map();
+const branchWatcher = new IntersectionObserver(
+  (entries) => entries.forEach((e) => {
+    if (e.isIntersecting) fillBranch(e.target);
+  }),
+  { rootMargin: "1000px 0px" }
+);
+const branchSize = (m) => [...m.spouses || [], ...m.children || []].reduce((n, c) => n + 1 + branchSize(c), 0);
+function fillBranch(content) {
+  const later2 = laterBranches.get(content);
+  if (!later2) return;
+  dropBranch(content);
+  builtBranches.add(later2.path);
+  cardBudget = 20;
+  later2.build().forEach((el) => content.appendChild(el));
+}
+function dropBranch(content) {
+  laterBranches.delete(content);
+  branchWatcher.unobserve(content);
+  content.style.minHeight = "";
+}
+let treeShows = "";
+const treeKey = () => JSON.stringify([data, expandState, focusPath, getCurrentRole()]);
 function focusOn(path) {
   focusPath = path && path !== "root" ? path : null;
+  builtBranches.clear();
   renderTree();
   const c = document.getElementById("treeContent");
   if (c) bringIntoView(c, "start");
@@ -9245,6 +9274,9 @@ function renderTree() {
   if (tg) tg.textContent = data.tagline || "Discover your heritage, preserve your legacy";
   const container = document.getElementById("treeContent");
   container.innerHTML = "";
+  branchWatcher.disconnect();
+  laterBranches.clear();
+  cardBudget = 40;
   let startPath = "root";
   let startMember = data.rootPerson;
   if (focusPath && focusPath !== "root") {
@@ -9256,6 +9288,7 @@ function renderTree() {
   }
   if (startPath !== "root") container.appendChild(buildFocusBar(startPath));
   container.appendChild(renderMember(startMember, null, startPath));
+  treeShows = treeKey();
   updateStats();
 }
 function updateStats() {
@@ -9553,6 +9586,7 @@ async function navigateToPath(path) {
   for (const sp of sectionPaths) {
     const id = `section-${sp.replace(/[\[\].]/g, "-")}`;
     const el = document.getElementById(id);
+    if (el) fillBranch(el);
     if (el && el.classList.contains("collapsed")) {
       toggleSection(sp);
       await new Promise((r) => requestAnimationFrame(r));
@@ -9906,7 +9940,10 @@ function setBranchExpanded(path, open) {
     (m.children || []).forEach((c, i) => walk(c, `${p}.children[${i}]`));
   })(root, path);
   const old = document.querySelector(`.member-node[data-path="${path}"]`);
-  if (old) old.replaceWith(renderMember(root, null, path));
+  if (!old) return;
+  cardBudget = 40;
+  old.replaceWith(renderMember(root, null, path));
+  treeShows = treeKey();
 }
 function inlineEditOptions(field2) {
   getCurrentRole();
@@ -10080,6 +10117,7 @@ function markGeneration(node, path) {
   node.classList.toggle("is-spouse", /spouses\[\d+\]$/.test(path));
 }
 function renderMember(member, parent, path, level, cardOnly = false) {
+  cardBudget--;
   const node = document.createElement("div");
   node.className = "member-node";
   node.setAttribute("data-path", path);
@@ -10289,7 +10327,13 @@ function createSection(type, path, member, title, icon2, level) {
   sectionContent.className = `section-content ${isExp ? "expanded" : "collapsed"}`;
   sectionContent.id = `section-${sectionPath.replace(/[\[\].]/g, "-")}`;
   if (isExp) {
-    renderSectionItems(member, path, type).forEach((el) => sectionContent.appendChild(el));
+    const build = () => renderSectionItems(member, path, type);
+    if (cardBudget > 0 || builtBranches.has(sectionPath)) build().forEach((el) => sectionContent.appendChild(el));
+    else {
+      sectionContent.style.minHeight = (member[type] || []).reduce((n, c) => n + 1 + branchSize(c), 0) * 220 + "px";
+      laterBranches.set(sectionContent, { path: sectionPath, build });
+      branchWatcher.observe(sectionContent);
+    }
   }
   section.appendChild(sectionHeader);
   section.appendChild(sectionContent);
@@ -10311,13 +10355,16 @@ function toggleSection(sectionPath) {
     const type = pathParts[pathParts.length - 1];
     const memberPath = pathParts.slice(0, -1).join(".");
     const member = getByPath(memberPath);
+    dropBranch(sectionContent);
     sectionContent.innerHTML = "";
+    cardBudget = 20;
     renderSectionItems(member, memberPath, type, pathParts.length - 1).forEach((el) => sectionContent.appendChild(el));
   } else {
     toggleBtn.classList.remove("expanded");
     toggleBtn.setAttribute("aria-expanded", "false");
     treeConnections.classList.remove("expanded");
     sectionContent.className = "section-content collapsed";
+    dropBranch(sectionContent);
     const onEnd = () => {
       sectionContent.removeEventListener("transitionend", onEnd);
       if (sectionContent.classList.contains("collapsed")) {
@@ -10326,11 +10373,13 @@ function toggleSection(sectionPath) {
     };
     sectionContent.addEventListener("transitionend", onEnd);
   }
+  treeShows = treeKey();
 }
 function isExpanded(path) {
   return expandState[path] !== false;
 }
 function expandAll() {
+  builtBranches.clear();
   expandState = {};
   renderTree();
   if (currentView === "diagram") renderDiagramView();
@@ -10353,6 +10402,7 @@ function collapseAll() {
     }
   }
   setAllCollapsed(data.rootPerson, "root");
+  builtBranches.clear();
   renderTree();
   if (currentView === "diagram") renderDiagramView();
 }
@@ -10603,8 +10653,7 @@ document.getElementById("memberForm").addEventListener("submit", function(e) {
     if (!memberData.mark && !document.getElementById("markGroup").hidden) delete member.mark;
     if (!memberData.coParent && !document.getElementById("coParentGroup").hidden) delete member.coParent;
     const memberCard = document.querySelector(`[data-path="${path}"]`);
-    const newCard = renderMember(member, null, path);
-    memberCard.parentNode.replaceChild(newCard, memberCard);
+    if (memberCard) memberCard.parentNode.replaceChild(renderMember(member, null, path), memberCard);
   } else {
     memberData.serial = getNextSerial(data.rootPerson) + 1;
     memberData.spouses = [];
@@ -10617,7 +10666,8 @@ document.getElementById("memberForm").addEventListener("submit", function(e) {
       if (isExpanded(spousesPath)) {
         const sectionContentId = `section-${spousesPath.replace(/[\[\].]/g, "-")}`;
         const sectionContent = document.getElementById(sectionContentId);
-        if (sectionContent) {
+        if (laterBranches.has(sectionContent)) fillBranch(sectionContent);
+        else if (sectionContent) {
           const newIndex = parent.spouses.length - 1;
           const newSpouse = renderMember(memberData, parent, `${path}.spouses[${newIndex}]`, path.split(".").length);
           sectionContent.appendChild(newSpouse);
@@ -10633,7 +10683,8 @@ document.getElementById("memberForm").addEventListener("submit", function(e) {
       if (isExpanded(childrenPath)) {
         const sectionContentId = `section-${childrenPath.replace(/[\[\].]/g, "-")}`;
         const sectionContent = document.getElementById(sectionContentId);
-        if (sectionContent) {
+        if (laterBranches.has(sectionContent)) fillBranch(sectionContent);
+        else if (sectionContent) {
           const newIndex = parent.children.length - 1;
           const newChild = renderMember(memberData, parent, `${path}.children[${newIndex}]`, path.split(".").length);
           sectionContent.appendChild(newChild);
@@ -10697,8 +10748,8 @@ function bulkAddPeople(parentPath, people) {
   invalidateRelationIndex();
   renderTree();
   updateStats();
-  uploadDataToServer();
-  return added;
+  const clashes2 = sync.conflicts().length;
+  return uploadDataToServer().then(() => ({ added, state: sync.conflicts().length > clashes2 ? "Not saved" : sync.pending() ? "Unsent" : "" }));
 }
 let serverDate = 0;
 let saving = Promise.resolve();
