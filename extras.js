@@ -5,7 +5,7 @@ import { keeper } from './controls.js';
 // version history. script.js hands this module what it needs through initExtras().
 import { serverFetch, currentFamily, getSession, h, overlay, say, status, api } from './session.js';
 import { hydratePictures, isPictureId, uploadPicture } from './photos.js';
-import { readLocal, writeLocal, applySettings, effective, familySettings, featureOn, formatYMD, LOCAL_DEFAULTS } from './settings.js';
+import { readLocal, writeLocal, applySettings, effective, familySettings, featureOn, VIEW_FEATURES, formatYMD, LOCAL_DEFAULTS } from './settings.js';
 
 let X = null;
 export function initExtras(hooks)
@@ -181,7 +181,7 @@ export function openPerson(path)
   meBtn.onclick = () => { X.setMe(isMe ? null : m.serial); o.close(); openPerson(path); };
   const cmpBtn = h('button', { type: 'button', class: 'ps-btn' }, h('i', { class: 'fas fa-code-compare' }), ' Compare');
   cmpBtn.onclick = () => openCompare(path);
-  const actions = [treeBtn, cmpBtn, shareBtn, meBtn];
+  const actions = [treeBtn, cmpBtn, ...(featureOn('share') ? [shareBtn] : []), meBtn];
   if (X.canEditPerson(m))
   {
     const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
@@ -449,8 +449,8 @@ export function renderOverview()
   const el = document.getElementById('overviewContent');
   if (!el || !X) return;
   const tabs = [['upcoming', 'calendar-day', 'Upcoming'], ['events', 'champagne-glasses', 'Events'], ['stats', 'chart-column', 'Stats'], ['timeline', 'timeline', 'Timeline'], ['news', 'bell', 'New']]
-    .filter(([k]) => k === 'upcoming' || (featureOn(k) && (k !== 'news' || seesChanges())));
-  if (!tabs.some(t => t[0] === overviewTab)) overviewTab = 'upcoming';
+    .filter(([k]) => featureOn(k) && (k !== 'news' || seesChanges()));
+  if (!tabs.some(t => t[0] === overviewTab)) overviewTab = tabs[0]?.[0] || 'upcoming';
   el.replaceChildren(
     h('div', { class: 'ov-tabs', role: 'tablist' }, ...tabs.map(([k, ic, label]) =>
       h('button', { type: 'button', role: 'tab', title: label, class: 'ov-tab' + (overviewTab === k ? ' on' : ''), 'aria-selected': overviewTab === k ? 'true' : 'false',
@@ -666,6 +666,7 @@ function placeOf(addr)
 /** Opens the search panel with some text in it. */
 export function searchFor(text)
 {
+  if (!featureOn('search')) return;
   const panel = document.getElementById('filterPanel');
   if (panel?.hidden) document.getElementById('searchToggleBtn')?.click();
   const input = document.getElementById('searchInput');
@@ -748,6 +749,7 @@ function openEventForm(ev)
 // 7. Settings: "On this phone" for everybody, "Family" for admin and root
 // ===================================================================================================
 const VIEW_CHOICES = [['tree', 'Tree'], ['diagram', 'Chart'], ['relations', 'Connections'], ['columns', 'Browse'], ['list', 'Directory'], ['overview', 'Overview']];
+const viewChoices = () => VIEW_CHOICES.filter(([v]) => featureOn(VIEW_FEATURES[v]));
 const DATE_CHOICES = [['dmy', '5 Jan 2001'], ['mdy', 'Jan 5, 2001'], ['ymd', '2001-01-05'], ['num', '05/01/2001'], ['long', '5 January 2001']];
 
 function segRow(title, hint, opts, current, onPick)
@@ -760,7 +762,7 @@ function segRow(title, hint, opts, current, onPick)
   return h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, title), hint ? h('small', { class: 'set-hint' }, hint) : null, box);
 }
 
-function selectRow(title, hint, opts, current, onPick)
+export function selectRow(title, hint, opts, current, onPick)
 {
   const sel = h('select', { class: 'auth-input' }, ...opts.map(([v, label]) => h('option', { value: v }, label)));
   sel.value = current;
@@ -768,7 +770,7 @@ function selectRow(title, hint, opts, current, onPick)
   return h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, title), hint ? h('small', { class: 'set-hint' }, hint) : null, sel);
 }
 
-function switchRow(title, hint, on, onChange)
+export function switchRow(title, hint, on, onChange)
 {
   const b = h('button', { type: 'button', class: 'set-switch' + (on ? ' on' : ''), role: 'switch', 'aria-checked': String(!!on) },
     h('span', { class: 'set-switch-text' }, h('strong', {}, title), hint ? h('small', {}, hint) : null), h('span', { class: 'set-knob' }));
@@ -790,13 +792,13 @@ function sureButton(icon, label, fn)
   return b;
 }
 
-const group = (title, ...rows) => h('section', { class: 'set-group' }, h('h3', {}, title), ...rows);
-const switches = (...rows) => h('div', { class: 'set-grid' }, ...rows);
+export const group = (title, ...rows) => h('section', { class: 'set-group' }, h('h3', {}, title), ...rows);
+export const switches = (...rows) => h('div', { class: 'set-grid' }, ...rows);
 const field = (label, control) => h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, label), control);
 const canFamilySettings = () => ['admin', 'root'].includes(getSession()?.role);
 
 // ---- logins: the same row and form in Settings and on a profile ---------------------------------
-const ROLE_NAMES = { viewer: 'Viewer', writer: 'Writer', admin: 'Admin' };
+export const ROLE_NAMES = { viewer: 'Viewer', writer: 'Writer', admin: 'Admin' };
 const usersUrl = (uid) => `/family/${encodeURIComponent(currentFamily())}/users` + (uid ? '/' + uid : '');
 const isRoot = () => getSession()?.role === 'root';
 const mayChange = (u) => u.role !== 'admin' || isRoot();     // only root manages admins
@@ -897,7 +899,7 @@ export function openSettings(startTab = 'local')
         switchRow('Compact cards', null, !!l.compact, on => save('compact', on)),
         switchRow('Less motion', null, effective('motion') === 'reduce', on => save('motion', on ? 'reduce' : 'normal')))),
       group('Startup',
-        selectRow('First view', null, [['default', 'Default'], ['last', 'Last used'], ...VIEW_CHOICES], l.startView, v => save('startView', v)),
+        selectRow('First view', null, [['default', 'Default'], ['last', 'Last used'], ...viewChoices()], l.startView, v => save('startView', v)),
         segRow('Tree starts', null, [['default', 'Default'], ['collapsed', 'Closed'], ['expanded', 'Open']], l.startTree, v => save('startTree', v)),
         segRow('Go to', null, [['default', 'Last person'], ['root', 'Top']], l.startPerson, v => save('startPerson', v))),
       group('Cards show', switches(
@@ -932,7 +934,6 @@ export function openSettings(startTab = 'local')
       renderOverview();
       say(msg, 'Saved', false);
     };
-    const feat = (key, title, hint) => switchRow(title, hint, draft.features[key] !== false, on => { draft.features[key] = on; });
     const visitor = (key, title) => switchRow(title, null, draft.visitors[key] !== false, on => { draft.visitors[key] = on; });
     const contact = (key, title) => switchRow(title, null, draft.contacts[key] !== false, on => { draft.contacts[key] = on; });
     return h('div', {},
@@ -944,12 +945,6 @@ export function openSettings(startTab = 'local')
         segRow('Relation words', null, [['english', 'English'], ['local', 'Urdu']], draft.terms, v => { draft.terms = v; }),
         selectRow('Date format', null, DATE_CHOICES, draft.dateFormat, v => { draft.dateFormat = v; }),
         segRow('Tree starts', null, [['collapsed', 'Closed'], ['expanded', 'Open']], draft.startTree, v => { draft.startTree = v; })),
-      group('Features', switches(
-        feat('events', 'Events', null),
-        feat('stats', 'Statistics', null),
-        feat('timeline', 'Timeline', null),
-        feat('news', "What's new", null),
-        feat('suggest', 'Suggestions', null))),
       group('Readers see', switches(
         contact('phone', 'Phones'), contact('email', 'Emails'), contact('address', 'Addresses'))),
       group('Visitors see', switches(visitor('tree', 'Tree'), visitor('photos', 'Photos'))),

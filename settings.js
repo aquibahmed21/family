@@ -14,7 +14,7 @@ export const LOCAL_DEFAULTS = {
 
 export const FAMILY_DEFAULTS = {
   defaultView: 'last', terms: 'english', dateFormat: 'dmy', startTree: 'collapsed',
-  features: { events: true, stats: true, timeline: true, news: true, suggest: true },
+  features: { events: true, stats: true, timeline: true, news: true, suggest: true },   // older family-wide switches; see features.js
   contacts: { phone: true, email: true, address: true },
   visitors: { tree: true, photos: true }
 };
@@ -43,7 +43,16 @@ export function familySettings(doc = famDoc)
   };
 }
 
-export const featureOn = (name) => familySettings().features[name] !== false;
+// What the server says is off for this person. Until it answers, only the older family-wide switches apply.
+let offList = null;
+export const setOff = (list) => { offList = list; };
+const OVERVIEW_TABS = ['upcoming', 'events', 'stats', 'timeline', 'news'];
+const switched = (name) => (offList ? !offList.includes(name) : familySettings().features[name] !== false);
+/** Overview with every tab off has nothing to show, so it goes too. */
+export const featureOn = (name) => switched(name) && (name !== 'overview' || OVERVIEW_TABS.some(switched));
+/** The switch behind each view (the tree has none: it is always there). */
+export const VIEW_FEATURES = { diagram: 'chart', relations: 'connections', columns: 'browse', list: 'directory', overview: 'overview' };
+const HIDEABLE = ['chart', 'connections', 'browse', 'directory', 'overview', 'poster', 'image', 'movie', 'upcoming', 'search'];
 
 /** Value a person gets: their own choice, else the family default, else the built-in one. */
 export function effective(key)
@@ -87,6 +96,7 @@ export function applySettings()
   const set = (name, on) => { if (on) root.dataset[name] = ''; else delete root.dataset[name]; };
   if (l.theme === 'light' || l.theme === 'dark') root.dataset.theme = l.theme; else delete root.dataset.theme;
   if (l.text === 'large' || l.text === 'xlarge') root.dataset.text = l.text; else delete root.dataset.text;
+  root.dataset.off = HIDEABLE.filter(name => !featureOn(name)).join(' ');
   set('reduceMotion', effective('motion') === 'reduce');
   set('compact', !!l.compact);
   set('hidePics', l.cardPics === false);

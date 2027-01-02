@@ -271,7 +271,7 @@ export async function openPoster(hooks)
     button('image', 'Save image', () => save('png', name), 'Image'),
     button('file-pdf', 'Save PDF', () => save('pdf', name), 'PDF')
   ];
-  tools.slice(3).forEach(b => { b.disabled = true; });
+  tools.slice(3).forEach(b => { b.disabled = true; b.classList.add('po-save'); });
   box = h('div', { class: 'poster', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Family poster' },
     h('div', { class: 'po-bar' }, tools, button('xmark', 'Close', closePoster)), stage);
   onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePoster(); } };

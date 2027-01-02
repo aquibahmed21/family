@@ -5,8 +5,9 @@ import { ask, note, keeper, commit, holding } from './controls.js';
 import './tip.js';
 import { openMovie } from './movie.js';
 import { openPoster } from './poster.js';
+import { loadFeatures, openFeatures } from './features.js';
 import { initBack, reload } from './back.js';
-import { setFamilyDoc, applySettings, effective, formatYMD } from './settings.js';
+import { setFamilyDoc, applySettings, effective, formatYMD, featureOn, VIEW_FEATURES } from './settings.js';
 import { initExtras, openPerson, renderOverview, openSettings, openBulkAdd, openChecks, askDuplicate, openConflicts, renderSoon } from './extras.js';
 
 // Global variables
@@ -24,6 +25,8 @@ document.addEventListener('DOMContentLoaded', async function ()
   // Wire up search and filters once DOM is ready
   setupSearchAndFilters();
   document.getElementById('displayBtn')?.addEventListener('click', () => openSettings());
+  const featuresBtn = document.getElementById('featuresBtn');
+  if (featuresBtn) { featuresBtn.hidden = !['admin', 'root'].includes(getSession()?.role) || !currentFamily(); featuresBtn.onclick = () => openFeatures(); }
 
   // Nobody has to sign in: the site opens read-only. A saved sign-in (valid for 3 days) keeps its role.
   const params = new URLSearchParams(location.search);
@@ -71,6 +74,7 @@ let filterByStat = null;    // set once the search panel is wired
 
 function setView(view)
 {
+  if (!featureOn(VIEW_FEATURES[view])) view = 'tree';
   currentView = view;
   localStorage.setItem('view', view);
   if (view === 'tree') queueMicrotask(renderSoon);
@@ -106,6 +110,7 @@ function applyViewVisibility()
 {
   delete document.documentElement.dataset.empty;
   setFamilyDoc(data); applySettings();
+  if (!featureOn(VIEW_FEATURES[currentView])) { setView('tree'); return; }
   queueMicrotask(renderPinnedBar);
   document.querySelectorAll('.view-btn').forEach(btn =>
   {
@@ -1006,6 +1011,13 @@ function afterTreeLoaded()
 {
   if (bootDone) return;
   bootDone = true;
+  const features = () => loadFeatures(() =>
+  {
+    if (!featureOn(VIEW_FEATURES[currentView])) setView('tree');
+    else if (currentView === 'overview') renderOverview();
+  });
+  features();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) features(); });
   document.getElementById('movieBtn').onclick = () => openMovie({
     doc: () => data,
     members: collectMembers,
