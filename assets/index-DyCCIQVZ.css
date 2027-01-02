@@ -1760,6 +1760,7 @@ textarea.form-control {
 
 .chart-person {
   --accent: var(--male-color);
+  content-visibility: auto;
   cursor: pointer;
   transition: border-color 0.15s ease, transform 0.15s ease;
 }
@@ -1819,6 +1820,7 @@ textarea.form-control {
 /* Spouses / Children branch toggles: small tinted pills */
 .chart-group {
   --tint: var(--accent-color);
+  content-visibility: auto;
   cursor: pointer;
   gap: 0.4rem;
   padding: 0.25rem 0.7rem;
@@ -4288,3 +4290,20 @@ html[data-reduce-motion] .mv-unit, html[data-reduce-motion] .mv-card.in { transf
 .po-stage { overflow: auto; text-align: center; padding: 0.5rem; cursor: grab; }
 .po-stage canvas { max-width: none; vertical-align: top; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
 .po-stage p { color: #f3f6f2; padding: 3rem 1rem; }
+
+/* Features switched off for this person (features.js) */
+html[data-off~="chart"] .view-btn[data-view="diagram"],
+html[data-off~="connections"] .view-btn[data-view="relations"],
+html[data-off~="browse"] .view-btn[data-view="columns"],
+html[data-off~="directory"] .view-btn[data-view="list"],
+html[data-off~="overview"] .view-btn[data-view="overview"],
+html[data-off~="overview"] #soonChip,
+html[data-off~="upcoming"] #soonChip,
+html[data-off~="poster"] [data-act="poster"],
+html[data-off~="image"] .po-btn.po-save,
+html[data-off~="movie"] #movieBtn,
+html[data-off~="search"] #searchToggleBtn,
+html[data-off~="search"] #filterPanel { display: none !important; }
+
+.ft-tabs { flex-wrap: wrap; }
+.set-switch:disabled { opacity: .45; cursor: not-allowed; }

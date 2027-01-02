@@ -4470,6 +4470,7 @@ const FAMILY_DEFAULTS = {
   dateFormat: "dmy",
   startTree: "collapsed",
   features: { events: true, stats: true, timeline: true, news: true, suggest: true },
+  // older family-wide switches; see features.js
   contacts: { phone: true, email: true, address: true },
   visitors: { tree: true, photos: true }
 };
@@ -4500,7 +4501,15 @@ function familySettings(doc = famDoc) {
     visitors: { ...FAMILY_DEFAULTS.visitors, ...s.visitors || {} }
   };
 }
-const featureOn = (name) => familySettings().features[name] !== false;
+let offList = null;
+const setOff = (list) => {
+  offList = list;
+};
+const OVERVIEW_TABS = ["upcoming", "events", "stats", "timeline", "news"];
+const switched = (name) => offList ? !offList.includes(name) : familySettings().features[name] !== false;
+const featureOn = (name) => switched(name) && (name !== "overview" || OVERVIEW_TABS.some(switched));
+const VIEW_FEATURES = { diagram: "chart", relations: "connections", columns: "browse", list: "directory", overview: "overview" };
+const HIDEABLE = ["chart", "connections", "browse", "directory", "overview", "poster", "image", "movie", "upcoming", "search"];
 function effective(key) {
   const local = readLocal();
   const fam = familySettings();
@@ -4543,6 +4552,7 @@ function applySettings() {
   else delete root.dataset.theme;
   if (l.text === "large" || l.text === "xlarge") root.dataset.text = l.text;
   else delete root.dataset.text;
+  root.dataset.off = HIDEABLE.filter((name) => !featureOn(name)).join(" ");
   set("reduceMotion", effective("motion") === "reduce");
   set("compact", !!l.compact);
   set("hidePics", l.cardPics === false);
@@ -5694,6 +5704,7 @@ async function openPoster(hooks) {
   ];
   tools.slice(3).forEach((b) => {
     b.disabled = true;
+    b.classList.add("po-save");
   });
   box = h(
     "div",
@@ -5719,6 +5730,7 @@ async function openPoster(hooks) {
   };
   const mine = box;
   try {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const drawn = await draw(hooks);
     if (box !== mine) return;
     sheet = drawn;
@@ -6841,7 +6853,7 @@ function openPerson(path) {
   };
   const cmpBtn = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-code-compare" }), " Compare");
   cmpBtn.onclick = () => openCompare(path);
-  const actions = [treeBtn, cmpBtn, shareBtn, meBtn];
+  const actions = [treeBtn, cmpBtn, ...featureOn("share") ? [shareBtn] : [], meBtn];
   if (X.canEditPerson(m)) {
     const file = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
     const add = h("button", { type: "button", class: "ps-btn" }, h("i", { class: "fas fa-camera" }), " Add pictures");
@@ -7168,10 +7180,11 @@ const seesChanges = () => {
   return ["writer", "admin", "root"].includes((_a2 = getSession()) == null ? void 0 : _a2.role);
 };
 function renderOverview() {
+  var _a2;
   const el = document.getElementById("overviewContent");
   if (!el || !X) return;
-  const tabs = [["upcoming", "calendar-day", "Upcoming"], ["events", "champagne-glasses", "Events"], ["stats", "chart-column", "Stats"], ["timeline", "timeline", "Timeline"], ["news", "bell", "New"]].filter(([k]) => k === "upcoming" || featureOn(k) && (k !== "news" || seesChanges()));
-  if (!tabs.some((t) => t[0] === overviewTab)) overviewTab = "upcoming";
+  const tabs = [["upcoming", "calendar-day", "Upcoming"], ["events", "champagne-glasses", "Events"], ["stats", "chart-column", "Stats"], ["timeline", "timeline", "Timeline"], ["news", "bell", "New"]].filter(([k]) => featureOn(k) && (k !== "news" || seesChanges()));
+  if (!tabs.some((t) => t[0] === overviewTab)) overviewTab = ((_a2 = tabs[0]) == null ? void 0 : _a2[0]) || "upcoming";
   el.replaceChildren(
     h("div", { class: "ov-tabs", role: "tablist" }, ...tabs.map(([k, ic, label]) => h("button", {
       type: "button",
@@ -7413,6 +7426,7 @@ function placeOf(addr) {
 }
 function searchFor(text2) {
   var _a2;
+  if (!featureOn("search")) return;
   const panel = document.getElementById("filterPanel");
   if (panel == null ? void 0 : panel.hidden) (_a2 = document.getElementById("searchToggleBtn")) == null ? void 0 : _a2.click();
   const input = document.getElementById("searchInput");
@@ -7521,6 +7535,7 @@ function openEventForm(ev) {
   });
 }
 const VIEW_CHOICES = [["tree", "Tree"], ["diagram", "Chart"], ["relations", "Connections"], ["columns", "Browse"], ["list", "Directory"], ["overview", "Overview"]];
+const viewChoices = () => VIEW_CHOICES.filter(([v]) => featureOn(VIEW_FEATURES[v]));
 const DATE_CHOICES = [["dmy", "5 Jan 2001"], ["mdy", "Jan 5, 2001"], ["ymd", "2001-01-05"], ["num", "05/01/2001"], ["long", "5 January 2001"]];
 function segRow(title, hint, opts, current, onPick) {
   const box2 = h("div", { class: "seg disp-seg" });
@@ -7539,13 +7554,13 @@ function selectRow(title, hint, opts, current, onPick) {
   const sel = h("select", { class: "auth-input" }, ...opts.map(([v, label]) => h("option", { value: v }, label)));
   sel.value = current;
   sel.onchange = () => onPick(sel.value);
-  return h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, title), null, sel);
+  return h("div", { class: "form-group set-row" }, h("span", { class: "form-label" }, title), hint ? h("small", { class: "set-hint" }, hint) : null, sel);
 }
 function switchRow(title, hint, on2, onChange) {
   const b = h(
     "button",
     { type: "button", class: "set-switch" + (on2 ? " on" : ""), role: "switch", "aria-checked": String(!!on2) },
-    h("span", { class: "set-switch-text" }, h("strong", {}, title), null),
+    h("span", { class: "set-switch-text" }, h("strong", {}, title), hint ? h("small", {}, hint) : null),
     h("span", { class: "set-knob" })
   );
   b.onclick = () => {
@@ -7704,7 +7719,7 @@ function openSettings(startTab = "local") {
       ),
       group(
         "Startup",
-        selectRow("First view", null, [["default", "Default"], ["last", "Last used"], ...VIEW_CHOICES], l.startView, (v) => save2("startView", v)),
+        selectRow("First view", null, [["default", "Default"], ["last", "Last used"], ...viewChoices()], l.startView, (v) => save2("startView", v)),
         segRow("Tree starts", null, [["default", "Default"], ["collapsed", "Closed"], ["expanded", "Open"]], l.startTree, (v) => save2("startTree", v)),
         segRow("Go to", null, [["default", "Last person"], ["root", "Top"]], l.startPerson, (v) => save2("startPerson", v))
       ),
@@ -7744,9 +7759,6 @@ function openSettings(startTab = "local") {
       renderOverview();
       say(msg, "Saved", false);
     };
-    const feat = (key, title, hint) => switchRow(title, hint, draft.features[key] !== false, (on2) => {
-      draft.features[key] = on2;
-    });
     const visitor = (key, title) => switchRow(title, null, draft.visitors[key] !== false, (on2) => {
       draft.visitors[key] = on2;
     });
@@ -7776,13 +7788,6 @@ function openSettings(startTab = "local") {
           draft.startTree = v;
         })
       ),
-      group("Features", switches(
-        feat("events", "Events", null),
-        feat("stats", "Statistics", null),
-        feat("timeline", "Timeline", null),
-        feat("news", "What's new", null),
-        feat("suggest", "Suggestions", null)
-      )),
       group("Readers see", switches(
         contact("phone", "Phones"),
         contact("email", "Emails"),
@@ -8319,9 +8324,11 @@ function newsPane() {
 }
 const extras = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
+  ROLE_NAMES,
   askDuplicate,
   findDuplicates,
   findProblems,
+  group,
   initExtras,
   inviteLink,
   openBulkAdd,
@@ -8337,9 +8344,130 @@ const extras = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProper
   renderOverview,
   renderSoon,
   searchFor,
+  selectRow,
   shareLink,
-  sharePerson
+  sharePerson,
+  switchRow,
+  switches
 }, Symbol.toStringTag, { value: "Module" }));
+const GROUPS = [
+  ["Views", [["chart", "Chart"], ["connections", "Connections"], ["browse", "Browse"], ["directory", "Directory"], ["overview", "Overview"]]],
+  ["Extras", [["poster", "Poster"], ["image", "Save poster"], ["movie", "Movie"]]],
+  ["Events, news", [["upcoming", "Upcoming"], ["events", "Events"], ["stats", "Statistics"], ["timeline", "Timeline"], ["news", "What's new"]]],
+  ["Tools", [["search", "Search"], ["suggest", "Suggestions"], ["share", "Share"]]]
+];
+const TYPES = { visitor: "Visitor", ...ROLE_NAMES };
+const cacheKey = () => {
+  const s = getSession();
+  return `fam_off:${currentFamily()}:${s ? `${s.role}:${s.label}` : ""}`;
+};
+function loadFeatures(changed) {
+  if (!currentFamily()) return;
+  let last = null;
+  try {
+    last = localStorage.getItem(cacheKey());
+  } catch (e) {
+  }
+  const use = (list) => {
+    setOff(list);
+    applySettings();
+    changed();
+  };
+  if (last) {
+    try {
+      use(JSON.parse(last));
+    } catch (e) {
+      last = null;
+    }
+  }
+  serverFetch(`/public/family/${encodeURIComponent(currentFamily())}/features`).then((r) => r.ok ? r.json() : null).then((out) => {
+    if (!Array.isArray(out == null ? void 0 : out.off) || JSON.stringify(out.off) === last) return;
+    try {
+      localStorage.setItem(cacheKey(), JSON.stringify(out.off));
+    } catch (e) {
+    }
+    use(out.off);
+  }).catch(() => {
+  });
+}
+async function openFeatures() {
+  var _a2;
+  const body2 = h("div", { class: "auth-form set-sheet" });
+  const o = overlay("Features", body2);
+  o.box.classList.add("set-overlay");
+  const msg = status();
+  const root = ((_a2 = getSession()) == null ? void 0 : _a2.role) === "root";
+  const family = `/family/${encodeURIComponent(currentFamily())}`;
+  let mine, above, users;
+  try {
+    const [access, list] = await Promise.all([api(family + "/access"), api(family + "/users")]);
+    mine = { roles: {}, users: {}, ...access.mine };
+    above = access.above;
+    users = list.filter((u) => root || u.role !== "admin");
+  } catch (e) {
+    say(msg, e.message);
+    body2.append(msg);
+    return;
+  }
+  const types = Object.keys(TYPES).filter((t) => root || t !== "admin");
+  const legacy = familySettings().features;
+  let type = "visitor", person = null;
+  const inherited = (key) => {
+    var _a3, _b2, _c, _d, _e;
+    return (person ? (_a3 = mine.roles[person.role]) == null ? void 0 : _a3[key] : void 0) ?? ((_c = (_b2 = above == null ? void 0 : above.users) == null ? void 0 : _b2[person == null ? void 0 : person.id]) == null ? void 0 : _c[key]) ?? ((_e = (_d = above == null ? void 0 : above.roles) == null ? void 0 : _d[(person == null ? void 0 : person.role) || type]) == null ? void 0 : _e[key]) ?? legacy[key] !== false;
+  };
+  const locked = (key) => {
+    var _a3, _b2, _c, _d;
+    return !root && (((_b2 = (_a3 = above == null ? void 0 : above.users) == null ? void 0 : _a3[person == null ? void 0 : person.id]) == null ? void 0 : _b2[key]) ?? ((_d = (_c = above == null ? void 0 : above.roles) == null ? void 0 : _c[(person == null ? void 0 : person.role) || type]) == null ? void 0 : _d[key])) === false;
+  };
+  let saving2 = Promise.resolve();
+  const toggle2 = (key, on2) => {
+    const bag = person ? mine.users : mine.roles, name = person ? person.id : type;
+    const own = { ...bag[name] };
+    if (on2 === inherited(key)) delete own[key];
+    else own[key] = on2;
+    bag[name] = own;
+    saving2 = saving2.then(() => api(family + "/access", "PUT", mine)).then(() => say(msg, "Saved", false), (e) => say(msg, e.message));
+  };
+  const draw2 = () => {
+    const tab = (on2, label, pick2) => h("button", { type: "button", class: "mg-tab" + (on2 ? " on" : ""), onclick: () => {
+      pick2();
+      msg.textContent = "";
+      draw2();
+    } }, label);
+    const row = ([key, title]) => {
+      var _a3;
+      if (locked(key)) {
+        const b = switchRow(title, "Locked", false, () => {
+        });
+        b.disabled = true;
+        return b;
+      }
+      const own = (_a3 = person ? mine.users[person.id] : mine.roles[type]) == null ? void 0 : _a3[key];
+      return switchRow(title, null, own ?? inherited(key), (on2) => toggle2(key, on2));
+    };
+    body2.replaceChildren(
+      h(
+        "div",
+        { class: "mg-tabs ft-tabs" },
+        ...types.map((t) => tab(!person && type === t, TYPES[t], () => {
+          type = t;
+          person = null;
+        })),
+        users.length ? tab(!!person, "Person", () => {
+          person = person || users[0];
+        }) : null
+      ),
+      ...person ? [selectRow("Person", null, users.map((u) => [u.id, `${u.label} · ${ROLE_NAMES[u.role]}`]), person.id, (id) => {
+        person = users.find((u) => u.id === id);
+        draw2();
+      })] : [],
+      ...GROUPS.map(([title, rows]) => group(title, switches(...rows.map(row)))),
+      msg
+    );
+  };
+  draw2();
+}
 let data = null;
 let expandState = {};
 applySettings();
@@ -8349,11 +8477,16 @@ let currentView = (() => {
 })();
 if (currentView === "families") currentView = "relations";
 document.addEventListener("DOMContentLoaded", async function() {
-  var _a2;
+  var _a2, _b2;
   document.querySelector(".container").setAttribute("data-view", currentView);
   initBack(currentView);
   setupSearchAndFilters();
   (_a2 = document.getElementById("displayBtn")) == null ? void 0 : _a2.addEventListener("click", () => openSettings());
+  const featuresBtn = document.getElementById("featuresBtn");
+  if (featuresBtn) {
+    featuresBtn.hidden = !["admin", "root"].includes((_b2 = getSession()) == null ? void 0 : _b2.role) || !currentFamily();
+    featuresBtn.onclick = () => openFeatures();
+  }
   const params = new URLSearchParams(location.search);
   adoptSharedFamily(params.get("family"));
   const signedIn = !!getSession();
@@ -8382,6 +8515,7 @@ function getCurrentRole() {
 }
 let filterByStat = null;
 function setView(view) {
+  if (!featureOn(VIEW_FEATURES[view])) view = "tree";
   currentView = view;
   localStorage.setItem("view", view);
   if (view === "tree") queueMicrotask(renderSoon);
@@ -8409,6 +8543,10 @@ function applyViewVisibility() {
   delete document.documentElement.dataset.empty;
   setFamilyDoc(data);
   applySettings();
+  if (!featureOn(VIEW_FEATURES[currentView])) {
+    setView("tree");
+    return;
+  }
   queueMicrotask(renderPinnedBar);
   document.querySelectorAll(".view-btn").forEach((btn) => {
     const active = btn.dataset.view === currentView;
@@ -8533,6 +8671,8 @@ function renderDiagramView() {
   const prevRootX = prevRootNode ? prevRootNode.getBoundingClientRect().left - prev.getBoundingClientRect().left : null;
   const people = collectMembers();
   const generations = people.reduce((n, m) => Math.max(n, m.generation), 0);
+  const root = getComputedStyle(document.documentElement);
+  chartType = { rem: parseFloat(root.fontSize), node: innerWidth <= 480 ? 0.78 : 0.85, font: root.getPropertyValue("--font-body") };
   el.innerHTML = `
     <div class="diagram-bar">
       <div class="diagram-legend">
@@ -8943,6 +9083,19 @@ function toggleDiagramSection(sectionPath) {
   expandState[sectionPath] = !isExpanded(sectionPath);
   renderDiagramView();
 }
+const pen = document.createElement("canvas").getContext("2d");
+let chartType = null;
+function textWidth(text2, size, weight) {
+  pen.font = `${weight} ${size * chartType.rem}px ${chartType.font}`;
+  return pen.measureText(text2).width;
+}
+function groupWidth(label, icon2, count) {
+  return Math.ceil((0.4 + icon2 + 1.2 + 0.9) * chartType.rem + textWidth(label, 0.78, 600) + textWidth(count, 0.68, 600));
+}
+function chartWidth(name, meta, serial) {
+  const { rem, node } = chartType, wide = textWidth;
+  return Math.ceil(34 + 1.2 * rem + Math.max(wide(name, node, 600), wide(meta, 0.72, 400)) + wide(serial, 0.7, 600));
+}
 function renderDiagramPerson(member, path) {
   getCurrentRole();
   const displayName = member.name || "Unnamed";
@@ -8954,7 +9107,7 @@ function renderDiagramPerson(member, path) {
     const inner = exp ? member.spouses.map((sp, i) => renderDiagramPerson(sp, `${path}.spouses[${i}]`)).join("") : "";
     branches.push(`
       <li>
-        <div class="chart-node chart-group spouses" data-toggle="${groupPath}">
+        <div class="chart-node chart-group spouses" data-toggle="${groupPath}" style="contain-intrinsic-size:auto ${groupWidth("Spouses", 0.75, member.spouses.length)}px auto 18px">
           <i class="fas fa-chevron-right ${exp ? "expanded" : ""}"></i>
           <i class="fas fa-ring"></i> Spouses <span class="chart-count">${member.spouses.length}</span>
         </div>
@@ -8967,7 +9120,7 @@ function renderDiagramPerson(member, path) {
     const inner = exp ? member.children.map((ch, i) => renderDiagramPerson(ch, `${path}.children[${i}]`)).join("") : "";
     branches.push(`
       <li>
-        <div class="chart-node chart-group children" data-toggle="${groupPath}">
+        <div class="chart-node chart-group children" data-toggle="${groupPath}" style="contain-intrinsic-size:auto ${groupWidth("Children", 0.94, member.children.length)}px auto 18px">
           <i class="fas fa-chevron-right ${exp ? "expanded" : ""}"></i>
           <i class="fas fa-users"></i> Children <span class="chart-count">${member.children.length}</span>
         </div>
@@ -8983,7 +9136,7 @@ function renderDiagramPerson(member, path) {
   ].filter(Boolean);
   return `
     <li>
-      <div class="chart-node chart-person ${genderClass}${isDeceased ? " deceased" : ""}" data-path="${path}" title="${esc(displayName)} · #${member.serial ?? "N/A"}">
+      <div class="chart-node chart-person ${genderClass}${isDeceased ? " deceased" : ""}" data-path="${path}" title="${esc(displayName)} · #${member.serial ?? "N/A"}" style="contain-intrinsic-size:auto ${chartWidth(displayName, meta.join(" · "), `#${member.serial ?? "N/A"}`)}px auto 34px">
         <span class="chart-avatar">${esc(initial)}</span>
         <span class="chart-text">
           <span class="chart-name">${esc(displayName)}</span>
@@ -9116,6 +9269,14 @@ function rememberPerson(path) {
 function afterTreeLoaded() {
   if (bootDone) return;
   bootDone = true;
+  const features = () => loadFeatures(() => {
+    if (!featureOn(VIEW_FEATURES[currentView])) setView("tree");
+    else if (currentView === "overview") renderOverview();
+  });
+  features();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) features();
+  });
   document.getElementById("movieBtn").onclick = () => openMovie({
     doc: () => data,
     members: collectMembers,
