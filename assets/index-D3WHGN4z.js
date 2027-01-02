@@ -5875,7 +5875,7 @@ function openAccount() {
   const famName = s.role === "root" ? fam || "All families" : s.familyName || s.family;
   const initial = (s.label || "?").trim().charAt(0).toUpperCase();
   const actions = [
-    ["admin", "root"].includes(s.role) && fam ? action("inbox", "Suggestions & history", () => {
+    ["writer", "admin", "root"].includes(s.role) && fam ? action(s.role === "writer" ? "clock-rotate-left" : "inbox", s.role === "writer" ? "History" : "Suggestions & history", () => {
       o.close();
       __vitePreload(() => Promise.resolve().then(() => extras), true ? void 0 : void 0).then((m) => m.openManage());
     }) : null,
@@ -6632,14 +6632,16 @@ async function refreshInboxBadge() {
 }
 const when = (t) => new Date(t).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 function openManage() {
-  if (!canManage()) return;
+  if (!seesChanges()) return;
   const fam = encodeURIComponent(currentFamily());
   const msg = status();
   const list = h("div", { class: "mg-list" });
   const tabs = h("div", { class: "mg-tabs" });
   const body = h("div", { class: "auth-form acct" }, tabs, list, msg);
-  const o = overlay("Suggestions & history", body);
-  let tab = "inbox";
+  const inbox = canManage();
+  const o = overlay(inbox ? "Suggestions & history" : "History", body);
+  let tab = inbox ? "inbox" : "history";
+  tabs.hidden = !inbox;
   const draw = async () => {
     tabs.replaceChildren(
       h("button", { type: "button", class: "mg-tab" + (tab === "inbox" ? " on" : ""), onclick: () => {
@@ -6697,36 +6699,40 @@ function openManage() {
           list.replaceChildren(h("p", { class: "auth-hint" }, "Nothing saved yet. Each save keeps the version before it."));
           return;
         }
-        list.replaceChildren(...items.map((v) => h(
-          "div",
-          { class: "mg-card" },
-          h("div", { class: "mg-title" }, h("strong", {}, when(v.at)), h("span", { class: "mg-field" }, pluralize(v.members, "person") + " in this version")),
-          h("p", { class: "mg-value" }, "Then changed: " + v.summary),
-          h("small", {}, "Changed by " + v.by + (v.role ? " (" + v.role + ")" : "")),
-          h(
+        list.replaceChildren(...items.map((v) => {
+          var _a2;
+          return h(
             "div",
-            { class: "mg-btns" },
-            h("button", { type: "button", class: "ps-btn", onclick: async (e) => {
-              const b = e.currentTarget;
-              if (b.dataset.sure !== "1") {
-                b.dataset.sure = "1";
-                b.textContent = "Tap again to restore";
-                setTimeout(() => {
-                  b.dataset.sure = "";
-                  b.textContent = "Restore this version";
-                }, 3e3);
-                return;
-              }
-              try {
-                await api(`/family/${fam}/history/${v.id}/restore`, "POST", {});
-                say(msg, "Restored. Reloading…", false);
-                setTimeout(() => reload(), 700);
-              } catch (err) {
-                say(msg, err.message);
-              }
-            } }, "Restore this version")
-          )
-        )));
+            { class: "mg-card" },
+            h("div", { class: "mg-title" }, h("strong", {}, when(v.at)), h("span", { class: "mg-field" }, pluralize(v.members, "person") + " in this version")),
+            // an older server sends only the one-line summary
+            ((_a2 = v.changes) == null ? void 0 : _a2.length) ? h("ul", { class: "mg-changes" }, v.changes.map(changeRow)) : h("p", { class: "mg-value" }, v.summary),
+            h("small", {}, "Changed by " + v.by + (v.role ? " (" + v.role + ")" : "")),
+            !inbox ? null : h(
+              "div",
+              { class: "mg-btns" },
+              h("button", { type: "button", class: "ps-btn", onclick: async (e) => {
+                const b = e.currentTarget;
+                if (b.dataset.sure !== "1") {
+                  b.dataset.sure = "1";
+                  b.textContent = "Tap again to restore";
+                  setTimeout(() => {
+                    b.dataset.sure = "";
+                    b.textContent = "Restore this version";
+                  }, 3e3);
+                  return;
+                }
+                try {
+                  await api(`/family/${fam}/history/${v.id}/restore`, "POST", {});
+                  say(msg, "Restored. Reloading…", false);
+                  setTimeout(() => reload(), 700);
+                } catch (err) {
+                  say(msg, err.message);
+                }
+              } }, "Restore this version")
+            )
+          );
+        }));
       }
     } catch (err) {
       list.replaceChildren();
@@ -6736,11 +6742,16 @@ function openManage() {
   draw();
   return o;
 }
+const valueText = (v) => v === void 0 || v === null || v === "" ? "Empty" : typeof v === "object" ? Object.values(v).join(", ") : String(v);
+const CHANGE_LABELS = { gender: "Gender", status: "Status", maritalStatus: "Marital status", anniversary: "Anniversary", dob: "Born", dod: "Died", image: "Picture", photos: "Pictures", links: "Links", coParent: "Other parent", familyName: "Family name", tagline: "Tagline", settings: "Settings", mark: "Privacy" };
+function changeRow(c) {
+  const label = c.field ? CHANGE_LABELS[c.field] || SUGGEST_LABELS[c.field] || c.field : c.what;
+  return h("li", {}, h("strong", {}, c.name), ` · ${label}`, "from" in c ? `: ${valueText(c.from)} → ${valueText(c.to)}` : "");
+}
 function openConflicts({ list, resolve }) {
   const box2 = h("div", { class: "mg-list" });
   const o = overlay("Choose version", h("div", { class: "auth-form acct" }, box2));
-  const text = (v) => v === void 0 || v === null || v === "" ? "Empty" : typeof v === "object" ? Object.values(v).join(", ") : String(v);
-  const typed = (op) => op.op === "add" ? op.person.name : op.set ? Object.entries(op.set).map(([k, v]) => `${k}: ${text(v)}`).join("\n") : op.op === "doc" || op.op === "event" ? text(op.value) : op.op;
+  const typed = (op) => op.op === "add" ? op.person.name : op.set ? Object.entries(op.set).map(([k, v]) => `${k}: ${valueText(v)}`).join("\n") : op.op === "doc" || op.op === "event" ? valueText(op.value) : op.op;
   const draw = () => {
     const items = list();
     if (!items.length) {
@@ -6756,7 +6767,7 @@ function openConflicts({ list, resolve }) {
       const btn = (label, fn, ok) => h("button", { type: "button", class: "ps-btn" + (ok ? " ok" : ""), onclick: fn }, label);
       const op = c.op || {};
       const mineValue = op.op === "edit" ? (_a2 = op.set) == null ? void 0 : _a2[c.field] : op.value;
-      const mine = c.kind === "field" ? text(mineValue) : c.kind === "changed" ? "Delete" : (c.ops || [op]).map(typed).join("\n");
+      const mine = c.kind === "field" ? valueText(mineValue) : c.kind === "changed" ? "Delete" : (c.ops || [op]).map(typed).join("\n");
       const field2 = (c.field || "").split(".").pop();
       const about = c.kind === "field" ? field2 : c.kind === "changed" ? "changed meanwhile" : c.kind === "gone" ? "was deleted" : c.reason;
       return h(
@@ -6764,7 +6775,7 @@ function openConflicts({ list, resolve }) {
         { class: "mg-card" },
         h("div", { class: "mg-title" }, h("strong", {}, c.name || field2 || "Not saved"), h("span", { class: "mg-field" }, about)),
         h("p", { class: "mg-value" }, "Yours: " + mine),
-        c.kind === "field" ? h("p", { class: "mg-value" }, "Theirs: " + text(c.theirs)) : null,
+        c.kind === "field" ? h("p", { class: "mg-value" }, "Theirs: " + valueText(c.theirs)) : null,
         h("div", { class: "mg-btns" }, ...c.kind === "field" ? [btn("Keep mine", () => act(true), true), btn("Keep theirs", () => act(false))] : c.kind === "changed" ? [btn("Delete", () => act(true)), btn("Keep", () => act(false), true)] : [btn("Copy", () => {
           var _a3;
           return (_a3 = navigator.clipboard) == null ? void 0 : _a3.writeText(mine);
@@ -6776,10 +6787,14 @@ function openConflicts({ list, resolve }) {
 }
 let overviewTab = "upcoming";
 let timelineKind = "all";
+const seesChanges = () => {
+  var _a2;
+  return ["writer", "admin", "root"].includes((_a2 = getSession()) == null ? void 0 : _a2.role);
+};
 function renderOverview() {
   const el = document.getElementById("overviewContent");
   if (!el || !X) return;
-  const tabs = [["upcoming", "calendar-day", "Upcoming"], ["events", "champagne-glasses", "Events"], ["stats", "chart-column", "Stats"], ["timeline", "timeline", "Timeline"], ["news", "bell", "New"]].filter(([k]) => k === "upcoming" || featureOn(k));
+  const tabs = [["upcoming", "calendar-day", "Upcoming"], ["events", "champagne-glasses", "Events"], ["stats", "chart-column", "Stats"], ["timeline", "timeline", "Timeline"], ["news", "bell", "New"]].filter(([k]) => k === "upcoming" || featureOn(k) && (k !== "news" || seesChanges()));
   if (!tabs.some((t) => t[0] === overviewTab)) overviewTab = "upcoming";
   el.replaceChildren(
     h("div", { class: "ov-tabs", role: "tablist" }, ...tabs.map(([k, ic, label]) => h("button", {
@@ -7871,7 +7886,7 @@ async function loadChanges() {
 async function markNewDot() {
   var _a2;
   const btn = document.querySelector('.view-btn[data-view="overview"]');
-  if (!btn || !currentFamily() || !featureOn("news")) return;
+  if (!btn || !currentFamily() || !featureOn("news") || !seesChanges()) return;
   (_a2 = btn.querySelector(".new-dot")) == null ? void 0 : _a2.remove();
   let seen2 = Number(localStorage.getItem(seenKey()) || 0);
   if (!seen2) {
