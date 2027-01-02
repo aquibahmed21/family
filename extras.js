@@ -228,7 +228,7 @@ export function openPerson(path)
     h('div', { class: 'ps-actions' }, ...actions),
     facts.length ? h('div', { class: 'ps-facts' }, ...facts) : null,
     relBox.children.length ? h('section', { class: 'ps-section' }, h('h3', {}, 'Family'), relBox) : null,
-    lineageSection(path), storyBox, notesBox, grid, writerSection(m));
+    lineageSection(path), storyBox, notesBox, grid, loginSection(m));
   const o = overlay('Profile', body);
   o.box.classList.add('ps-overlay');
   hydratePictures(body);
@@ -236,25 +236,32 @@ export function openPerson(path)
   return o;
 }
 
-/** Admin and root: which writers are this person. A writer's own family follows from the link. */
-function writerSection(m)
+/** Admin and root: the logins that are this person, to add, change or link from their profile. */
+function loginSection(m)
 {
-  if (!['admin', 'root'].includes(getSession()?.role) || m.serial == null) return null;
+  if (!canManage() || m.serial == null) return null;
   const box = h('section', { class: 'ps-section', hidden: true });
-  const url = `/family/${encodeURIComponent(currentFamily())}/users`;
   const msg = status();
+  const show = (...kids) => box.replaceChildren(h('h3', {}, 'Login'), ...kids, msg);
   const draw = async () =>
   {
-    const writers = (await api(url)).filter(u => u.role === 'writer');
-    box.hidden = !writers.length;
-    const elsewhere = (u) => u.person == null || u.person === m.serial ? null : X.members().find(x => x.serial === u.person)?.name || '#' + u.person;
-    box.replaceChildren(h('h3', {}, 'Writer'), switches(...writers.map(u => switchRow(u.label, elsewhere(u), u.person === m.serial, async (on) =>
+    const users = await api(usersUrl());
+    const mine = users.filter(u => u.person === m.serial);
+    // another person's login is not offered: moving it is done by editing it
+    const free = users.filter(u => u.person == null && mayChange(u));
+    const edit = (u) => show(userForm(u, { person: m, done: draw }));
+    const link = free.length ? selectRow('Link existing', null, [['', 'None'], ...free.map(u => [u.id, `${u.label} · ${ROLE_NAMES[u.role]}`])], '', async (id) =>
     {
-      try { await api(`${url}/${u.id}`, 'PATCH', { person: on ? m.serial : null }); await draw(); }
-      catch (e) { await draw(); say(msg, e.message); }
-    }))), msg);
+      if (!id) return;
+      try { await api(usersUrl(id), 'PATCH', { person: m.serial }); await draw(); }
+      catch (e) { say(msg, e.message); }
+    }) : null;
+    msg.textContent = '';
+    show(...mine.map(u => userRow(u, '', edit)),
+      h('button', { type: 'button', class: 'auth-btn usr-add', onclick: () => edit(null) }, h('i', { class: 'fas fa-plus' }), ' Add login'), ...(link ? [link] : []));
+    box.hidden = false;
   };
-  draw().catch(() => { /* offline: nothing to link with */ });
+  draw().catch(() => { /* offline: nothing to manage with */ });
   return box;
 }
 
@@ -788,6 +795,57 @@ const switches = (...rows) => h('div', { class: 'set-grid' }, ...rows);
 const field = (label, control) => h('div', { class: 'form-group set-row' }, h('span', { class: 'form-label' }, label), control);
 const canFamilySettings = () => ['admin', 'root'].includes(getSession()?.role);
 
+// ---- logins: the same row and form in Settings and on a profile ---------------------------------
+const ROLE_NAMES = { viewer: 'Viewer', writer: 'Writer', admin: 'Admin' };
+const usersUrl = (uid) => `/family/${encodeURIComponent(currentFamily())}/users` + (uid ? '/' + uid : '');
+const isRoot = () => getSession()?.role === 'root';
+const mayChange = (u) => u.role !== 'admin' || isRoot();     // only root manages admins
+
+function userRow(u, where, onEdit)
+{
+  return h('div', { class: 'usr-row' + (u.disabled ? ' off' : '') },
+    h('span', { class: 'usr-avatar' }, (u.label || '?').charAt(0).toUpperCase()),
+    h('span', { class: 'usr-name' }, h('strong', {}, u.label), h('small', {}, where)),
+    h('span', { class: 'usr-chip ' + u.role }, ROLE_NAMES[u.role]),
+    u.disabled ? h('span', { class: 'usr-chip off' }, 'Off') : null,
+    h('button', { type: 'button', class: 'ps-btn usr-edit', 'aria-label': 'Invite', title: 'Invite', onclick: (e) => shareUrl(inviteLink(u.label), 'Family tree invite', e.currentTarget) }, h('i', { class: 'fas fa-link' })),
+    mayChange(u) ? h('button', { type: 'button', class: 'ps-btn usr-edit', 'aria-label': 'Edit', onclick: () => onEdit(u) }, h('i', { class: 'fas fa-pen' })) : null);
+}
+
+/** Add (u null) or edit a login. `person` is the profile it is opened from; `done` redraws the caller. */
+function userForm(u, { person, done })
+{
+  const linked = u ? u.person : person?.serial;
+  const d = { role: u?.role || 'viewer', person: linked != null ? String(linked) : '', disabled: !!u?.disabled };
+  const roles = (isRoot() ? ['viewer', 'writer', 'admin'] : ['viewer', 'writer']).map(r => [r, ROLE_NAMES[r]]);
+  const people = [['', 'None'], ...(X ? X.members() : []).map(m => [String(m.serial), `${m.name || 'Unnamed'} #${m.serial}`])];
+  const name = h('input', { class: 'auth-input', type: 'text', maxlength: 40, autocomplete: 'off', value: u ? u.label : String(person?.name || '').slice(0, 40) });
+  const pin = h('input', { type: 'text', inputmode: 'numeric', maxlength: 12, autocomplete: 'off', class: 'auth-input usr-pin', placeholder: u ? 'Leave empty' : '4-12 digits' });
+  const save = h('button', { type: 'button', class: 'auth-btn' }, 'Save');
+  const err = status();
+  save.onclick = async () =>
+  {
+    const body = { label: name.value.trim(), role: d.role, person: d.person ? Number(d.person) : null };
+    if (pin.value) body.pin = pin.value;
+    if (!u && !pin.value) { say(err, 'PIN needed', true); return; }
+    if (u) body.disabled = d.disabled;
+    try { await api(usersUrl(u?.id), u ? 'PATCH' : 'POST', body); await done(); }
+    catch (e) { say(err, e.message, true); }
+  };
+  const cancel = h('button', { type: 'button', class: 'ps-btn', onclick: () => done() }, 'Cancel');
+  const del = u ? sureButton('trash', 'Delete', async () =>
+  {
+    try { await api(usersUrl(u.id), 'DELETE'); await done(); } catch (e) { say(err, e.message, true); }
+  }) : null;
+  return h('div', {}, group(u ? 'Edit user' : 'Add user',
+    field('Name', name),
+    field(u ? 'New PIN' : 'PIN', pin),
+    selectRow('Role', null, roles, d.role, v => { d.role = v; }),
+    selectRow('Person', null, people, d.person, v => { d.person = v; }),
+    ...(u ? [switchRow('Disabled', null, d.disabled, on => { d.disabled = on; })] : []),
+    h('div', { class: 'ps-actions set-actions' }, save, cancel, del)), err);
+}
+
 export function openSettings(startTab = 'local')
 {
   const body = h('div', { class: 'auth-form set-sheet' });
@@ -900,71 +958,20 @@ export function openSettings(startTab = 'local')
   };
 
   // ---- Users: add people, change role, disable, new PIN, delete ----
-  const ROLE_NAMES = { viewer: 'Viewer', writer: 'Writer', admin: 'Admin' };
   const usersPane = () =>
   {
-    const fam = currentFamily();
-    const isRoot = getSession()?.role === 'root';
-    const roles = (isRoot ? ['viewer', 'writer', 'admin'] : ['viewer', 'writer']).map(r => [r, ROLE_NAMES[r]]);
     const wrap = h('div', {});
     const msg = status();
-    const members = X ? X.members() : [];
-    const personOpts = [['', 'None'], ...members.map(m => [String(m.serial), `${m.name || 'Unnamed'} #${m.serial}`])];
-    const personName = (n) => members.find(m => m.serial === n)?.name || '#' + n;
-    const url = (uid) => `/family/${encodeURIComponent(fam)}/users` + (uid ? '/' + uid : '');
-
-    // One form for both add and edit
-    const form = (u) =>
-    {
-      const d = { label: u?.label || '', pin: '', role: u?.role || 'viewer', person: u?.person != null ? String(u.person) : '', disabled: !!u?.disabled };
-      const name = h('input', { class: 'auth-input', type: 'text', maxlength: 40, autocomplete: 'off', value: d.label });
-      const pin = h('input', { type: 'text', inputmode: 'numeric', maxlength: 12, autocomplete: 'off', class: 'auth-input usr-pin', placeholder: u ? 'Leave empty' : '4-12 digits' });
-      const branchBox = h('div', {});
-      const drawBranch = () => branchBox.replaceChildren(...(d.role === 'writer' ? [selectRow('Person', null, personOpts, d.person, v => { d.person = v; })] : []));
-      drawBranch();
-      const roleRow = selectRow('Role', null, roles, d.role, v => { d.role = v; drawBranch(); });
-      const save = h('button', { type: 'button', class: 'auth-btn' }, 'Save');
-      const err = status();
-      save.onclick = async () =>
-      {
-        const body = { label: name.value.trim(), role: d.role, person: d.role === 'writer' && d.person ? Number(d.person) : null };
-        if (pin.value) body.pin = pin.value;
-        if (!u && !pin.value) { say(err, 'PIN needed', true); return; }
-        if (u) body.disabled = d.disabled;
-        try { await api(url(u?.id), u ? 'PATCH' : 'POST', body); await draw(); }
-        catch (e) { say(err, e.message, true); }
-      };
-      const cancel = h('button', { type: 'button', class: 'ps-btn', onclick: () => draw() }, 'Cancel');
-      const del = u ? sureButton('trash', 'Delete', async () =>
-      {
-        try { await api(url(u.id), 'DELETE'); await draw(); } catch (e) { say(err, e.message, true); }
-      }) : null;
-      wrap.replaceChildren(group(u ? 'Edit user' : 'Add user',
-        field('Name', name),
-        field(u ? 'New PIN' : 'PIN', pin),
-        roleRow, branchBox,
-        ...(u ? [switchRow('Disabled', null, d.disabled, on => { d.disabled = on; })] : []),
-        h('div', { class: 'ps-actions set-actions' }, save, cancel, del)), err);
-    };
-
+    const form = (u) => wrap.replaceChildren(userForm(u, { done: draw }));
     const draw = async () =>
     {
       let list = [];
-      try { list = await api(url()); } catch (e) { wrap.replaceChildren(h('p', { class: 'auth-hint' }, e.message)); return; }
+      try { list = await api(usersUrl()); } catch (e) { wrap.replaceChildren(h('p', { class: 'auth-hint' }, e.message)); return; }
       const add = h('button', { type: 'button', class: 'auth-btn usr-add', onclick: () => form(null) }, h('i', { class: 'fas fa-plus' }), ' Add user');
+      const personName = (n) => n == null ? '' : X?.members().find(m => m.serial === n)?.name || '#' + n;
       wrap.replaceChildren(
-        group('Users', ...(list.length ? list.map(u =>
-        {
-          const locked = u.role === 'admin' && !isRoot;
-          const where = u.person != null ? ' · ' + personName(u.person) : '';
-          return h('div', { class: 'usr-row' + (u.disabled ? ' off' : '') },
-            h('span', { class: 'usr-avatar' }, (u.label || '?').charAt(0).toUpperCase()),
-            h('span', { class: 'usr-name' }, h('strong', {}, u.label), h('small', {}, where.slice(3))),
-            h('span', { class: 'usr-chip ' + u.role }, ROLE_NAMES[u.role]),
-            u.disabled ? h('span', { class: 'usr-chip off' }, 'Off') : null,
-            h('button', { type: 'button', class: 'ps-btn usr-edit', 'aria-label': 'Invite', title: 'Invite', onclick: (e) => shareUrl(inviteLink(u.label), 'Family tree invite', e.currentTarget) }, h('i', { class: 'fas fa-link' })),
-            locked ? null : h('button', { type: 'button', class: 'ps-btn usr-edit', 'aria-label': 'Edit', onclick: () => form(u) }, h('i', { class: 'fas fa-pen' })));
-        }) : [h('div', { class: 'usr-empty' }, h('i', { class: 'fas fa-users' }), h('span', {}, 'No users'))])),
+        group('Users', ...(list.length ? list.map(u => userRow(u, personName(u.person), form))
+          : [h('div', { class: 'usr-empty' }, h('i', { class: 'fas fa-users' }), h('span', {}, 'No users'))])),
         add, msg);
     };
     draw();
